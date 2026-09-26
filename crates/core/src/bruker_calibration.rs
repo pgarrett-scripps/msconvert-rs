@@ -2,8 +2,8 @@
 //! Equations are documented in timsrust-calibration 0.1.1 (Apache-2.0).
 //! This implementation validates all inputs and never fits reference spectra.
 use anyhow::{Context, Result, ensure};
-use rusqlite::Connection;
 use std::collections::HashMap;
+use timsrust_reader::MetadataDatabase as Connection;
 
 #[derive(Clone, Debug)]
 pub(super) struct FrameCalibration {
@@ -46,12 +46,13 @@ impl FrameCalibration {
     }
 }
 fn table_exists(db: &Connection, name: &str) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=? COLLATE NOCASE)",
-        [name],
-        |r| r.get(0),
-    )?)
+    Ok(db
+        .tables()?
+        .iter()
+        .any(|table| table.eq_ignore_ascii_case(name)))
 }
+use crate::readers::tdf_field as field;
+
 fn finite(values: &[f64]) -> Result<()> {
     ensure!(
         values.iter().all(|x| x.is_finite()),
@@ -115,12 +116,12 @@ pub(super) fn read(db: &Connection) -> Result<HashMap<usize, FrameCalibration>> 
     let has_mz = table_exists(db, "MzCalibration")?;
     let has_im = table_exists(db, "TimsCalibration")?;
     if !has_mz && !has_im {
-        let mut rows = db.prepare("SELECT Id FROM Frames")?;
-        return rows
-            .query_map([], |r| r.get::<_, usize>(0))?
-            .map(|id| {
+        return db
+            .table("Frames")?
+            .into_iter()
+            .map(|row| {
                 Ok((
-                    id?,
+                    field(&row, "Id")?,
                     FrameCalibration {
                         mz: None,
                         im: None,
@@ -136,45 +137,57 @@ pub(super) fn read(db: &Connection) -> Result<HashMap<usize, FrameCalibration>> 
             .collect();
     }
     if has_mz {
-        let mut q = db.prepare("SELECT Id,ModelType,DigitizerTimebase,DigitizerDelay,T1,T2,dC1,dC2,C0,C1,C2,C3,C4 FROM MzCalibration")?;
-        for row in q.query_map([], |r| {
+        for row in db.table("MzCalibration")? {
+            let names = [
+                "ModelType",
+                "DigitizerTimebase",
+                "DigitizerDelay",
+                "T1",
+                "T2",
+                "dC1",
+                "dC2",
+                "C0",
+                "C1",
+                "C2",
+                "C3",
+                "C4",
+            ];
             let mut c = [0.0; 12];
-            // T2 is retained to validate it even when its coefficient is zero.
-            for (i, v) in c.iter_mut().enumerate() {
-                *v = r.get(i + 1)?;
+            for (value, name) in c.iter_mut().zip(names) {
+                *value = field(&row, name)?;
             }
-            Ok((r.get::<_, usize>(0)?, c))
-        })? {
-            let (id, c) = row?;
-            mz_rows.insert(id, c);
+            mz_rows.insert(field::<usize>(&row, "Id")?, c);
         }
     }
     if has_im {
-        let mut q =
-            db.prepare("SELECT Id,ModelType,C0,C1,C2,C3,C4,C5,C6,C7,C8,C9 FROM TimsCalibration")?;
-        for row in q.query_map([], |r| {
+        for row in db.table("TimsCalibration")? {
+            let names = [
+                "ModelType",
+                "C0",
+                "C1",
+                "C2",
+                "C3",
+                "C4",
+                "C5",
+                "C6",
+                "C7",
+                "C8",
+                "C9",
+            ];
             let mut c = [0.0; 11];
-            for (i, v) in c.iter_mut().enumerate() {
-                *v = r.get(i + 1)?;
+            for (value, name) in c.iter_mut().zip(names) {
+                *value = field(&row, name)?;
             }
-            Ok((r.get::<_, usize>(0)?, c))
-        })? {
-            let (id, c) = row?;
-            im_rows.insert(id, c);
+            im_rows.insert(field::<usize>(&row, "Id")?, c);
         }
     }
     let mut result = HashMap::new();
-    let mut q = db.prepare("SELECT Id,MzCalibration,TimsCalibration,T1,NumScans FROM Frames")?;
-    for row in q.query_map([], |r| {
-        Ok((
-            r.get::<_, usize>(0)?,
-            r.get::<_, usize>(1)?,
-            r.get::<_, usize>(2)?,
-            r.get::<_, f64>(3)?,
-            r.get::<_, usize>(4)?,
-        ))
-    })? {
-        let (frame, mz_id, im_id, temperature, scans) = row?;
+    for row in db.table("Frames")? {
+        let frame: usize = field(&row, "Id")?;
+        let mz_id: usize = field(&row, "MzCalibration")?;
+        let im_id: usize = field(&row, "TimsCalibration")?;
+        let temperature = field(&row, "T1")?;
+        let scans: usize = field(&row, "NumScans")?;
         let (mz, mz_method) = if has_mz {
             mz_model(
                 mz_rows
@@ -230,28 +243,30 @@ mod tests {
     use super::*;
     #[test]
     fn database_links_each_frame_and_rejects_missing_rows() {
-        let db = Connection::open_in_memory().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let db = rusqlite::Connection::open(temp.path().join("analysis.tdf")).unwrap();
         db.execute_batch("CREATE TABLE Frames(Id,MzCalibration,TimsCalibration,T1,NumScans);
           CREATE TABLE MzCalibration(Id,ModelType,DigitizerTimebase,DigitizerDelay,T1,T2,dC1,dC2,C0,C1,C2,C3,C4);
           CREATE TABLE TimsCalibration(Id,ModelType,C0,C1,C2,C3,C4,C5,C6,C7,C8,C9);
           INSERT INTO Frames VALUES(1,7,8,25.548975152547968,709),(2,7,8,26,709);
           INSERT INTO MzCalibration VALUES(7,1,0.2,25870,25.62513732863827,25.019305770074833,20,0,317.86417140238336,153159.143753129,0,0,0);
           INSERT INTO TimsCalibration VALUES(8,2,1,708,184.6926329874626,79.85061400603574,33.9622641509434,1,0.02186568239382029,130.77371041337875,12.906584206381972,2589.9498174445566);").unwrap();
-        let models = read(&db).unwrap();
+        let models = read(&Connection::open(db.path().unwrap()).unwrap()).unwrap();
         let a = models.get(&1).unwrap();
         assert!((a.mz(100000).unwrap() - 317.80525993456973).abs() < 1e-9);
         assert!((a.mobility(400).unwrap() - 0.9776020176662134).abs() < 1e-12);
         assert!(a.mz(100000).unwrap() > models.get(&2).unwrap().mz(100000).unwrap());
         db.execute("UPDATE Frames SET MzCalibration=99 WHERE Id=2", [])
             .unwrap();
-        assert!(read(&db).is_err());
+        assert!(read(&Connection::open(db.path().unwrap()).unwrap()).is_err());
     }
     #[test]
     fn synthetic_without_calibration_tables_stays_explicitly_approximate() {
-        let db = Connection::open_in_memory().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let db = rusqlite::Connection::open(temp.path().join("analysis.tdf")).unwrap();
         db.execute_batch("CREATE TABLE Frames(Id); INSERT INTO Frames VALUES(1);")
             .unwrap();
-        let models = read(&db).unwrap();
+        let models = read(&Connection::open(db.path().unwrap()).unwrap()).unwrap();
         assert!(models[&1].mz(100).is_none());
         assert!(models[&1].mobility(100).is_none());
         assert!(models[&1].mz_method.contains("approximation"));

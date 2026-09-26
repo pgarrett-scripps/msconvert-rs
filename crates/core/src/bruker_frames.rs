@@ -51,23 +51,15 @@ impl BrukerFrames {
         );
         let mut frame_ids: Vec<_> = reader.iter_indices().collect();
         frame_ids.sort_unstable();
-        let db = rusqlite::Connection::open_with_flags(
+        let db = timsrust_reader::MetadataDatabase::open(
             std::path::Path::new(path.as_ref()).join("analysis.tdf"),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )?;
         let mut polarities = HashMap::new();
         let mut scan_counts = HashMap::new();
-        for row in db
-            .prepare("SELECT Id, Polarity, NumScans FROM Frames")?
-            .query_map([], |r| {
-                Ok((
-                    r.get::<_, usize>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, usize>(2)?,
-                ))
-            })?
-        {
-            let (id, polarity, scans) = row?;
+        for row in db.table("Frames")? {
+            let id = super::tdf_field::<usize>(&row, "Id")?;
+            let polarity = super::tdf_field::<String>(&row, "Polarity")?;
+            let scans = super::tdf_field::<usize>(&row, "NumScans")?;
             scan_counts.insert(id, scans);
             let value = match polarity.as_str() {
                 "+" => ScanPolarity::Positive,
@@ -78,28 +70,67 @@ impl BrukerFrames {
         }
         let mut windows: HashMap<usize, Vec<IsolationSegment>> = HashMap::new();
         let dia = reader.get_acquisition() == timsrust::core::AcquisitionType::DIAPASEF;
-        let query = if dia {
-            "SELECT i.Frame,w.ScanNumBegin,w.ScanNumEnd,w.IsolationMz,w.IsolationWidth,w.CollisionEnergy,NULL,NULL,NULL FROM DiaFrameMsMsInfo i JOIN DiaFrameMsMsWindows w ON i.WindowGroup=w.WindowGroup ORDER BY i.Frame,w.ScanNumBegin"
+        let precursor_rows = if dia {
+            Vec::new()
         } else {
-            "SELECT w.Frame,w.ScanNumBegin,w.ScanNumEnd,w.IsolationMz,w.IsolationWidth,w.CollisionEnergy, p.MonoisotopicMz,p.Charge,p.Parent FROM PasefFrameMsMsInfo w LEFT JOIN Precursors p ON w.Precursor=p.Id ORDER BY w.Frame,w.ScanNumBegin"
+            db.table("Precursors")?
         };
-        let mut statement = db.prepare(query)?;
-        for row in statement.query_map([], |r| {
-            Ok((
-                r.get::<_, usize>(0)?,
-                IsolationSegment {
-                    start: r.get(1)?,
-                    end: r.get(2)?,
-                    mz: r.get(3)?,
-                    width: r.get(4)?,
-                    energy: r.get(5)?,
-                    selected_mz: r.get(6)?,
-                    charge: r.get(7)?,
-                    parent: r.get(8)?,
-                },
-            ))
-        })? {
-            let (id, window) = row?;
+        let mut precursor_by_id = HashMap::new();
+        for row in precursor_rows {
+            precursor_by_id.insert(super::tdf_field::<usize>(&row, "Id")?, row);
+        }
+        let window_rows = if dia {
+            let source = db.table("DiaFrameMsMsWindows")?;
+            let mut rows = Vec::new();
+            for info in db.table("DiaFrameMsMsInfo")? {
+                let group: usize = super::tdf_field(&info, "WindowGroup")?;
+                for window in &source {
+                    if super::tdf_field::<usize>(window, "WindowGroup")? == group {
+                        let mut row = window.clone();
+                        row.insert(
+                            "Frame".into(),
+                            serde_json::json!(super::tdf_field::<usize>(&info, "Frame")?),
+                        );
+                        rows.push(row);
+                    }
+                }
+            }
+            rows
+        } else {
+            db.table("PasefFrameMsMsInfo")?
+        };
+        let mut ordered = Vec::with_capacity(window_rows.len());
+        for row in window_rows {
+            let id: usize = super::tdf_field(&row, "Frame")?;
+            let precursor = if dia {
+                None
+            } else {
+                super::tdf_field::<Option<usize>>(&row, "Precursor")?
+                    .and_then(|id| precursor_by_id.get(&id))
+            };
+            let window = IsolationSegment {
+                start: super::tdf_field(&row, "ScanNumBegin")?,
+                end: super::tdf_field(&row, "ScanNumEnd")?,
+                mz: super::tdf_field(&row, "IsolationMz")?,
+                width: super::tdf_field(&row, "IsolationWidth")?,
+                energy: super::tdf_field(&row, "CollisionEnergy")?,
+                selected_mz: precursor
+                    .map(|r| super::tdf_field(r, "MonoisotopicMz"))
+                    .transpose()?
+                    .flatten(),
+                charge: precursor
+                    .map(|r| super::tdf_field(r, "Charge"))
+                    .transpose()?
+                    .flatten(),
+                parent: precursor
+                    .map(|r| super::tdf_field(r, "Parent"))
+                    .transpose()?
+                    .flatten(),
+            };
+            ordered.push((id, window));
+        }
+        ordered.sort_by_key(|(id, window)| (*id, window.start));
+        for (id, window) in ordered {
             ensure!(
                 window.mz.is_finite()
                     && window.mz > 0.0

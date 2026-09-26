@@ -39,13 +39,12 @@ fn acquisition_mode(path: &Path, kind: &str) -> &'static str {
     if kind != "bruker_tdf" {
         return "unknown";
     }
-    let modes = (|| -> rusqlite::Result<Vec<i64>> {
-        let db = rusqlite::Connection::open_with_flags(
-            path.join("analysis.tdf"),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        let mut query = db.prepare("SELECT DISTINCT MsMsType FROM Frames ORDER BY MsMsType")?;
-        query.query_map([], |row| row.get(0))?.collect()
+    let modes = (|| -> anyhow::Result<Vec<i64>> {
+        let db = timsrust_reader::MetadataDatabase::open(path.join("analysis.tdf"))?;
+        db.table("Frames")?
+            .iter()
+            .map(|row| crate::readers::tdf_field(row, "MsMsType"))
+            .collect()
     })();
     match modes {
         Ok(values) if values.contains(&9) && values.iter().all(|n| matches!(n, 0 | 9)) => {

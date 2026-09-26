@@ -1,0 +1,18 @@
+name: Private reader access
+description: Configure dedicated read-only access to the two private reader repositories
+inputs:
+  thermo-key:
+    required: true
+    description: Read-only deploy key for opentfraw
+  tims-key:
+    required: true
+    description: Read-only deploy key for timsrust-reader
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        THERMO_KEY: ${{ inputs.thermo-key }}
+        TIMS_KEY: ${{ inputs.tims-key }}
+        ACTION_DIRECTORY: ${{ github.action_path }}
+      run: python3 "$ACTION_DIRECTORY/configure.py"

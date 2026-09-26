@@ -192,7 +192,7 @@ impl Reader {
                 let count = reader.spectrum_count()?;
                 (
                     Source::BrukerFrames(Box::new(reader)),
-                    "timsrust 0.6.6 frame ions",
+                    "timsrust-reader 0.1.1-rc.2 frame ions",
                     Some(count),
                 )
             } else {
@@ -214,7 +214,7 @@ impl Reader {
                         index: 0,
                         precursor_mz,
                     },
-                    "timsrust 0.6.6",
+                    "timsrust-reader 0.1.1-rc.2 with timsrust 0.6.6 processing",
                     Some(count),
                 )
             }
@@ -256,11 +256,8 @@ impl Reader {
                     spool.is_none(),
                     "Compressed Thermo RAW input is unsupported"
                 );
-                let mut raw = RawFileReader::open(file.try_clone()?)
+                let raw = RawFileReader::open(file.try_clone()?)
                     .context("OpenTFRaw could not open this RAW revision")?;
-                if thermo_events::repair_v66_events(&mut raw, &mut file)? {
-                    warnings.push("Thermo v66 scan events decoded with the qualified variable-length Orbitrap layout".into());
-                }
                 ensure!(
                     !raw.flat_peaks,
                     "SRM/flat-peak RAW is not yet qualified, refusing synthesized metadata"
@@ -276,6 +273,18 @@ impl Reader {
                 let fixed_isolation_ms2 =
                     thermo_events::qualified_fixed_isolation_ms2(&raw, &mut file)?;
                 validate_thermo_acquisition(&raw, fixed_isolation_ms2)?;
+                let (unknown_method, unknown_energy) = (0..raw.num_scans)
+                    .filter_map(|index| opentfraw::scan_metadata(&raw, index))
+                    .filter_map(|metadata| metadata.precursor)
+                    .fold((0usize, 0usize), |(methods, energies), precursor| {
+                        (
+                            methods + usize::from(precursor.activation.is_none()),
+                            energies + usize::from(precursor.collision_energy.is_none()),
+                        )
+                    });
+                if unknown_method > 0 || unknown_energy > 0 {
+                    warnings.push(format!("Thermo precursor metadata: {unknown_method} scans have no qualified activation method and {unknown_energy} have no labeled collision energy. These values are omitted rather than inferred from ambiguous raw fields"));
+                }
                 warnings.push("Thermo export preserves scan data exposed by OpenTFRaw. Method text, audit logs, extra controllers and non-MS chromatograms are not exported".into());
                 warnings.push("mzdata stores isolation bounds and injection time as f32. Peak m/z values retain f64 precision".into());
                 if !options.stored_centroids {
@@ -298,7 +307,7 @@ impl Reader {
                         index: 0,
                         profile: !options.stored_centroids,
                     },
-                    "opentfraw 1.6.0",
+                    "opentfraw-reader 0.1.0-rc.2",
                     Some(count),
                 )
             } else if extension.ends_with(".mzml") {
@@ -366,69 +375,12 @@ impl Reader {
                 if *index >= raw.num_scans {
                     return Ok(None);
                 }
-                let mut record = opentfraw::mzml::scan_metadata(raw, *index)
-                    .context("Missing RAW scan metadata")?;
-                let event = raw
-                    .scan_events
-                    .get(*index as usize)
-                    .context("Missing RAW scan event")?;
-                // An isolation offset is not an absolute center. The event reaction
-                // records the instrument isolation target separately from monoisotopic m/z.
-                if let Some(precursor) = record.precursor.as_mut()
-                    && let Some(reaction) = event.reactions.first()
-                    && reaction.precursor_mz.is_finite()
-                    && reaction.precursor_mz > 0.0
-                {
-                    precursor.target_mz = Some(reaction.precursor_mz);
-                }
-                if raw
-                    .scan_params(record.scan_number)
-                    .and_then(|p| p.faims_voltage_on())
-                    == Some(false)
-                {
-                    record.faims_cv = None;
-                }
-                ensure!(
-                    event.preamble.ms_power().is_some_and(|v| v as u32 > 0),
-                    "Unknown RAW MS level at scan {}",
-                    record.scan_number
-                );
-                let (mz, intensity, mode) = if *profile {
-                    let packet = raw
-                        .read_scan(input, record.scan_number)
-                        .context("Cannot decode RAW scan packet")?;
-                    if let Some(profile) = packet.profile {
-                        let pairs = profile.to_mz_intensity(&event.coefficients);
-                        (
-                            pairs.iter().map(|v| v.0).collect::<Vec<_>>(),
-                            pairs.iter().map(|v| v.1).collect::<Vec<_>>(),
-                            opentfraw::ScanMode::Profile,
-                        )
-                    } else {
-                        (
-                            packet.peaks.iter().map(|p| p.mz).collect(),
-                            packet
-                                .peaks
-                                .iter()
-                                .map(|p| f64::from(p.abundance))
-                                .collect(),
-                            opentfraw::ScanMode::Centroid,
-                        )
-                    }
-                } else {
-                    let peaks = raw
-                        .read_peaks_only(input, record.scan_number)
-                        .context("Cannot decode stored centroid peaks")?;
-                    ensure!(
-                        !peaks.is_empty() || record.total_ion_current == 0.0,
-                        "No stored centroid peaks in a nonempty RAW scan"
-                    );
-                    (
-                        peaks.iter().map(|p| p.mz).collect(),
-                        peaks.iter().map(|p| f64::from(p.abundance)).collect(),
-                        opentfraw::ScanMode::Centroid,
-                    )
-                };
+                let arrays = opentfraw::try_extract_spectrum_arrays(raw, input, *index, *profile)
+                    .context("Cannot decode validated RAW spectrum")?;
+                let record = arrays.metadata;
+                let mz = arrays.mz;
+                let intensity = arrays.intensity;
+                let mode = arrays.scan_mode.context("Unknown emitted RAW scan mode")?;
                 ensure!(
                     !mz.is_empty() || record.total_ion_current == 0.0,
                     "No decoded peaks in nonempty RAW scan {}",
@@ -706,14 +658,12 @@ fn thermo_spectrum(
 }
 
 fn validate_tdf_acquisition(path: &Path) -> Result<bool> {
-    let db = rusqlite::Connection::open_with_flags(
-        path.join("analysis.tdf"),
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?;
-    let mut stmt = db.prepare("SELECT DISTINCT MsMsType FROM Frames")?;
-    let types = stmt
-        .query_map([], |row| row.get::<_, u8>(0))?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let db = timsrust_reader::MetadataDatabase::open(path.join("analysis.tdf"))?;
+    let types = db
+        .table("Frames")?
+        .iter()
+        .map(|row| tdf_field::<u8>(row, "MsMsType"))
+        .collect::<Result<Vec<_>>>()?;
     ensure!(
         (types.contains(&8) && types.iter().all(|v| matches!(v, 0 | 8)))
             || (types.contains(&9) && types.iter().all(|v| matches!(v, 0 | 9))),
@@ -748,20 +698,12 @@ fn source_precursor_mass(monoisotopic: Option<f64>, average: f64) -> Result<(f64
     Ok((value, monoisotopic.is_none()))
 }
 fn dda_precursor_masses(path: &Path) -> Result<std::collections::HashMap<usize, (f64, bool)>> {
-    let db = rusqlite::Connection::open_with_flags(
-        path.join("analysis.tdf"),
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?;
-    let mut stmt = db.prepare("SELECT Id,MonoisotopicMz,AverageMz FROM Precursors")?;
+    let db = timsrust_reader::MetadataDatabase::open(path.join("analysis.tdf"))?;
     let mut masses = std::collections::HashMap::new();
-    for row in stmt.query_map([], |r| {
-        Ok((
-            r.get::<_, usize>(0)?,
-            r.get::<_, Option<f64>>(1)?,
-            r.get::<_, f64>(2)?,
-        ))
-    })? {
-        let (id, mono, average) = row?;
+    for row in db.table("Precursors")? {
+        let id = tdf_field::<usize>(&row, "Id")?;
+        let mono = tdf_field::<Option<f64>>(&row, "MonoisotopicMz")?;
+        let average = tdf_field::<f64>(&row, "AverageMz")?;
         masses.insert(id, source_precursor_mass(mono, average)?);
     }
     Ok(masses)
@@ -834,4 +776,16 @@ fn validate_thermo_acquisition(raw: &RawFileReader, fixed_isolation_ms2: bool) -
         }
     }
     Ok(())
+}
+
+pub(crate) fn tdf_field<T: serde::de::DeserializeOwned>(
+    row: &timsrust_reader::MetadataRow,
+    name: &str,
+) -> Result<T> {
+    let value = row
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.clone())
+        .with_context(|| format!("Missing TDF field {name}"))?;
+    serde_json::from_value(value).with_context(|| format!("Invalid TDF field {name}"))
 }

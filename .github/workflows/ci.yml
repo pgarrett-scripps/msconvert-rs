@@ -18,10 +18,14 @@ jobs:
           - os: macos-latest
             rust: stable
           - os: ubuntu-latest
-            rust: '1.88.0'
+            rust: '1.97.1'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/private-readers
+        with:
+          thermo-key: ${{ secrets.THERMO_READER_DEPLOY_KEY }}
+          tims-key: ${{ secrets.TIMS_READER_DEPLOY_KEY }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ matrix.rust }}
@@ -39,6 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/private-readers
+        with:
+          thermo-key: ${{ secrets.THERMO_READER_DEPLOY_KEY }}
+          tims-key: ${{ secrets.TIMS_READER_DEPLOY_KEY }}
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install cargo-audit --locked
       - run: cargo audit --deny warnings
@@ -46,6 +54,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/private-readers
+        with:
+          thermo-key: ${{ secrets.THERMO_READER_DEPLOY_KEY }}
+          tims-key: ${{ secrets.TIMS_READER_DEPLOY_KEY }}
       - uses: dtolnay/rust-toolchain@nightly
       - run: cargo install cargo-fuzz --locked
       - run: cargo fuzz run filters -- -max_total_time=30 -max_len=65536

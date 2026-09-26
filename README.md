@@ -6,7 +6,7 @@ A native Rust command-line mass spectrometry converter and reusable library. Inp
 
 ## Build and run
 
-Build with the installed stable Rust toolchain. The current local qualification uses Rust 1.97.1 on Linux x86-64. The declared Rust 1.88.0 minimum also passes the locked workspace tests on Linux. Windows and macOS execution remain unqualified.
+Build with the installed stable Rust toolchain. The current local qualification uses Rust 1.97.1 on Linux x86-64. The native reader integration requires Rust 1.97 or newer. Private reader Git dependencies require repository access. Windows and macOS execution remain unqualified.
 
 ```sh
 cargo build --release --locked
