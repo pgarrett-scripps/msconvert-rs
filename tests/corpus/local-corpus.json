@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "acquisitions": [
+    {
+      "id": "angiotensin.raw",
+      "kind": "local-existing-acquisition",
+      "source": "Previously supplied local release acceptance fixture. Original acquisition provenance not independently verified.",
+      "license_status": "Not established. Do not redistribute.",
+      "reference_origin": "Previously pinned ProteoWizard reference described in docs/instrument-qualification-2026-09-25.json. Bruker conservation checked against raw detector metadata.",
+      "files": [
+        {
+          "path": "angiotensin.raw",
+          "size": 419028,
+          "sha256": "1d953ea6e7d5134cfdfb70c4662e2e4fafe32b50830e3d7dbe4b3809231e0c2b"
+        }
+      ]
+    },
+    {
+      "id": "large-vendor.raw",
+      "kind": "local-existing-acquisition",
+      "source": "Previously supplied local release acceptance fixture. Original acquisition provenance not independently verified.",
+      "license_status": "Not established. Do not redistribute.",
+      "reference_origin": "Previously pinned ProteoWizard reference described in docs/instrument-qualification-2026-09-25.json. Bruker conservation checked against raw detector metadata.",
+      "files": [
+        {
+          "path": "large-vendor.raw",
+          "size": 35488261,
+          "sha256": "b8f8fe0986a03388ac582bd8a49812a8ad8d78d3cec70bce01c345774a13e3b0"
+        }
+      ]
+    },
+    {
+      "id": "example-dda.d",
+      "kind": "local-existing-acquisition",
+      "source": "Previously supplied local release acceptance fixture. Original acquisition provenance not independently verified.",
+      "license_status": "Not established. Do not redistribute.",
+      "reference_origin": "Previously pinned ProteoWizard reference described in docs/instrument-qualification-2026-09-25.json. Bruker conservation checked against raw detector metadata.",
+      "files": [
+        {
+          "path": "example-dda.d/analysis.tdf",
+          "size": 1499136,
+          "sha256": "417878100007967f1eb15e82f2a272f66734dc4308253aa8de87f0d1963480b1"
+        },
+        {
+          "path": "example-dda.d/analysis.tdf_bin",
+          "size": 60633089,
+          "sha256": "12ef8459c7bd3ce3bab02928b061ce878213c0b7ff23691739168b536cabb439"
+        }
+      ]
+    }
+  ]
+}

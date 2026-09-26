@@ -1,0 +1,18 @@
+{
+  "source_doi": "10.5281/zenodo.1051552",
+  "source_url": "https://zenodo.org/records/1051552",
+  "original_filename": "HEK_SILAC-K6R6_ST905_part.mzml",
+  "source_authors": [
+    "Oliver Schilling",
+    "Florian Christoph Sigloch",
+    "Stefan Tholen"
+  ],
+  "published_md5": "ea052bdef279d872bb86e98244beebdc",
+  "local_md5_matches_published": true,
+  "sample": "HEK cells, light and heavy SILAC K6R6, tryptic digest",
+  "instrument": "Thermo QExactive",
+  "source_processing": "Depositors used ProteoWizard msConvert and retained only 2000 to 3000 seconds",
+  "vendor_raw_validation": false,
+  "fasta_origin": "Existing local human reviewed FASTA, UniProt accessions. Exact retrieval release not recorded. Byte identity pinned.",
+  "source_license": "CC-BY-4.0, verified from Zenodo record API"
+}

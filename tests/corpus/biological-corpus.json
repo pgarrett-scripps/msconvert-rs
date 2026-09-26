@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "acquisitions": [
+    {
+      "id": "zenodo-1051552-hek-silac",
+      "kind": "public-biological-mzml-subset",
+      "instrument_family": "Thermo QExactive",
+      "acquisition_mode": "DDA, tryptic HEK lysate with light and heavy K6R6 SILAC",
+      "source": "https://zenodo.org/records/1051552",
+      "authors": [
+        "Oliver Schilling",
+        "Florian Christoph Sigloch",
+        "Stefan Tholen"
+      ],
+      "license_status": "Source mzML CC-BY-4.0, verified with Zenodo API. FASTA release and retrieval provenance unrecorded, do not redistribute the local FASTA.",
+      "reference_origin": "Depositor ProteoWizard conversion, retained 2000 to 3000 seconds. Local source MD5 matches published ea052bdef279d872bb86e98244beebdc.",
+      "qualification_limit": "Open-format roundtrip and search equivalence, not vendor RAW reader or full-run sensitivity qualification.",
+      "files": [
+        {
+          "path": "HEK_SILAC-K6R6.mzML",
+          "original_filename": "HEK_SILAC-K6R6_ST905_part.mzml",
+          "url": "https://zenodo.org/api/records/1051552/files/HEK_SILAC-K6R6_ST905_part.mzml/content",
+          "size": 219336664,
+          "sha256": "c753d1674e8e443e8a0146577682e9204c22f83e98dc3cc8e60a6a1de58eb8a4"
+        },
+        {
+          "path": "human-reviewed.fasta",
+          "role": "Local reviewed human search database, exact historical release not established",
+          "size": 13666527,
+          "sha256": "29e2a2f54f18e7eac95c04ffa9593888c0482345c376668bfac4d820c08ffe1e"
+        }
+      ]
+    }
+  ]
+}

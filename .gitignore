@@ -1,0 +1,8 @@
+/target/
+/output/
+*.partial
+/fuzz/target/
+/fuzz/artifacts/
+/fuzz/corpus/
+__pycache__/
+*.profraw

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "status": "verified",
+  "files": [
+    {
+      "acquisition": "zenodo-1051552-hek-silac",
+      "path": "HEK_SILAC-K6R6.mzML",
+      "status": "verified"
+    },
+    {
+      "acquisition": "zenodo-1051552-hek-silac",
+      "path": "human-reviewed.fasta",
+      "status": "verified"
+    }
+  ]
+}

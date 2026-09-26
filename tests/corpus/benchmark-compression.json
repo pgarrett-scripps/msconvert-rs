@@ -1,0 +1,1 @@
+{"schema_version": 1, "cases": [{"id": "thermo-large-level1", "input": "large-vendor.raw", "flags": ["--mzML", "--compression-level", "1"]}, {"id": "thermo-large-level6", "input": "large-vendor.raw", "flags": ["--mzML", "--compression-level", "6"]}, {"id": "thermo-large-level9", "input": "large-vendor.raw", "flags": ["--mzML", "--compression-level", "9"]}]}

@@ -1,0 +1,1 @@
+{"schema_version": 1, "cases": [{"id": "thermo-small-zlib", "input": "angiotensin.raw", "flags": ["--mzML"]}, {"id": "thermo-large-zlib", "input": "large-vendor.raw", "flags": ["--mzML"]}, {"id": "thermo-large-uncompressed", "input": "large-vendor.raw", "flags": ["--mzML", "--no-zlib"]}]}

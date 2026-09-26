@@ -1,0 +1,847 @@
+{
+  "schema_version": 1,
+  "acquisitions": [
+    {
+      "id": "timsrust-dda",
+      "kind": "public-upstream-test-fixture",
+      "instrument_family": "Bruker timsTOF",
+      "acquisition_mode": "DDA-PASEF",
+      "source": "https://github.com/MannLabs/timsrust/tree/80e235a331057e0ef922eb3c784b7a631c9b9666/tests",
+      "license_status": "Repository is MIT. No separate fixture license located. Acquired locally only, not bundled or redistributed.",
+      "reference_origin": "Upstream frame and acquisition metadata. Independent vendor reference is not available.",
+      "qualification_limit": "Tiny test acquisition, not representative biological or manufacturer-wide qualification.",
+      "files": [
+        {
+          "path": "timsrust-dda.d/analysis.tdf",
+          "url": "https://raw.githubusercontent.com/MannLabs/timsrust/80e235a331057e0ef922eb3c784b7a631c9b9666/tests/test.d/analysis.tdf",
+          "size": 20480,
+          "sha256": "aad98ce6761ca4fabcd75a18dd682278cad1133081cb13b0994636de4c0809db"
+        },
+        {
+          "path": "timsrust-dda.d/analysis.tdf2",
+          "url": "https://raw.githubusercontent.com/MannLabs/timsrust/80e235a331057e0ef922eb3c784b7a631c9b9666/tests/test.d/analysis.tdf2",
+          "size": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "timsrust-dda.d/analysis.tdf_bin",
+          "url": "https://raw.githubusercontent.com/MannLabs/timsrust/80e235a331057e0ef922eb3c784b7a631c9b9666/tests/test.d/analysis.tdf_bin",
+          "size": 377,
+          "sha256": "f9d90249f3d0abd320db70379ca29e2d0deb6498e47bf992404c978599570168"
+        }
+      ]
+    },
+    {
+      "id": "timsrust-dia",
+      "kind": "public-upstream-test-fixture",
+      "instrument_family": "Bruker timsTOF",
+      "acquisition_mode": "DIA-PASEF",
+      "source": "https://github.com/MannLabs/timsrust/tree/80e235a331057e0ef922eb3c784b7a631c9b9666/tests",
+      "license_status": "Repository is MIT. No separate fixture license located. Acquired locally only, not bundled or redistributed.",
+      "reference_origin": "Upstream frame and acquisition metadata. Independent vendor reference is not available.",
+      "qualification_limit": "Tiny test acquisition, not representative biological or manufacturer-wide qualification.",
+      "files": [
+        {
+          "path": "timsrust-dia.d/analysis.tdf",
+          "url": "https://raw.githubusercontent.com/MannLabs/timsrust/80e235a331057e0ef922eb3c784b7a631c9b9666/tests/dia_test.d/analysis.tdf",
+          "size": 24576,
+          "sha256": "e8628dd512350c9f760a38bf31be5aaf502d9e293a0246e9c5b457a42df169df"
+        },
+        {
+          "path": "timsrust-dia.d/analysis.tdf_bin",
+          "url": "https://raw.githubusercontent.com/MannLabs/timsrust/80e235a331057e0ef922eb3c784b7a631c9b9666/tests/dia_test.d/analysis.tdf_bin",
+          "size": 91204,
+          "sha256": "663fc5e676ff98769670a56389108bd9fc1d2ebb06d98a3b09539713d984d8ad"
+        }
+      ]
+    },
+    {
+      "id": "waters-pxd058812-his-tag",
+      "kind": "public-real-acquisition",
+      "instrument_family": "Waters Q-TOF Ultima",
+      "acquisition_mode": "Public original acquisition, inspect adapter output for detected mode",
+      "source": "https://www.ebi.ac.uk/pride/archive/projects/PXD058812",
+      "license_status": "Public PRIDE access. Per-dataset redistribution license not independently established. Archive and extracted acquisitions remain local only.",
+      "reference_origin": "OpenWRaw canonical fixture. Independent vendor mzML reference not available.",
+      "files": [
+        {
+          "path": "archives/ITEM_M11_7_His_tag_01.raw.zip",
+          "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2025/05/PXD058812/ITEM_M11_7_His_tag_01.raw.zip",
+          "size": 5420614,
+          "sha256": "6d94a2bbdabc13b1c17e2016e638792ea179f02ef4eff4c4aec311d842fdd213",
+          "extract": [
+            {
+              "member": "ITEM_M11_7_His_tag_01.raw/_extern.inf",
+              "path": "waters/ITEM_M11_7_His_tag_01.raw/_extern.inf",
+              "size": 6145,
+              "sha256": "3bdd374ae6d898c77a05491a23e1a53b5a03b20b6c8de30ed073f0d9cf542ac6"
+            },
+            {
+              "member": "ITEM_M11_7_His_tag_01.raw/_FUNC001.DAT",
+              "path": "waters/ITEM_M11_7_His_tag_01.raw/_FUNC001.DAT",
+              "size": 11393568,
+              "sha256": "9953e566822fb1290132f56c12162a7633097ff546eff11fb8f8e87a04dbbb80"
+            },
+            {
+              "member": "ITEM_M11_7_His_tag_01.raw/_FUNC001.IDX",
+              "path": "waters/ITEM_M11_7_His_tag_01.raw/_FUNC001.IDX",
+              "size": 3840,
+              "sha256": "c50bc1aa22ecc4190d246d814696725f099121b51f0eb734850760594a70c716"
+            },
+            {
+              "member": "ITEM_M11_7_His_tag_01.raw/_FUNC001.STS",
+              "path": "waters/ITEM_M11_7_His_tag_01.raw/_FUNC001.STS",
+              "size": 22112,
+              "sha256": "8b4e6020c9cd08150c2d8c05666d3d67d8b2b3d13a3c600e0d90108a396def38"
+            },
+            {
+              "member": "ITEM_M11_7_His_tag_01.raw/_FUNCTNS.INF",
+              "path": "waters/ITEM_M11_7_His_tag_01.raw/_FUNCTNS.INF",
+              "size": 416,
+              "sha256": "1c2c5d4fd25f87accad7d62b1c6e9b83e51289c1c6d4f3f9af03a38861968466"
+            },
+            {
+              "member": "ITEM_M11_7_His_tag_01.raw/_HEADER.TXT",
+              "path": "waters/ITEM_M11_7_His_tag_01.raw/_HEADER.TXT",
+              "size": 2148,
+              "sha256": "56bc88825fc2cc87cd7d9646474c6e8bc3e69283e13d4d4af4132146ab04682c"
+            },
+            {
+              "member": "ITEM_M11_7_His_tag_01.raw/_HISTORY.INF",
+              "path": "waters/ITEM_M11_7_His_tag_01.raw/_HISTORY.INF",
+              "size": 501,
+              "sha256": "0d470223eade523c5ca6ba61d83bbad2c3da8528a1cb2aea1a5c4e553514d72a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "timstof-scp-idleflow-dia",
+      "kind": "public-real-acquisition",
+      "instrument_family": "Bruker timsTOF SCP",
+      "acquisition_mode": "DIA-PASEF, ten-second idle flow",
+      "source": "https://github.com/jspaezp/timsrust_pyo3/blob/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/README.md",
+      "attribution": "Acquired on timsTOF SCP with instrument control and provided by Dr. Daniele Canzani, per upstream README.",
+      "license_status": "Repository is MIT. Separate acquisition redistribution license not established. Downloaded locally only.",
+      "reference_origin": "Independent mzML generated locally by pinned ProteoWizard container with vendor reader. Native raw-ion conservation matches source but calibrated m/z and mobility differ from reference.",
+      "qualification_limit": "Real idle-flow acquisition validates window structure and raw-ion conservation. Independent vendor comparison exposes m/z and mobility calibration differences. It does not establish vendor-equivalent calibration or biological identification sensitivity.",
+      "files": [
+        {
+          "path": "timstof-scp-idleflow-dia.d/analysis.tdf",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/analysis.tdf",
+          "size": 679936,
+          "sha256": "43bc9302a7c0723f06192cb0e580f5504319124632b34ee49bd424b8d478e90f"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/analysis.tdf_bin",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/analysis.tdf_bin",
+          "size": 11448320,
+          "sha256": "67a9879611df012995e56f15e8c77cf07708a239888bcd19ef5a7ec0fc29d53c"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/InstrumentSetup.isset",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/InstrumentSetup.isset",
+          "size": 3101,
+          "sha256": "a63326dfcd8824103d3eb1d49959abc45d18a3057cb8157956da0554118f176b"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/Maldi.method",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/Maldi.method",
+          "size": 2696,
+          "sha256": "53bd0d9d2e349013dd56c1f15829e2571d49a137983b0c8768a9de2899936b0b"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/Maldi.method",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/Maldi.method",
+          "size": 2696,
+          "sha256": "53bd0d9d2e349013dd56c1f15829e2571d49a137983b0c8768a9de2899936b0b"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/diaSettings.diasqlite",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/diaSettings.diasqlite",
+          "size": 24576,
+          "sha256": "ef0ce4a35f7a463c17e83d95fc0ae882fcba3c2dbfaac95638a3663e137aaca5"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/hystar.method",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/hystar.method",
+          "size": 34408,
+          "sha256": "ec4aa3f1b743f5f86c1d5102772f6cf5275350415c4c31255b1d43d65aeefe4d"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/lock.file",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/lock.file",
+          "size": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/microTOFQImpacTemAcquisition.method",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/microTOFQImpacTemAcquisition.method",
+          "size": 224595,
+          "sha256": "08e3ed8940671f93cfefa9e9c403f50bde4c71b065d960ca7011018e6d8de435"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/prmSettings.prmsqlite",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/prmSettings.prmsqlite",
+          "size": 45056,
+          "sha256": "3e154af12a0b6eb4314afc38de731b554c9975109837dc2846240fd678d4781e"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/submethods.xml",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/backup-2023-07-11.m/submethods.xml",
+          "size": 933,
+          "sha256": "3fa1bcc265fd95581eacf1b59b68782094c80666554dd7d5f1b2de3be64edc8e"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/diaSettings.diasqlite",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/diaSettings.diasqlite",
+          "size": 24576,
+          "sha256": "ef0ce4a35f7a463c17e83d95fc0ae882fcba3c2dbfaac95638a3663e137aaca5"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/hystar.method",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/hystar.method",
+          "size": 34408,
+          "sha256": "ec4aa3f1b743f5f86c1d5102772f6cf5275350415c4c31255b1d43d65aeefe4d"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/lock.file",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/lock.file",
+          "size": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/microTOFQImpacTemAcquisition.method",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/microTOFQImpacTemAcquisition.method",
+          "size": 224562,
+          "sha256": "c495864156d82c198635dcab63aa27c1e7e4593e978139c8217670c5d2539a55"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/prmSettings.prmsqlite",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/prmSettings.prmsqlite",
+          "size": 45056,
+          "sha256": "3e154af12a0b6eb4314afc38de731b554c9975109837dc2846240fd678d4781e"
+        },
+        {
+          "path": "timstof-scp-idleflow-dia.d/diaPASEF_TALUS_400_1000_0.7cycle.m/submethods.xml",
+          "url": "https://raw.githubusercontent.com/jspaezp/timsrust_pyo3/e856cccc785f4335c3a8a35a0be8ee702bed6c13/tests/data/230711_idleflow_400-1000mz_25mz_diaPasef_10sec.d/diaPASEF_TALUS_400_1000_0.7cycle.m/submethods.xml",
+          "size": 978,
+          "sha256": "b50910917a5d28b154e85d8dded31693ea4fda151f77e9f4729400a8e3fb02da"
+        }
+      ],
+      "reference": {
+        "name": "timstof-scp-idleflow-dia.mzML",
+        "sha256": "2b34236d7b10d095ae43354d1fae2e5594042f53820998a278c705e30fe3e82f",
+        "size": 53435878,
+        "producer": "proteowizard/pwiz-skyline-i-agree-to-the-vendor-licenses@sha256:52d830174eec595fc9fb17628effbbacec8b931fc13620a87fb44c77263daaef",
+        "command": "wine msconvert /source/timstof-scp-idleflow-dia.d --mzML --combineIonMobilitySpectra --zlib --outdir /output",
+        "generation": "Container ran with --network none and read-only source mount. Reference remains local."
+      }
+    },
+    {
+      "id": "pwiz-bsa-ft-etd",
+      "kind": "public-vendor-regression-fixture",
+      "instrument_family": "Thermo, mode identified by fixture name and RAW inspection",
+      "source": "https://github.com/ProteoWizard/pwiz/tree/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/",
+      "license_status": "ProteoWizard source is Apache-2.0. Separate raw fixture redistribution terms not established. Downloaded locally only.",
+      "reference_origin": "mzML shipped beside RAW in pinned ProteoWizard vendor reader regression corpus. It can contain selected scans rather than a complete acquisition.",
+      "files": [
+        {
+          "path": "pwiz-thermo/BSA-FT-ETD.raw",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-ETD.raw",
+          "size": 348555,
+          "sha256": "d63a86285709d16115b7cc13453652b72589d6d428adc912df9b0ba6063190b3"
+        },
+        {
+          "path": "pwiz-thermo/BSA-FT-ETD.mzML",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-ETD.mzML",
+          "size": 12870,
+          "sha256": "031805a5e837f407b84162b1576202e01d7855d6375a677a294ae90ea15f829f"
+        }
+      ]
+    },
+    {
+      "id": "pwiz-bsa-ft-hcd",
+      "kind": "public-vendor-regression-fixture",
+      "instrument_family": "Thermo, mode identified by fixture name and RAW inspection",
+      "source": "https://github.com/ProteoWizard/pwiz/tree/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/",
+      "license_status": "ProteoWizard source is Apache-2.0. Separate raw fixture redistribution terms not established. Downloaded locally only.",
+      "reference_origin": "mzML shipped beside RAW in pinned ProteoWizard vendor reader regression corpus. It can contain selected scans rather than a complete acquisition.",
+      "files": [
+        {
+          "path": "pwiz-thermo/BSA-FT-HCD.raw",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-HCD.raw",
+          "size": 351135,
+          "sha256": "45dbaea253856f3fe02c71ebf4abc747874f3fe6e3214ef0521809062164e381"
+        },
+        {
+          "path": "pwiz-thermo/BSA-FT-HCD.mzML",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-HCD.mzML",
+          "size": 17415,
+          "sha256": "501d3d725d0ef4cfa9017c62d9c9dbf63c99edf7a305a3ae4b07e97d010b47dc"
+        }
+      ]
+    },
+    {
+      "id": "pwiz-ft-hcd-msx",
+      "kind": "public-vendor-regression-fixture",
+      "instrument_family": "Thermo, mode identified by fixture name and RAW inspection",
+      "source": "https://github.com/ProteoWizard/pwiz/tree/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/",
+      "license_status": "ProteoWizard source is Apache-2.0. Separate raw fixture redistribution terms not established. Downloaded locally only.",
+      "reference_origin": "mzML shipped beside RAW in pinned ProteoWizard vendor reader regression corpus. It can contain selected scans rather than a complete acquisition.",
+      "files": [
+        {
+          "path": "pwiz-thermo/FT-HCD-MSX.raw",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/FT-HCD-MSX.raw",
+          "size": 78309,
+          "sha256": "b3d97b3856dd1e8dd6846d21c58b1b1824c309480908fe4c2dfabe152bd6dd7b"
+        },
+        {
+          "path": "pwiz-thermo/FT-HCD-MSX.mzML",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/FT-HCD-MSX.mzML",
+          "size": 28172,
+          "sha256": "c79d0ebaf919d1c4388857ae482bed516c72438b7e53467ef09d32ee48c4fff4"
+        }
+      ]
+    },
+    {
+      "id": "pwiz-it-hcd-sps",
+      "kind": "public-vendor-regression-fixture",
+      "instrument_family": "Thermo, mode identified by fixture name and RAW inspection",
+      "source": "https://github.com/ProteoWizard/pwiz/tree/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/",
+      "license_status": "ProteoWizard source is Apache-2.0. Separate raw fixture redistribution terms not established. Downloaded locally only.",
+      "reference_origin": "mzML shipped beside RAW in pinned ProteoWizard vendor reader regression corpus. It can contain selected scans rather than a complete acquisition.",
+      "files": [
+        {
+          "path": "pwiz-thermo/IT-HCD-SPS.raw",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/IT-HCD-SPS.raw",
+          "size": 285750,
+          "sha256": "c18f8d01e3400702c551b7258d2bc15e2fb78452ac98108709b0956c41d4c465"
+        },
+        {
+          "path": "pwiz-thermo/IT-HCD-SPS.mzML",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/IT-HCD-SPS.mzML",
+          "size": 36181,
+          "sha256": "aac22b4b8351d94a8a4e47d59416e8304b578d64a8f5fcec6edec3c444594d49"
+        }
+      ]
+    },
+    {
+      "id": "pwiz-isolationmzoffset-reportedmassoffset",
+      "kind": "public-vendor-regression-fixture",
+      "instrument_family": "Thermo, mode identified by fixture name and RAW inspection",
+      "source": "https://github.com/ProteoWizard/pwiz/tree/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/",
+      "license_status": "ProteoWizard source is Apache-2.0. Separate raw fixture redistribution terms not established. Downloaded locally only.",
+      "reference_origin": "mzML shipped beside RAW in pinned ProteoWizard vendor reader regression corpus. It can contain selected scans rather than a complete acquisition.",
+      "files": [
+        {
+          "path": "pwiz-thermo/IsolationMzOffset-ReportedMassOffset.raw",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/IsolationMzOffset-ReportedMassOffset.raw",
+          "size": 99353,
+          "sha256": "e211d5c55995b5c3538798dc59d81454d00536561d8be66626c35f69414d80cb"
+        },
+        {
+          "path": "pwiz-thermo/IsolationMzOffset-ReportedMassOffset.mzML",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/IsolationMzOffset-ReportedMassOffset.mzML",
+          "size": 30605,
+          "sha256": "d80195c22731e1c157756d1f55f233c61580b7566d34cc97825a69cc40cf3cb7"
+        }
+      ]
+    },
+    {
+      "id": "pwiz-source_cid_test_3scans",
+      "kind": "public-vendor-regression-fixture",
+      "instrument_family": "Thermo, mode identified by fixture name and RAW inspection",
+      "source": "https://github.com/ProteoWizard/pwiz/tree/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/",
+      "license_status": "ProteoWizard source is Apache-2.0. Separate raw fixture redistribution terms not established. Downloaded locally only.",
+      "reference_origin": "mzML shipped beside RAW in pinned ProteoWizard vendor reader regression corpus. It can contain selected scans rather than a complete acquisition.",
+      "files": [
+        {
+          "path": "pwiz-thermo/source_cid_test_3scans.raw",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/source_cid_test_3scans.raw",
+          "size": 296947,
+          "sha256": "540856ef9a02b533b499519abb0b3fa7d60a0c75d0c8c5f2c39452ef6d41d19c"
+        },
+        {
+          "path": "pwiz-thermo/source_cid_test_3scans.mzML",
+          "url": "https://raw.githubusercontent.com/ProteoWizard/pwiz/699dd48953f81e4b14a02e5ae018a3f13c3b3b54/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/source_cid_test_3scans.mzML",
+          "size": 30239,
+          "sha256": "3ae81fe940ffdb5e7d86568d878c47b71d0c2e87e62b3e357575936111655b6f"
+        }
+      ]
+    },
+    {
+      "id": "agilent-pxd004747-qqq",
+      "kind": "public-real-acquisition",
+      "instrument_family": "Agilent MassHunter QQQ",
+      "acquisition_mode": "MRM, stored peak format3",
+      "source": "https://www.ebi.ac.uk/pride/archive/projects/PXD004747",
+      "license_status": "Public PRIDE access. Per-dataset redistribution license not independently established. Archive and extracted acquisitions remain local only.",
+      "expected_reader_status": "admitted_experimental_mrm_format3",
+      "reference_origin": "Independent mzML generated with the pinned ProteoWizard vendor-reader container.",
+      "reference": {
+        "name": "Cdc19_ubp2_AQUA.mzML",
+        "sha256": "202ae444682c668c272556cee80cce360fd4834ac470cf0ec37e4aea004e2609",
+        "size": 45730080,
+        "producer": "proteowizard/pwiz-skyline-i-agree-to-the-vendor-licenses@sha256:52d830174eec595fc9fb17628effbbacec8b931fc13620a87fb44c77263daaef",
+        "command": "wine msconvert /source/Cdc19_ubp2_AQUA.d --mzML --srmAsSpectra --zlib --outdir /output",
+        "generation": "Container ran with --network none and read-only source mount. Reference remains local."
+      },
+      "qualification_limit": "Limited spectral export of one MRM format3 acquisition. All 10,896 scan identities and stored peak pairs match exactly. Thirty opaque MRM channel IDs retained. Polarity, Q1/Q3 isolation metadata, collision energy and transition chromatograms are absent. Not a complete targeted-assay conversion.",
+      "files": [
+        {
+          "path": "archives/Cdc19_ubp2_AQUA.d.zip",
+          "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2022/03/PXD004747/Cdc19_ubp2_AQUA.d.zip",
+          "size": 1696379,
+          "sha256": "dae9f50531d3a0645a5f98931d57c3998da8ff8227df5fd9ff3001321575fab3",
+          "extract": [
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/177_1.stg",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/177_1.stg",
+              "size": 19456,
+              "sha256": "c9a028f607f25c3cf5a3454079998cc1bbe1b607e672d7cc8b5aa0b43d13433b"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/184_1.stg",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/184_1.stg",
+              "size": 16896,
+              "sha256": "8377f86ab9409b329006bc4fda60b0d8f934cc761a34c62f1783f9112c0f6be4"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/185_1.stg",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/185_1.stg",
+              "size": 19456,
+              "sha256": "093d6ffa3b375f0c2bd301a88f25c9ec3920343c38cd76c963d5f9e5aa699bea"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/192_1.stg",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/192_1.stg",
+              "size": 8192,
+              "sha256": "d308f6bcb7cfd14dff8364f40e4947c1eb4e65918d26e4f451b7e689187b08b7"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/192_1.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/192_1.xml",
+              "size": 31077,
+              "sha256": "ca9c8850374ed773e5711097dbc3c815deb1150ed1aaf5d23ff5eccd1cbda275"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/196_1.stg",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/196_1.stg",
+              "size": 14848,
+              "sha256": "8611060378c84bb15eff6a51a3ff91485a02331d67e3575b9c4625ad5c680e23"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/info.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/info.xml",
+              "size": 477,
+              "sha256": "777f77c053d9ef2d86a757c916b689d043e2fd6142fe04d363034654f530b79c"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/method.log",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/method.log",
+              "size": 97,
+              "sha256": "31b18f5323a1a2abdbf6159aeea54ac907caf2b85b9aa70e9c240daf422039e4"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/msgeneral.xsd",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/msgeneral.xsd",
+              "size": 17102,
+              "sha256": "9b62556a3fc19a262f6b7c551cc880d9fee73713e653968ffc715565c86e821e"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/msquad.xsd",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/msquad.xsd",
+              "size": 2874,
+              "sha256": "8fd73016ddcfc2d2ba392e5e2889daa40e7796d3557eda14807b27e66b387c72"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/qqqacqmeth.xsd",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/qqqacqmeth.xsd",
+              "size": 9009,
+              "sha256": "1f4dd0e9a9c11241469f8b06a41c975bc4c9c31251219856597d979bc204dcfb"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/qqqacqmethod.xsd",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/2013-07-17_34min_DMRM_newTs_newRT.m/qqqacqmethod.xsd",
+              "size": 385,
+              "sha256": "f1cda223346d7359cd3645e30e35f3c44d3a20588ae8a8ecd0428720d79a6ba5"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/acqmethod.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/acqmethod.xml",
+              "size": 46564,
+              "sha256": "6188cb85d7c0decf86c3c3c168e3d600692ca86ee040a5168754b6fb85edc5f4"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/atunes.tune.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/atunes.tune.xml",
+              "size": 37611,
+              "sha256": "6d8c2658beb79941806099be0b2f8a94e863475ed94dd37c515a2b13db8a06bf"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/CapPump1.cd",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/CapPump1.cd",
+              "size": 167,
+              "sha256": "fbb9dca5e1b39a32b54c8ae837134b3dd116725c869f55f556ab8f131c5bebb0"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/CapPump1.cg",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/CapPump1.cg",
+              "size": 56084,
+              "sha256": "795c6f3b01831961f12a5b5c87e427c0c9a703ad3185ee72262edfdcf81b9368"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/Contents.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/Contents.xml",
+              "size": 1142,
+              "sha256": "eb00f0d398881e6d613f26a8d4d892b82c8739706eaa02d53f538fe08a0f571f"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/Devices.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/Devices.xml",
+              "size": 1237,
+              "sha256": "6caa8b95bb31b5fa143078ccf50dd869d2af5cba8084e0daef57311c1894ca97"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/MSActualDefs.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/MSActualDefs.xml",
+              "size": 5401,
+              "sha256": "b81fc9af2c7038b1a85370bbc9b1d1336027d6faa3fc26b19aa0a0ba6f744af6"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/MSPeak.bin",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/MSPeak.bin",
+              "size": 130820,
+              "sha256": "515d165a637a9e2b33b890267bd60a99684633b1a321bf913562e2bf8c250ca4"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/MSPeriodicActuals.bin",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/MSPeriodicActuals.bin",
+              "size": 10172,
+              "sha256": "ce0c89224b7bac8896d2ccbaf529ebfe2f64f350eb54c58f800c0600306e671a"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/MSScan.bin",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/MSScan.bin",
+              "size": 2135912,
+              "sha256": "667cf2d168b35a9981a93b438adfc7cae9ca0f2bccce8cca56287674ebb6f047"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/MSScan.xsd",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/MSScan.xsd",
+              "size": 4207,
+              "sha256": "e434031131d6c04afd2b8a66ade90e8e100f3a9bc180b52d413077ff8d660aa2"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/MSTS.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/MSTS.xml",
+              "size": 349,
+              "sha256": "70c09584693503d3ea657fe411d866e5bb4fd7349dce4533a97a439cd277d310"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/NanoPump1.cd",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/NanoPump1.cd",
+              "size": 167,
+              "sha256": "77bf8a031fb2fc5bb0994991e41185301ff01effaa468141ad2459088bf6af8d"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/NanoPump1.cg",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/NanoPump1.cg",
+              "size": 56084,
+              "sha256": "6eff178d9fab4f68b818f51a55594b724dc47e13587d83d4688b51a723a9b0df"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/sample_info.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/sample_info.xml",
+              "size": 5271,
+              "sha256": "89333afd37d972f42e017534a4a57cf9e6a5eefc9da1270eb3847ae611b9b2a4"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/AcqData/Worklist.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/AcqData/Worklist.xml",
+              "size": 19052,
+              "sha256": "05b71fc2461583216c33eb636f6b5ecd1b156f6cc0ccf93087d8d1269ecd13e6"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/desktop.ini",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/desktop.ini",
+              "size": 80,
+              "sha256": "ce66a13ef3a56d9d213ece03bf974e3509b0eb30f2534c13bc1d540dd444f381"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/Results/Qual/Version1/Default.m/DaMethod/Qual/info.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/Results/Qual/Version1/Default.m/DaMethod/Qual/info.xml",
+              "size": 111,
+              "sha256": "77c48d3b882a17ec5e069f807b31acb1d07b6d991a9c614729d06187ccb5985d"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/Results/Qual/Version1/Default.m/DaMethod/Qual/qualitative.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/Results/Qual/Version1/Default.m/DaMethod/Qual/qualitative.xml",
+              "size": 431542,
+              "sha256": "cb8201a21f24597971fe4b6e003d01b3a44d312725f795cfaa7c25274d42ec1c"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/Results/Qual/Version1/QualResult.bin",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/Results/Qual/Version1/QualResult.bin",
+              "size": 3167478,
+              "sha256": "4719877cd4f496a19d887a922602311c58cde935b1eb0a12e03b799f2034547b"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/Results/Qual/Version2/QualResult.bin",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/Results/Qual/Version2/QualResult.bin",
+              "size": 2737366,
+              "sha256": "e8bb28cfa9042436ab1e9d2e63a7ebb3ae734d0535ae1a6f5e560049f897c1e0"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/Results/Qual/Version2/Qual_BSA.m/DaMethod/Qual/info.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/Results/Qual/Version2/Qual_BSA.m/DaMethod/Qual/info.xml",
+              "size": 111,
+              "sha256": "77c48d3b882a17ec5e069f807b31acb1d07b6d991a9c614729d06187ccb5985d"
+            },
+            {
+              "member": "Cdc19_ubp2_AQUA.d/Results/Qual/Version2/Qual_BSA.m/DaMethod/Qual/qualitative.xml",
+              "path": "agilent/Cdc19_ubp2_AQUA.d/Results/Qual/Version2/Qual_BSA.m/DaMethod/Qual/qualitative.xml",
+              "size": 530902,
+              "sha256": "fbe179c571a4ba9348232b2e2398d0014edf551b1efde30d7b3313e824d67d67"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agilent-pxd030293-qtof",
+      "kind": "public-negative-qualification-acquisition",
+      "instrument_family": "Agilent MassHunter QTOF",
+      "acquisition_mode": "QTOF, stored peak format2",
+      "source": "https://www.ebi.ac.uk/pride/archive/projects/PXD030293",
+      "license_status": "Public PRIDE access. Per-dataset redistribution license not independently established. Archive and extracted acquisitions remain local only.",
+      "expected_reader_status": "rejected_unqualified_calibration",
+      "reference_origin": "Independent mzML generated with the pinned ProteoWizard vendor-reader container.",
+      "reference": {
+        "name": "180814-Sample19.mzML",
+        "sha256": "ecdab4440e8e2d3ed3b2818b14c0823b611211cb9b7ed3c018dfee0ac51c4e97",
+        "size": 15620104,
+        "producer": "proteowizard/pwiz-skyline-i-agree-to-the-vendor-licenses@sha256:52d830174eec595fc9fb17628effbbacec8b931fc13620a87fb44c77263daaef",
+        "command": "wine msconvert /source/180814-Sample19.d --mzML --zlib --outdir /output",
+        "generation": "Container ran with --network none and read-only source mount. Reference remains local."
+      },
+      "qualification_limit": "Negative fixture. Upstream QTOF calibration differs materially from vendor reference. The first nonempty upstream spectrum reports 601.77057121 rather than 423.98198358. Conversion must reject this format before export.",
+      "files": [
+        {
+          "path": "archives/180814-Sample19.d.zip",
+          "url": "https://ftp.pride.ebi.ac.uk/pride/data/archive/2022/07/PXD030293/180814-Sample19.d.zip",
+          "size": 959141,
+          "sha256": "54309c9f6bdc20f846a278fad2bad0f0500e0689294a8d2135c1db6392c755d1",
+          "extract": [
+            {
+              "member": "180814-Sample19.d/AcqData/AcqMethod.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/AcqMethod.xml",
+              "size": 272528,
+              "sha256": "d4929064d652e71450f9dc391f492c00eb563f540f1bdf8055ca01f679014f90"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/191_1.stg",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/191_1.stg",
+              "size": 9216,
+              "sha256": "0332a04c2ad54c841b8952543ffe7585cb994f29a7dc336a06ef94087db3af13"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/ChipCube_1.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/ChipCube_1.XML",
+              "size": 4241,
+              "sha256": "b04f5332b9bad2318dabf542688b5f98b0dfd6ff2a83ca5bd247f157d72ade00"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/ChipCube_1_MethodMetaData.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/ChipCube_1_MethodMetaData.XML",
+              "size": 188,
+              "sha256": "1c7713c086b3dc4a25e2b9f120fb9864397efef14f42a139180f86e861c55111"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/DaMethod/Qual/info.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/DaMethod/Qual/info.xml",
+              "size": 201,
+              "sha256": "e049b95a00edce3bbe310fa8639bb7af295b2e3bc36e1cfa0359ab1cf0cb5936"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/DaMethod/Qual/method.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/DaMethod/Qual/method.xml",
+              "size": 324,
+              "sha256": "805ebaebedfcfce4f6da5ca4b143811b563b2a6bed64cb364a393d1c0173c469"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/DaMethod/Quant/info.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/DaMethod/Quant/info.xml",
+              "size": 201,
+              "sha256": "e049b95a00edce3bbe310fa8639bb7af295b2e3bc36e1cfa0359ab1cf0cb5936"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/DaMethod/Quant/method.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/DaMethod/Quant/method.xml",
+              "size": 519,
+              "sha256": "f03c01056ef3c5d1d1d563efb4eaf4a71dde6b1722e045942bfeb3f27ce51159"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/info.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/info.xml",
+              "size": 603,
+              "sha256": "81cd9f528a9d42ab6946ebc3eecda1da166b086131bcc6bcb5e2850b9ef4c10f"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/LowflowPump_1.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/LowflowPump_1.XML",
+              "size": 4716,
+              "sha256": "42b77aac69e2061fa14ea95256e3386668a54dc29a733c321af8b63f4c4beefc"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/LowflowPump_1_MethodMetaData.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/LowflowPump_1_MethodMetaData.XML",
+              "size": 188,
+              "sha256": "1c7713c086b3dc4a25e2b9f120fb9864397efef14f42a139180f86e861c55111"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/LowflowPump_2.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/LowflowPump_2.XML",
+              "size": 6412,
+              "sha256": "00071c6bed08d58c917048309293ce6ca8fa78608fc4afd5ad73e6d946fbff71"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/LowflowPump_2_MethodMetaData.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/LowflowPump_2_MethodMetaData.XML",
+              "size": 188,
+              "sha256": "1c7713c086b3dc4a25e2b9f120fb9864397efef14f42a139180f86e861c55111"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/MicroHiP-ALS_1.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/MicroHiP-ALS_1.XML",
+              "size": 2858,
+              "sha256": "3fe4e240d62480a4f75e4b3ca85cb9e9baadae104d56fa5a40c8c02fc35fa127"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/MicroHiP-ALS_1_MethodMetaData.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/MicroHiP-ALS_1_MethodMetaData.XML",
+              "size": 188,
+              "sha256": "1c7713c086b3dc4a25e2b9f120fb9864397efef14f42a139180f86e861c55111"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/MicroHiP-ALS_1_Pretreatment.XML",
+              "path": "agilent/180814-Sample19.d/AcqData/ChipCubeProtID_Short_160922.m/MicroHiP-ALS_1_Pretreatment.XML",
+              "size": 1420,
+              "sha256": "2a5b8e5efda6fcd4b525457bc7742d2adc525075b30c5f151db1da9e5bc12cfc"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/Contents.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/Contents.xml",
+              "size": 1365,
+              "sha256": "f11fbb21a90c8984fb3e09c3de21c8ad54b9045ef1b2b40e072897ac3b2da982"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/DefaultMassCal.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/DefaultMassCal.xml",
+              "size": 2784,
+              "sha256": "9bd93cf4ba04f6b3bfa20decee2b8480efe48cd210f37cc9e5390132ba7af9d5"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/DeviceConfigInfo.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/DeviceConfigInfo.xml",
+              "size": 2997,
+              "sha256": "d7a11120eda594db3b0ba0daaf2ee93f3ef80d63405c6a1901bd0e43d61cf0d1"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/Devices.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/Devices.xml",
+              "size": 1062,
+              "sha256": "6a24d95b568598a6081a3a1618cc08216feb5f6731c4d454380bd5eee9a8351c"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/LowflowPump1.cd",
+              "path": "agilent/180814-Sample19.d/AcqData/LowflowPump1.cd",
+              "size": 638,
+              "sha256": "910bb8aac61214c104eead73e8f417edaf6714b0cd6c819ec35664a11e55b4ef"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/LowflowPump1.cg",
+              "path": "agilent/180814-Sample19.d/AcqData/LowflowPump1.cg",
+              "size": 164132,
+              "sha256": "99646a806efbbdf010ad542f0348d1259fa76ff38e4ed695a06e7b02dae77fb6"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/LowflowPump2.cd",
+              "path": "agilent/180814-Sample19.d/AcqData/LowflowPump2.cd",
+              "size": 638,
+              "sha256": "c4e0d632332133481d089a3012858e6af15784370c86185af8b5a91ae074cc01"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/LowflowPump2.cg",
+              "path": "agilent/180814-Sample19.d/AcqData/LowflowPump2.cg",
+              "size": 171524,
+              "sha256": "632915319f88d5f8edf342102a02965ead6c16af5abd8269944138d67b65411b"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/MSActualDefs.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/MSActualDefs.xml",
+              "size": 22674,
+              "sha256": "072fc9fcb8774f92db4969dd774c8ad17d272d13229835f3161c83c93ffebc7d"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/MSMassCal.bin",
+              "path": "agilent/180814-Sample19.d/AcqData/MSMassCal.bin",
+              "size": 387816,
+              "sha256": "5801740e16dba6b1f626955fdad73fc7fe525193a2cc18f3b34073cbf1902748"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/MSPeak.bin",
+              "path": "agilent/180814-Sample19.d/AcqData/MSPeak.bin",
+              "size": 705104,
+              "sha256": "6faf11df90b53af47471ae42ce96e74ca00cd0db425bdf12bfff01f832d0334f"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/MSPeriodicActuals.bin",
+              "path": "agilent/180814-Sample19.d/AcqData/MSPeriodicActuals.bin",
+              "size": 202252,
+              "sha256": "8c16a94f7f920eb57b221bb573c6ff92b81c7b43a08390636d44e729cfce3cdd"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/MSScan.bin",
+              "path": "agilent/180814-Sample19.d/AcqData/MSScan.bin",
+              "size": 1015748,
+              "sha256": "272e10fd169915593d3e0ceb06132d0c088bb10f8062d52a86bd9ccd676db561"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/MSScan.xsd",
+              "path": "agilent/180814-Sample19.d/AcqData/MSScan.xsd",
+              "size": 4395,
+              "sha256": "9bc09216db30e6d917ab89c4e7434973d60f122c6a3f4dd4dcd8d32ee0175f43"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/MSTS.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/MSTS.xml",
+              "size": 472,
+              "sha256": "dad4bf6424572b29c9313624441512582652e5b591f8c0d53490c17b2d46a687"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/sample_info.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/sample_info.xml",
+              "size": 5224,
+              "sha256": "87fdf917ebca641ce7e32e5c864bb10e4a777b43e8d21872fed01d84ded42e1e"
+            },
+            {
+              "member": "180814-Sample19.d/AcqData/Worklist.xml",
+              "path": "agilent/180814-Sample19.d/AcqData/Worklist.xml",
+              "size": 81714,
+              "sha256": "38dfd5d8c4ab0d582ae629e6fa0a142599e324154c34d9acc13d3aedf17caea5"
+            },
+            {
+              "member": "180814-Sample19.d/desktop.ini",
+              "path": "agilent/180814-Sample19.d/desktop.ini",
+              "size": 80,
+              "sha256": "4ee8c3297e3316c4c7a8d19e5898dd4aeaebca0267ccc39b56cb0819a3df5443"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
