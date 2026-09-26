@@ -20,6 +20,9 @@ jobs:
           - os: ubuntu-latest
             rust: '1.97.1'
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/private-readers
@@ -39,6 +42,8 @@ jobs:
       - name: Check qualification tools
         if: runner.os == 'Linux'
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Remove tested debug artifacts before release compilation
+        run: cargo clean --profile dev
       - run: cargo build --locked --release -p msconvert-rs
       - name: Check CLI capability contract
         run: cargo run --locked --release -p msconvert-rs -- capabilities --json
