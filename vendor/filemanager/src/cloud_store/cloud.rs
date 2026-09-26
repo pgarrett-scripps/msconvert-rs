@@ -1,7 +1,11 @@
 mod authenticate;
 
+#[cfg(test)]
+mod compatibility_tests;
+
 use crate::{CloudError, cloud_store::CloudProvider, runtime::block_on};
 
+use object_store::ObjectStoreExt;
 use std::sync::Arc;
 use tokio::io::AsyncWriteExt;
 
@@ -21,24 +25,23 @@ pub(crate) struct CloudObject {
 
 impl CloudObject {
     pub(crate) fn new(url: impl AsRef<str>) -> Result<Self, CloudError> {
-        let (store, path, base) =
-            CloudProvider::authenticate_store(url.as_ref())?;
+        let (store, path, base) = CloudProvider::authenticate_store(url.as_ref())?;
         Ok(CloudObject { store, path, base })
     }
 
     #[allow(clippy::len_without_is_empty)]
     pub(crate) fn len(&self) -> Result<usize, CloudError> {
-        Ok(block_on(self.store.head(&self.path))
+        let size = block_on(self.store.head(&self.path))
             .map_err(|e| CloudError::ThirdParty(Box::new(e)))?
-            .size)
+            .size;
+        usize::try_from(size).map_err(|e| CloudError::ThirdParty(Box::new(e)))
     }
 
     pub(crate) fn children(&self) -> Result<Vec<String>, CloudError> {
         let mut children = vec![];
         let prefix = Some(self.path.clone());
-        let list_result =
-            block_on(self.store.list_with_delimiter(prefix.as_ref()))
-                .map_err(|e| CloudError::ThirdParty(Box::new(e)))?;
+        let list_result = block_on(self.store.list_with_delimiter(prefix.as_ref()))
+            .map_err(|e| CloudError::ThirdParty(Box::new(e)))?;
         for obj in list_result.objects {
             children.push(format!("{}/{}", &self.base, obj.location));
         }
@@ -53,15 +56,15 @@ impl CloudObject {
         range: impl std::ops::RangeBounds<usize>,
     ) -> Result<Vec<u8>, CloudError> {
         let range = crate::range(range, self.len()?);
-        let data = block_on(self.store.get_range(&self.path, range))
-            .map_err(|e| CloudError::ThirdParty(Box::new(e)))?;
+        let data = block_on(
+            self.store
+                .get_range(&self.path, range.start as u64..range.end as u64),
+        )
+        .map_err(|e| CloudError::ThirdParty(Box::new(e)))?;
         Ok(data.to_vec())
     }
 
-    pub(crate) fn download_to(
-        &self,
-        dest: &std::path::Path,
-    ) -> Result<(), CloudError> {
+    pub(crate) fn download_to(&self, dest: &std::path::Path) -> Result<(), CloudError> {
         let expected_size = match self.len() {
             Ok(n) => n,
             Err(_) => return Ok(()), // Object doesn't exist, skip download
@@ -82,21 +85,19 @@ impl CloudObject {
                 let end = (offset + DOWNLOAD_CHUNK_SIZE).min(expected_size);
                 let bytes = self
                     .store
-                    .get_range(&self.path, offset..end)
+                    .get_range(&self.path, offset as u64..end as u64)
                     .await
                     .map_err(|e| CloudError::ThirdParty(Box::new(e)))?;
                 if bytes.len() != end - offset {
-                    return Err(CloudError::ThirdParty(Box::new(
-                        std::io::Error::new(
-                            std::io::ErrorKind::UnexpectedEof,
-                            format!(
-                                "short range response: requested {} bytes at offset {}, got {}",
-                                end - offset,
-                                offset,
-                                bytes.len()
-                            ),
+                    return Err(CloudError::ThirdParty(Box::new(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        format!(
+                            "short range response: requested {} bytes at offset {}, got {}",
+                            end - offset,
+                            offset,
+                            bytes.len()
                         ),
-                    )));
+                    ))));
                 }
                 file.write_all(&bytes)
                     .await
@@ -116,24 +117,19 @@ impl CloudObject {
                 .len() as usize;
 
             if actual_size != expected_size {
-                return Err(CloudError::ThirdParty(Box::new(
-                    std::io::Error::new(
-                        std::io::ErrorKind::UnexpectedEof,
-                        format!(
-                            "truncated download: expected {} bytes, ranges delivered {}, on-disk {}",
-                            expected_size, bytes_written, actual_size
-                        ),
+                return Err(CloudError::ThirdParty(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    format!(
+                        "truncated download: expected {} bytes, ranges delivered {}, on-disk {}",
+                        expected_size, bytes_written, actual_size
                     ),
-                )));
+                ))));
             }
             Ok(())
         })
     }
 
-    pub(crate) fn upload_bytes(
-        &self,
-        bytes: Vec<u8>,
-    ) -> Result<(), CloudError> {
+    pub(crate) fn upload_bytes(&self, bytes: Vec<u8>) -> Result<(), CloudError> {
         block_on(async move {
             self.store
                 .put(&self.path, bytes.into())
@@ -143,20 +139,15 @@ impl CloudObject {
         })
     }
 
-    pub(crate) fn upload_from(
-        &self,
-        src: impl AsRef<std::path::Path>,
-    ) -> Result<(), CloudError> {
+    pub(crate) fn upload_from(&self, src: impl AsRef<std::path::Path>) -> Result<(), CloudError> {
         let src = src.as_ref();
         block_on(async {
             let mut file = tokio::fs::File::open(src)
                 .await
                 .map_err(|e| CloudError::ThirdParty(Box::new(e)))?;
 
-            let mut writer = object_store::buffered::BufWriter::new(
-                self.store.clone(),
-                self.path.clone(),
-            );
+            let mut writer =
+                object_store::buffered::BufWriter::new(self.store.clone(), self.path.clone());
 
             tokio::io::copy(&mut file, &mut writer)
                 .await

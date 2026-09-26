@@ -655,7 +655,7 @@ fn publish_noclobber(source: &Path, target: &Path) -> Result<()> {
         {
             return Err(std::io::Error::last_os_error().into());
         }
-        return Ok(());
+        Ok(())
     }
     #[cfg(target_os = "macos")]
     {

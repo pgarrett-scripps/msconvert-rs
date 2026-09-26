@@ -18,6 +18,8 @@ members = ["."]
 
 [patch.crates-io]
 mzdata = { path = "../vendor/mzdata" }
+filemanager = { path = "../vendor/filemanager" }
+timsrust-tdf = { path = "../vendor/timsrust-tdf" }
 
 [[bin]]
 name = "filters"
