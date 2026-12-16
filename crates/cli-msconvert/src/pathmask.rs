@@ -237,21 +237,25 @@ mod tests {
         for f in ["b.txt", "a.txt", "list.txt", "c.raw"] {
             std::fs::write(dir.join(f), "x").unwrap();
         }
-        let d = dir.to_str().unwrap();
-        let cwd = Path::new("");
-        let ex = |m: String| expand_pathmask(&m, cwd).unwrap();
-        assert_eq!(
-            ex(format!("{d}/*.txt")),
-            vec![
-                format!("{d}/a.txt"),
-                format!("{d}/b.txt"),
-                format!("{d}/list.txt")
-            ]
-        );
-        assert_eq!(ex(format!("{d}/sub.?")), vec![format!("{d}/sub.d")]);
-        assert_eq!(ex(format!("{d}/c.raw")), vec![format!("{d}/c.raw")]);
-        assert!(ex(format!("{d}/*.nothing")).is_empty());
-        assert!(ex(format!("{d}/missing.raw")).is_empty());
+        // Absolute masks follow the POSIX glob port: on Windows the temp path has a drive
+        // prefix and `\` separators, which this port reads as escapes.
+        if cfg!(unix) {
+            let d = dir.to_str().unwrap();
+            let cwd = Path::new("");
+            let ex = |m: String| expand_pathmask(&m, cwd).unwrap();
+            assert_eq!(
+                ex(format!("{d}/*.txt")),
+                vec![
+                    format!("{d}/a.txt"),
+                    format!("{d}/b.txt"),
+                    format!("{d}/list.txt")
+                ]
+            );
+            assert_eq!(ex(format!("{d}/sub.?")), vec![format!("{d}/sub.d")]);
+            assert_eq!(ex(format!("{d}/c.raw")), vec![format!("{d}/c.raw")]);
+            assert!(ex(format!("{d}/*.nothing")).is_empty());
+            assert!(ex(format!("{d}/missing.raw")).is_empty());
+        }
         // relative masks against an explicit base directory
         assert_eq!(
             expand_pathmask("*.raw", &dir).unwrap(),

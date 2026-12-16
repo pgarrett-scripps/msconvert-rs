@@ -34,8 +34,8 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       # Includes msc-hdf5fmt: hdf5-metno-sys builds HDF5 from source with CMake and the
       # runner's C compiler (preinstalled on all three runner images).
-      - name: cargo test --locked --workspace
-        run: cargo test --locked --workspace
+      - name: cargo test --locked --workspace --no-fail-fast
+        run: cargo test --locked --workspace --no-fail-fast
         env:
           # CI has no local pwiz corpus or vendor fixtures under ~/.cache/msconvert-rs.
           MSC_MZML_CORPUS_OPTIONAL: '1'

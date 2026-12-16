@@ -67,7 +67,7 @@ fn matches_pwiz_msnumpress() {
                 let enc = numpress::encode_slof(&data, fp);
                 assert_eq!(enc, parse_bytes(f[4]), "slof encode {name}");
                 let dec = numpress::decode_slof(&enc).unwrap();
-                assert_eq!(bits(&dec), bits(&parse_doubles(f[5])), "slof decode {name}");
+                assert_slof_decode(&dec, &parse_doubles(f[5]), name);
                 counts[2] += 1;
             }
             "optimal" => {
@@ -85,4 +85,21 @@ fn matches_pwiz_msnumpress() {
         }
     }
     assert!(counts.iter().all(|&c| c > 0), "{counts:?}");
+}
+
+/// SLOF decode calls `exp()`. The vectors come from glibc/MSVC; Apple's libm can round
+/// `exp()` one ULP differently, so Apple targets allow 1 ULP. Elsewhere the bits must match.
+fn assert_slof_decode(got: &[f64], want: &[f64], name: &str) {
+    if !cfg!(target_vendor = "apple") {
+        assert_eq!(bits(got), bits(want), "slof decode {name}");
+        return;
+    }
+    assert_eq!(got.len(), want.len(), "slof decode {name}: length");
+    for (i, (g, w)) in got.iter().zip(want).enumerate() {
+        let ulps = (g.to_bits() as i64 - w.to_bits() as i64).unsigned_abs();
+        assert!(
+            ulps <= 1,
+            "slof decode {name}[{i}]: {g} vs {w} ({ulps} ULP)"
+        );
+    }
 }
