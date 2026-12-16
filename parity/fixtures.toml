@@ -174,7 +174,7 @@ vendor = "thermo"
 input_format = "thermo-raw"
 mode = "FT HCD MS2"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -186,7 +186,7 @@ vendor = "thermo"
 input_format = "thermo-raw"
 mode = "FT ETD MS2"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -198,7 +198,7 @@ vendor = "thermo"
 input_format = "thermo-raw"
 mode = "MSX multiplexed DIA"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -210,7 +210,7 @@ vendor = "thermo"
 input_format = "thermo-raw"
 mode = "SPS MS3"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -222,7 +222,7 @@ vendor = "thermo"
 input_format = "thermo-raw"
 mode = "isolation m/z offset edge case"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -234,7 +234,7 @@ vendor = "thermo"
 input_format = "thermo-raw"
 mode = "in-source CID"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -247,7 +247,7 @@ vendor = "thermo"
 input_format = "thermo-raw"
 mode = "LTQ Velos DDA"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -259,7 +259,7 @@ vendor = "bruker"
 input_format = "bruker-tsf"
 mode = "TSF autoMSMS negative"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -271,7 +271,7 @@ vendor = "bruker"
 input_format = "bruker-tsf"
 mode = "TSF MALDI"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -283,7 +283,7 @@ vendor = "bruker"
 input_format = "bruker-tdf"
 mode = "diaPASEF"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -296,7 +296,7 @@ vendor = "bruker"
 input_format = "bruker-tdf"
 mode = "ddaPASEF, 6 frames"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -309,7 +309,7 @@ vendor = "bruker"
 input_format = "bruker-tdf"
 mode = "PRM-PASEF"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -322,7 +322,7 @@ vendor = "bruker"
 input_format = "bruker-baf"
 mode = "BAF"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -334,7 +334,7 @@ vendor = "waters"
 input_format = "waters-raw"
 mode = "MSe"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -346,7 +346,7 @@ vendor = "waters"
 input_format = "waters-raw"
 mode = "DDA"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -358,7 +358,7 @@ vendor = "waters"
 input_format = "waters-raw"
 mode = "HDMSe (IMS)"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -394,7 +394,7 @@ vendor = "shimadzu"
 input_format = "shimadzu-lcd"
 mode = "Q-TOF DDA negative"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["vendor"]
+cellsets = ["vendor", "vendor-peakpicking"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -644,6 +644,16 @@ cells = [
 cells = [
   { id = "default", args = [] },
   { id = "32-zlib-noindex", args = ["--32", "--zlib", "--noindex"] },
+]
+
+# F-vendor-pick: `peakPicking vendor` (and legacy `true`, which also prefers vendor centroiding) on vendor
+# reader input; pwiz uses the reader's vendor centroiding when the reader list is directly below the filter.
+[cellset.vendor-peakpicking]
+cells = [
+  { id = "peakPicking-vendor", kind = "filter", args = ["--filter", "peakPicking vendor"] },
+  { id = "peakPicking-vendor-msLevel1-", kind = "filter", args = ["--filter", "peakPicking vendor msLevel=1-"] },
+  { id = "peakPicking-vendor-msLevel2-", kind = "filter", args = ["--filter", "peakPicking vendor msLevel=2-"] },
+  { id = "peakPicking-vendor-true", kind = "filter", args = ["--filter", "peakPicking true 1-"] },
 ]
 
 # Local timsTOF files: a full default conversion writes one spectrum per frame and scan. Measured on

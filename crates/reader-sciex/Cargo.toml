@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
+msc-filters = { path = "../filters" }
 msc-io = { path = "../io" }
 openreadout-sciex = "=0.4.0"
 openreadout-core = "=0.4.0"

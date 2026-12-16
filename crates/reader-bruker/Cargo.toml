@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
+msc-filters = { path = "../filters" }
 msc-io = { path = "../io" }
 sage-plus-tdf = "=0.2.4"
 sha1 = "0.11"
