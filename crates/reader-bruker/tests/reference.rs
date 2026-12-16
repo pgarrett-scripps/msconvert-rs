@@ -1,0 +1,202 @@
+// Ported from ProteoWizard pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.cpp at ed8dc8a
+// (Apache-2.0). See NOTICE. The pwiz test converts each corpus .d with a series of Reader::Config
+// settings and diffs the result against the reference mzML files beside it; the cases below are
+// those whose reference this reader can reproduce (see docs/differences/reader-bruker.md for
+// the rest). Data come from the pwiz checkout and the extracted corpus tarball under
+// ~/.cache/msconvert-rs; a missing file skips its case.
+
+use msc_diff::{DiffConfig, diff_chromatogram_list, diff_spectrum_list};
+use msc_io::{Reader, ReaderConfig};
+use msc_model::*;
+use msc_reader_bruker::{ReaderBruker, SpectrumListBruker};
+use std::path::{Path, PathBuf};
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_default())
+}
+fn pwiz_data() -> PathBuf {
+    home().join(".cache/msconvert-rs/pwiz/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data")
+}
+fn tarball_data() -> PathBuf {
+    home().join(".cache/msconvert-rs/fixtures/Reader_Bruker_Test.data")
+}
+
+/// The pwiz test's base config: sortAndJitter on, then peakPicking (vendor centroiding) for the
+/// TDF/TSF cases, which for TDF data is the data as stored.
+fn config() -> ReaderConfig {
+    ReaderConfig::default()
+}
+
+fn present(paths: &[&Path]) -> bool {
+    let ok = paths.iter().all(|p| p.exists());
+    if !ok {
+        eprintln!("skipping: missing {paths:?}");
+    }
+    ok
+}
+
+fn diff_config() -> DiffConfig {
+    DiffConfig {
+        ignore_versions: true,
+        ignore_data_processing: true,
+        ..DiffConfig::strict()
+    }
+}
+
+fn assert_spectra_match(d: &Path, reference: &Path, cfg: &ReaderConfig) {
+    if !present(&[d, reference]) {
+        return;
+    }
+    let ours = ReaderBruker
+        .read(d.to_str().unwrap(), &[], 0, cfg)
+        .expect("read .d");
+    let theirs = msc_mzml::read::read_mzml(reference).expect("read reference");
+    let a = ours.run.spectrum_list_ptr.as_ref().unwrap();
+    let b = theirs.run.spectrum_list_ptr.as_ref().unwrap();
+    let (mut ab, mut ba) = (SpectrumListSimple::default(), SpectrumListSimple::default());
+    diff_spectrum_list(a.as_ref(), b.as_ref(), &mut ab, &mut ba, &diff_config()).unwrap();
+    assert!(
+        ab.spectra.is_empty() && ba.spectra.is_empty(),
+        "{}: {} spectra differ, first ours={:?} reference={:?}",
+        reference.display(),
+        ab.spectra.len(),
+        ab.spectra.first().map(|s| s.id().to_string()),
+        ba.spectra.first().map(|s| s.id().to_string()),
+    );
+}
+
+#[test]
+fn pasef_ms2_only() {
+    let mut cfg = config();
+    cfg.prefer_only_ms_level = 2;
+    assert_spectra_match(
+        &tarball_data().join("Hela_QC_PASEF_Slot1-first-6-frames.d"),
+        &pwiz_data().join("Hela_QC_PASEF_Slot1-first-6-frames-ms2-centroid.mzML"),
+        &cfg,
+    );
+}
+
+#[test]
+fn pasef_ms2_without_msms_without_precursor() {
+    let mut cfg = config();
+    cfg.prefer_only_ms_level = 2;
+    cfg.allow_ms_ms_without_precursor = false;
+    assert_spectra_match(
+        &tarball_data().join("Hela_QC_PASEF_Slot1-first-6-frames.d"),
+        &pwiz_data()
+            .join("Hela_QC_PASEF_Slot1-first-6-frames-ms2-noMsMsWithoutPrecursor-centroid.mzML"),
+        &cfg,
+    );
+}
+
+#[test]
+fn prm_ms2_only() {
+    let mut cfg = config();
+    cfg.prefer_only_ms_level = 2;
+    assert_spectra_match(
+        &tarball_data().join("ThyroglobMRM000003.d"),
+        &pwiz_data().join("ThyroglobMRM000003-ms2-centroid.mzML"),
+        &cfg,
+    );
+}
+
+#[test]
+fn global_chromatograms_are_ms1_only() {
+    let d = tarball_data().join("Hela_QC_PASEF_Slot1-first-6-frames.d");
+    let reference =
+        pwiz_data().join("Hela_QC_PASEF_Slot1-first-6-frames-globalChromatogramsAreMs1Only.mzML");
+    if !present(&[&d, &reference]) {
+        return;
+    }
+    let mut cfg = config();
+    cfg.global_chromatograms_are_ms1_only = true;
+    let ours = ReaderBruker
+        .read(d.to_str().unwrap(), &[], 0, &cfg)
+        .unwrap();
+    let theirs = msc_mzml::read::read_mzml(&reference).unwrap();
+    let (mut ab, mut ba) = (
+        ChromatogramListSimple::default(),
+        ChromatogramListSimple::default(),
+    );
+    diff_chromatogram_list(
+        ours.run.chromatogram_list_ptr.as_ref().unwrap().as_ref(),
+        theirs.run.chromatogram_list_ptr.as_ref().unwrap().as_ref(),
+        &mut ab,
+        &mut ba,
+        &diff_config(),
+    )
+    .unwrap();
+    assert!(
+        ab.chromatograms.is_empty() && ba.chromatograms.is_empty(),
+        "chromatograms differ: {:?}",
+        ab.chromatograms.first().map(|c| c.id().to_string())
+    );
+}
+
+/// The pwiz corpus copy of this acquisition has a truncated analysis.tdf_bin: frame 6 (MS1)
+/// extends past the end of the file. The SDK still reports its first scans; sage-plus-tdf
+/// refuses the frame, so MS1 output fails closed instead of being invented.
+#[test]
+fn truncated_frame_fails_closed() {
+    let d = tarball_data().join("Hela_QC_PASEF_Slot1-first-6-frames.d");
+    if !present(&[&d]) {
+        return;
+    }
+    let mut cfg = config();
+    cfg.prefer_only_ms_level = 1;
+    let msd = ReaderBruker
+        .read(d.to_str().unwrap(), &[], 0, &cfg)
+        .unwrap();
+    let sl = msd.run.spectrum_list_ptr.as_ref().unwrap();
+    assert_eq!(sl.size(), 100);
+    assert!(sl.spectrum(0, true).is_err());
+}
+
+/// TSF line spectra through the vendor-centroiding entry point, against pwiz's
+/// `peakPicking` (vendor) reference.
+#[test]
+fn tsf_line_spectra() {
+    for (level, name) in [(1, "ms1"), (2, "ms2")] {
+        let d = pwiz_data().join("timsTOF_autoMSMS_Urine_50s_neg.d");
+        let reference = pwiz_data().join(format!(
+            "timsTOF_autoMSMS_Urine_50s_neg-{name}-centroid.mzML"
+        ));
+        if !present(&[&d, &reference]) {
+            return;
+        }
+        let mut cfg = config();
+        cfg.prefer_only_ms_level = level;
+        let ours = ReaderBruker
+            .read(d.to_str().unwrap(), &[], 0, &cfg)
+            .unwrap();
+        let theirs = msc_mzml::read::read_mzml(&reference).unwrap();
+        let a = ours.run.spectrum_list_ptr.as_ref().unwrap();
+        let a = a.as_any().downcast_ref::<SpectrumListBruker>().unwrap();
+        let b = theirs.run.spectrum_list_ptr.as_ref().unwrap();
+        assert_eq!(a.size(), b.size());
+        for i in 0..a.size() {
+            let s = a
+                .spectrum_centroided(i, DetailLevel::FullData, &|_| true)
+                .unwrap();
+            let r = b.spectrum(i, true).unwrap();
+            assert_eq!(s.id(), r.id());
+            let (sm, rm) = (s.get_mz_array().unwrap(), r.get_mz_array().unwrap());
+            let (si, ri) = (
+                s.get_intensity_array().unwrap(),
+                r.get_intensity_array().unwrap(),
+            );
+            assert_eq!(sm.data.len(), rm.data.len(), "{}", s.id());
+            for k in 0..sm.data.len() {
+                let rel = (sm.data[k] - rm.data[k]).abs() / rm.data[k];
+                assert!(
+                    rel < 1e-9,
+                    "{} m/z[{k}] {} vs {}",
+                    s.id(),
+                    sm.data[k],
+                    rm.data[k]
+                );
+                assert!((si.data[k] - ri.data[k]).abs() <= 1e-6 * ri.data[k].abs());
+            }
+        }
+    }
+}

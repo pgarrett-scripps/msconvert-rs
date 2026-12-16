@@ -1,0 +1,69 @@
+# reader-bruker
+
+Bruker timsTOF TDF and TSF input (`crates/reader-bruker`, package `msc-reader-bruker`).
+
+pwiz reads these formats through Bruker's timsdata SDK. The clone reads them with sage-plus-tdf 0.2.4 and
+reconstructs what the SDK reports from the TDF/TSF tables and from msconvert 3.0.26121 output (no vendor
+binary or vendor API source was consulted). The pwiz glue (`Reader_Bruker`, `SpectrumList_Bruker`,
+`ChromatogramList_Bruker`) is ported line by line.
+
+## Reconstructed SDK behaviour (evidence)
+
+- **Per-scan spectra.** One spectrum per frame and mobility scan, empty scans included, id `frame=F scan=S`
+  with S 1-based. diaPASEF frames list only the scans inside a window (the oracle omits the gap scan between
+  the two windows of each diaPASEF.d frame). `allowMsMsWithoutPrecursor=false` keeps only window scans of
+  ddaPASEF frames (pwiz reference `...-ms2-noMsMsWithoutPrecursor-centroid.mzML`).
+- **Combined spectra** (`--combineIonMobilitySpectra`). One spectrum per ddaPASEF precursor row or diaPASEF
+  window (sorted by first scan), otherwise one per frame; frames with `NumPeaks = 0` have none (386 rows of
+  28 empty frames are absent in the Ultra 2 oracle). Id `merged=I frame=F scanStart=B+1 scanEnd=E` over 0-based
+  scans `[B, E)`. Arrays are the peaks of each scan in scan order, each with its scan's 1/K0 (no merging, no
+  sorting). The scanList lists 0-based `frame=F scan=s` refs when fewer than 100 scans.
+  `ion mobility lower/upper limit` are 1/K0 of scans `E-1` and `B`.
+- **Intensities.** Zstandard frames (TimsCompressionType 2) report `round(count * 100 / AccumulationTime)`:
+  counts normalized to 100 ms, the scale of the file's own `Frames.MaxIntensity`. Every point of diaPASEF.d
+  (100.008 ms), the timsTOF HT (100.008 ms) and SCP (179.96 ms) cells matches; LZF frames (Hela_QC_PASEF,
+  107.256 ms; ThyroglobMRM) are reported as stored.
+- **Precursors.** ddaPASEF: selected ion = `Precursors.MonoisotopicMz` (else `LargestPeakMz`), charge,
+  intensity, isolation from `PasefFrameMsMsInfo`; diaPASEF: selected ion = window centre, no charge;
+  MS/MS frames (`FrameMsMsInfo`, TDF and TSF): selected ion = TriggerMass, no collision energy (the oracle
+  reports none although the column is filled).
+- **CCS.** Mason-Schamp with N2 (28.0134), 305 K, ion mass `z * (m/z + m_e)`, constant 18509.8632163405;
+  reproduces the oracle to 3e-15 relative. Per-scan spectra use the scan's 1/K0, combined spectra the
+  precursor apex (`Precursors.ScanNumber`).
+- **TIC/BPC.** One point per combined spectrum. ddaPASEF/diaPASEF frames spread their n points over the time
+  to the next non-empty frame of the same MsMsType (`t + j*step`, j = 1..n; the last such frame divides the
+  previous step by n); ddaPASEF points carry the precursor intensity, diaPASEF points the frame's summed
+  intensity, others SummedIntensities / MaxIntensity. Frame groups are ordered by their last point's time.
+  `globalChromatogramsAreMs1Only` keeps MS1 frames with float-rounded times. The `ms level` array copies pwiz's
+  bug: levels of spectra 1..N of the spectrum list. chromatography-data.sqlite traces are read from
+  TraceSources/TraceChunks; MS traces reuse TIC/BPC as pwiz does.
+- **Metadata.** startTimeStamp is the local acquisition time truncated to seconds with `Z` (the offset is not
+  applied). Source from GlobalMetadata `InstrumentSourceType` (1 ESI, 3/4/9/11 nanoESI, 2/12/14 APCI, 5 APPI,
+  13 ESI, 18 MALDI). Scan window = GlobalMetadata `MzAcqRange*`. sourceFile ids use the Windows separator
+  (`X.d\Analysis.tdf`), and the reader hashes `analysis.tdf` itself when the pwiz name differs only in case.
+
+## Cells below tier A
+
+| Cell | Measured difference | Cause |
+| --- | --- | --- |
+| `pwiz-bruker-diapasef::*` | 1 of 64 numbers in the `WindowGroup` text userParams differs by 1 ulp (`1.0971682470976498` vs `1.0971682470976496`, group 12, scan 488) | the SDK's last-bit arithmetic for 1/K0 is unknown; the closed form used matches 63/64 (sage-plus-tdf's form 48/64). Spectra, arrays and chromatograms match. |
+| `pwiz-bruker-pasef-6frames::*` | conversion fails at spectrum 1750 (frame 6) | the corpus copy truncates `analysis.tdf_bin`: frame 6 declares 1697220 bytes at offset 249856 of a 400000-byte file. The SDK reports its first 100 scans (1391 peaks); sage-plus-tdf rejects the frame. Spectra 0-1749 and both chromatograms match. Reported upstream. |
+| `pwiz-bruker-tsf-urine-neg::*`, `pwiz-bruker-tsf-maldi::*` | fails closed (exit 1) | both have profile spectra (`HasProfileSpectra=1`), which pwiz prefers; sage-plus-tdf 0.2.4 reads TSF line spectra only. Line spectra match the pwiz `peakPicking` references (m/z within 1e-9). Reported upstream. |
+
+## Modes that fail closed
+
+- `--passEntireDiaPasefFrame` (isolation arrays of whole diaPASEF frames), and `sortAndJitter` with
+  `--combineIonMobilitySpectra`: no oracle output to verify against.
+- Per-scan spectra at or after a frame with `NumPeaks = 0` (none of the corpus oracles show how the SDK lists
+  them; combined mode drops such frames). An index filter that ends before them converts normally.
+- Overlapping isolation windows within a frame, MsMsType other than 0/2/8/9, InstrumentFamily other than 9,
+  unmapped InstrumentSourceType codes, chromatography-data.sqlite traces with no chromatogram type or with a
+  unit pwiz scales (mAU, mL/min, nL/min, mW, mbar, kPa, MPa, cP, mJ, µJ).
+- BAF, YEP, FID and U2 are not identified by this reader.
+
+## Vendor peak picking
+
+TDF data are always centroided, so `peakPicking vendor` gives the stored data. For TSF, pwiz's vendor
+centroiding reads the line spectra; `SpectrumListBruker::spectrum_centroided` is that entry point (pwiz
+`spectrum(index, detailLevel, msLevelsToCentroid)`); wiring it into the peakPicking filter belongs to the
+filters crate.
