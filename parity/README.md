@@ -1,1 +1,118 @@
-# Parity harness (owner: S0-parity unit). See docs/clone/research/parity-data.md.
+# Parity harness
+
+Owner: S0-parity. Proves the msconvert-rs clone against ProteoWizard msconvert 3.0.26121 (`ed8dc8a`), run from
+the docker image `proteowizard/pwiz-skyline-i-agree-to-the-vendor-licenses:3.0.26121-ed8dc8a`.
+Background: `docs/clone/research/parity-data.md` and `docs/clone/research/output-formats.md`.
+
+The entry point is `parity/parity` (a `uv run` wrapper; Python 3.12, numpy, lxml). No `just` needed.
+
+## Everyday use
+
+```
+parity/parity run --candidate target/release/msconvert --fixtures 'pwiz-mzml-*' --cells 'default,32-zlib-noindex'
+parity/parity run --candidate target/release/msconvert --filter-cells 'filter-msLevel' --msdiff
+parity/parity cells --fixtures pwiz-mzml-thermo-ltqvelos        # list cells and oracle cache state
+parity/parity compare ORACLE_FILE CANDIDATE_FILE [--precision 1e-6]   # one-off file or directory compare
+```
+
+`run` writes `parity/results/matrix.json` and `parity/results/summary.md` (gitignored) and exits non-zero if
+any selected cell is below tier A. A failing cell's first difference names the element path, native ID, array
+index and both values, for example
+`/spectrum[0 id='controllerType=0 controllerNumber=1 scan=1']/binaryDataArrayList[0]/binaryDataArray[0] [MS:1000514 m/z array][0]: array value beyond tolerance`.
+Candidate outputs of failing cells are kept under `~/.cache/msconvert-rs/parity/candidate/` (path in the
+matrix); passing ones are deleted (`--keep` keeps them).
+
+Heavy cells (vendor input over 50 MB) are not run in the foreground: `run` and `oracle` re-submit themselves
+through `ajs` (cpu 2, memory from input size) and wait, unless they are already inside an ajs job
+(`$AJS_CPU` set) or `--no-ajs` is given.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `fixtures list\|check\|fetch\|hash PATH...` | list the manifest; verify size and SHA-256; extract tarballs / download URLs into `~/.cache/msconvert-rs/fixtures/`; hash a new file or directory |
+| `cells` | expand fixtures x cell sets, show oracle cache state |
+| `oracle` | run (or reuse) oracle conversions for the selected cells (`--jobs N`, `--force`) |
+| `seed` | submit `ajs` jobs that fill the oracle cache: chunks under 25 min (`--chunk-minutes`), cpu 2, heavy inputs one cell per job, chained with `--after-ok` (`--no-chain` to disable), `--dry-run` to plan |
+| `run --candidate BIN` | run the candidate for every selected cell, compare with the oracle, write the matrix. `--candidate docker-oracle` runs the oracle image itself (self-test) |
+| `compare A B` | tier A/B/C compare of two files or two output directories |
+| `msdiff A B` | the image's `msdiff` on two files (index removed and input location masked on both) |
+| `selftest` | oracle vs oracle (must be tier C) and perturbed copies of cached oracle outputs (must be caught) |
+| `cache` | oracle cache size |
+
+Selection flags on every command: `--fixtures GLOB[,GLOB]`, `--cells GLOB[,GLOB]` (alias `--filter-cells`;
+matches the cell id or the full `fixture::cell` key), `--cell-file FILE`.
+
+## Manifest (`parity/fixtures.toml`)
+
+Each `[[fixture]]` has `id`, one of `path` / `archive`+`member` / `url`, `sha256`, `size`, `vendor`,
+`input_format`, `mode`, `licence`, `cellsets`, optional `precision` and `tags`. Paths use `${PWIZ}` (the pwiz
+checkout at `~/.cache/msconvert-rs/pwiz`), `${FIXTURES}` (extraction dir) or `~`. Fixture data is never
+committed; `~/Data` files are referenced read-only, never copied. Directory inputs (Bruker `.d`, Waters `.raw`)
+are hashed as a tree.
+
+`[cellset.NAME]` tables list cells `{ id, args, kind }`. Standard sets:
+
+- `vendor`: `default`, `32-zlib-noindex` (`--32 --zlib --noindex`, the pwiz reference mode).
+- `open-formats`: `default`, `32-zlib-noindex`, `64`, `numpress-all` (`-n`), `gzip` (`-g`), `mzXML`, `mgf`,
+  `ms1`, `ms2`, `cms1`, `cms2`, `text`.
+- `filters`: one cell per spectrum filter in `docs/clone/research/filters.json` with typical arguments, plus
+  `--chromatogramFilter "index 0"`. Run on mzML input only, so no vendor reader is needed. Not covered:
+  `mzRefiner` and `diaUmpire` (they need identification / params files). A filter that does not apply to a
+  fixture is still a valid cell: the candidate must reproduce the oracle's output or exit code.
+
+To add cells for your unit, add a `[cellset.*]` or extend a fixture's `cellsets`, then `parity seed`.
+`parity fixtures hash PATH` prints `sha256` and `size` for a new fixture.
+
+## Oracle cache
+
+`~/.cache/msconvert-rs/oracle/<input-sha256>/<hash of input name + args>/` holds `out/` (exactly what
+msconvert wrote), `stdout.txt`, `stderr.txt` and `meta.json` (docker argv, wine argv, exit code, duration,
+output SHA-1/SHA-256). The input's parent directory is mounted read-only at `/in`, the output at `/out`, the
+container runs in `/` and msconvert gets `in/<name> -o out <args>`. So `sourceFile/@location` is always
+`file:///Z:\in`. (Bind-mounting a `.d` directory directly fails in Wine with "Specified path is not a
+directory", hence the parent mount.) The candidate is run identically from a staging directory whose `in` is a
+symlink to the same parent, so the `MS:1001885` command line is identical on both sides.
+
+## Tiers
+
+- **A, semantic (acceptance bar).** Same exit code and output file names; then per file:
+  - mzML: mzML root attributes, every metadata list (cvList, fileDescription with sourceFiles and SHA-1,
+    referenceableParamGroupList, samples, software, scanSettings, instrumentConfiguration, dataProcessing),
+    run, spectrumList/chromatogramList attributes, and every spectrum and chromatogram in order: all attributes
+    except `encodedLength`, all cvParams and userParams (paramGroup refs expanded), scanList/scan/scanWindow,
+    precursor/isolationWindow/selectedIon/activation, product, and decoded arrays. Indexed oracle output
+    requires a candidate index whose offsets and `fileChecksum` are correct. Streaming, so multi-GB files work.
+  - mzXML: msRun, parentFile, msInstrument, dataProcessing, every scan attribute, precursorMz, decoded peaks;
+    index offsets and sha1.
+  - MGF, MS1/MS2: every record field in order and every peak. CMS1/CMS2: every binary header field, charge and
+    EZ entries, and the zlib peak arrays. `--text`: line by line, `binary:` lines as arrays.
+  - Masked: the input directory in `sourceFile/@location` (and mzXML `parentFile/@fileName`), and the
+    MS1/MS2/CMS `CreationDate` header.
+- **B, canonical text.** Identical bytes after removing the mzML/mzXML index and checksum, masking the input
+  location, software versions and CreationDate.
+- **C, byte-exact.** Identical SHA-1.
+
+Value semantics follow `pwiz::data::Diff` (`diff_std.cpp`, `Diff.cpp`): params are compared as multisets
+(order-insensitive; order is a tier-B matter); a value is equal if the strings match, or both parse as ints and
+match, or both are numeric and agree to `max(1, |log10(precision)|)` significant figures via
+`pwiz::math::sigfig`. Arrays: `|a-b| / min(|a|,|b|)` (1 when 0) must not exceed `precision + eps`. When the
+oracle array is 32-bit, candidate values are rounded to float32 first. Precision: 1e-6 by default; vendor
+input from Thermo 1e-2 and Waters 1e-5 (pwiz's `diffPrecision`); override per fixture with `precision`.
+Deliberate deviations from pwiz Diff, all stricter: we use `min(|a|,|b|)` where pwiz uses signed `min(a,b)`
+(which can never flag a negative pair), and we also compare cvParam names and unit names.
+
+## msdiff cross-check
+
+`run --msdiff` and `selftest --msdiff` also run the image's `msdiff -p <precision>` on each mzML output pair.
+Both copies get the index removed and the input location masked. msdiff reads each file through pwiz's reader,
+which appends a sourceFile for the file itself; the files are mounted at `/a` and `/b`, so that location always
+differs. That one known difference is filtered (`oracle.only_reader_location_differs`); any other msdiff output
+counts as "different". Agreement is recorded per file in the matrix.
+
+## Known gaps
+
+- mz5 and mzMLb outputs have no comparator yet (reported as `error`, never as a pass).
+- zstd array compression (`MS:1003780`-`1003785`) cannot be decoded (reported as `error`).
+- Numpress arrays are decoded but the self-test cannot perturb them (no encoder).
+- msdiff is run for mzML outputs only.

@@ -1,0 +1,580 @@
+# Parity fixture manifest for the msconvert-rs clone (owner: S0-parity). See parity/README.md.
+#
+# Fixtures are never committed. Paths may use ${PWIZ} (= ~/.cache/msconvert-rs/pwiz, the pwiz checkout at
+# ed8dc8a), ${FIXTURES} (= ~/.cache/msconvert-rs/fixtures, where tarballs are extracted) and ~.
+#
+# [[fixture]] keys:
+#   id            unique, stable; used in cell keys "<fixture id>::<cell id>"
+#   path          a file or directory (Bruker .d, Waters .raw) -- or --
+#   archive       a tarball + member: the path of the member after `parity fixtures fetch` extracts it -- or --
+#   url           downloaded to ~/.cache/msconvert-rs/fixtures/url/<sha256>/ by `parity fixtures fetch`
+#   sha256        of the file, or of the directory tree ("relpath\0sha256\n" lines, sorted)
+#   size          bytes (directory: sum of files)
+#   vendor        instrument vendor the data came from (sets the default tolerance for vendor input)
+#   input_format  mzML | thermo-raw | bruker-tdf | bruker-tsf | bruker-baf | waters-raw | sciex-wiff | agilent-d | shimadzu-lcd
+#   mode          acquisition mode, free text
+#   licence       licence / provenance note
+#   cellsets      names of [cellset.*] tables to expand into cells for this fixture
+#   precision     optional tier A tolerance override; default 1e-6, vendor input: Thermo 1e-2, Waters 1e-5
+#   tags          free tags; "heavy" forces ajs; inputs > 50 MB are heavy automatically
+#
+# The input's parent directory is mounted read-only at /in and msconvert runs as `in/<name> -o out <args>`
+# (companion files such as .wiff.scan are therefore visible to the reader).
+
+[[fixture]]
+id = "pwiz-mzml-thermo-bsa-ft-hcd"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-HCD.mzML"
+sha256 = "501d3d725d0ef4cfa9017c62d9c9dbf63c99edf7a305a3ae4b07e97d010b47dc"
+size = 17415
+vendor = "thermo"
+input_format = "mzML"
+mode = "FT HCD MS2, profile"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-thermo-bsa-ft-etd"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-ETD.mzML"
+sha256 = "031805a5e837f407b84162b1576202e01d7855d6375a677a294ae90ea15f829f"
+size = 12870
+vendor = "thermo"
+input_format = "mzML"
+mode = "FT ETD MS2"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-thermo-ltqvelos"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/090701-LTQVelos-unittest-01.mzML"
+sha256 = "e2575d0d70a2f519c207ad64cccde24a5b6587cacf4bbe1610d2227004261861"
+size = 3201444
+vendor = "thermo"
+input_format = "mzML"
+mode = "LTQ Velos DDA, profile+centroid, chromatograms"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-thermo-it-hcd-sps"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/IT-HCD-SPS.mzML"
+sha256 = "aac22b4b8351d94a8a4e47d59416e8304b578d64a8f5fcec6edec3c444594d49"
+size = 36181
+vendor = "thermo"
+input_format = "mzML"
+mode = "SPS MS3 (TMT)"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-thermo-ft-hcd-msx"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/FT-HCD-MSX.mzML"
+sha256 = "c79d0ebaf919d1c4388857ae482bed516c72438b7e53467ef09d32ee48c4fff4"
+size = 28172
+vendor = "thermo"
+input_format = "mzML"
+mode = "MSX multiplexed DIA"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-bruker-pasef-6frames"
+path = "${PWIZ}/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data/Hela_QC_PASEF_Slot1-first-6-frames.mzML"
+sha256 = "27d2e55dc3de08739af4ec1a4225be9ae7b77667f91c8a6b23a015a093c5463c"
+size = 5305930
+vendor = "bruker"
+input_format = "mzML"
+mode = "timsTOF ddaPASEF, ion mobility per scan"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-bruker-tsf-urine-neg"
+path = "${PWIZ}/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data/timsTOF_autoMSMS_Urine_50s_neg.mzML"
+sha256 = "ca297f1430fbc5bf7d3a186e96aab055c9f492809a855ea2a9a38fd1f4c82d22"
+size = 1743705
+vendor = "bruker"
+input_format = "mzML"
+mode = "TSF autoMSMS, negative polarity"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-waters-mse-short"
+path = "${PWIZ}/pwiz/data/vendor_readers/Waters/Reader_Waters_Test.data/MSe_Short.mzML"
+sha256 = "fd9506808bf4c10a8480f754153305977175a710a40554c20ca0be9149c28bf3"
+size = 1699639
+vendor = "waters"
+input_format = "mzML"
+mode = "MSe"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-waters-dda-isolationwindow"
+path = "${PWIZ}/pwiz/data/vendor_readers/Waters/Reader_Waters_Test.data/DDA_IsolationWindow.mzML"
+sha256 = "129ad75985c3d3b939ce9e4a7563f0f55a5000e8fa4371bfce3cf741dae881d9"
+size = 13724
+vendor = "waters"
+input_format = "mzML"
+mode = "DDA with isolation windows"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-agilent-gfb-timesegs"
+path = "${PWIZ}/pwiz/data/vendor_readers/Agilent/Reader_Agilent_Test.data/GFb_4Scan_TimeSegs_1530_100ng.mzML"
+sha256 = "23fcfd67e4bc2ded4de3a3120300de5e8f66b7a12c18b9e5720d5a71d63c6c4e"
+size = 2046858
+vendor = "agilent"
+input_format = "mzML"
+mode = "Q-TOF time segments"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-abi-enolase-srm"
+path = "${PWIZ}/pwiz/data/vendor_readers/ABI/Reader_ABI_Test.data/Enolase_repeats_AQv1.4.2-20070918_en_01.mzML"
+sha256 = "34a7019c6d59cd2271051892f6229b892f14a3e97c9c1025f6d66b7159988b61"
+size = 206701
+vendor = "sciex"
+input_format = "mzML"
+mode = "QTRAP SRM chromatograms"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-shimadzu-qtof-neg"
+path = "${PWIZ}/pwiz/data/vendor_readers/Shimadzu/Reader_Shimadzu_Test.data/10nmol_Negative_MS_ID_ON_055.mzML"
+sha256 = "cf0e2181b988023c348a53e885a613439d7c59e184c3cc3f5aa3594639ecab51"
+size = 1045434
+vendor = "shimadzu"
+input_format = "mzML"
+mode = "Q-TOF DDA, negative"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["open-formats", "filters"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-thermo-bsa-ft-hcd"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-HCD.raw"
+sha256 = "45dbaea253856f3fe02c71ebf4abc747874f3fe6e3214ef0521809062164e381"
+size = 351135
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "FT HCD MS2"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-thermo-bsa-ft-etd"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-ETD.raw"
+sha256 = "d63a86285709d16115b7cc13453652b72589d6d428adc912df9b0ba6063190b3"
+size = 348555
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "FT ETD MS2"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-thermo-ft-hcd-msx"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/FT-HCD-MSX.raw"
+sha256 = "b3d97b3856dd1e8dd6846d21c58b1b1824c309480908fe4c2dfabe152bd6dd7b"
+size = 78309
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "MSX multiplexed DIA"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-thermo-it-hcd-sps"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/IT-HCD-SPS.raw"
+sha256 = "c18f8d01e3400702c551b7258d2bc15e2fb78452ac98108709b0956c41d4c465"
+size = 285750
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "SPS MS3"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-thermo-isolation-offset"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/IsolationMzOffset-ReportedMassOffset.raw"
+sha256 = "e211d5c55995b5c3538798dc59d81454d00536561d8be66626c35f69414d80cb"
+size = 99353
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "isolation m/z offset edge case"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-thermo-source-cid"
+path = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/source_cid_test_3scans.raw"
+sha256 = "540856ef9a02b533b499519abb0b3fa7d60a0c75d0c8c5f2c39452ef6d41d19c"
+size = 296947
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "in-source CID"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-thermo-ltqvelos"
+archive = "${PWIZ}/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data.tar.bz2"
+member = "090701-LTQVelos-unittest-01.raw"
+sha256 = "d457de3466d06bc91d39396afc6589ac87e3be1f909eea2c537b639e8675d2d6"
+size = 2086041
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "LTQ Velos DDA"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-bruker-tsf-urine-neg"
+path = "${PWIZ}/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data/timsTOF_autoMSMS_Urine_50s_neg.d"
+sha256 = "d521dc4313da18dcc855b97ed69000b609642962152e70166b61ac674e40da2c"
+size = 1185805
+vendor = "bruker"
+input_format = "bruker-tsf"
+mode = "TSF autoMSMS negative"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-bruker-tsf-maldi"
+path = "${PWIZ}/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data/20percLaser_100fold_1_0_H6_MS.d"
+sha256 = "72756c9cfae16e88780472f58f88bce16a44a65c8d020a521789963637acd82b"
+size = 282624
+vendor = "bruker"
+input_format = "bruker-tsf"
+mode = "TSF MALDI"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-bruker-diapasef"
+path = "${PWIZ}/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data/diaPASEF.d"
+sha256 = "0ffff128b10564f73153a9a7ef2747b974021b8913a45ed343d307f9c0ef89cc"
+size = 1007617
+vendor = "bruker"
+input_format = "bruker-tdf"
+mode = "diaPASEF"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-bruker-pasef-6frames"
+archive = "${PWIZ}/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data.tar.bz2"
+member = "Hela_QC_PASEF_Slot1-first-6-frames.d"
+sha256 = "62940d7c615d68e8eb64506e2e079f9a97f676c9217f971355f6ed2807f95f34"
+size = 749421
+vendor = "bruker"
+input_format = "bruker-tdf"
+mode = "ddaPASEF, 6 frames"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-bruker-prm-pasef"
+archive = "${PWIZ}/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data.tar.bz2"
+member = "ThyroglobMRM000003.d"
+sha256 = "2a142559cf6c6e81182329392865b5f010b969b40513dacd3ffbb0bb079dc595"
+size = 1814977
+vendor = "bruker"
+input_format = "bruker-tdf"
+mode = "PRM-PASEF"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-bruker-baf-csi"
+archive = "${PWIZ}/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data.tar.bz2"
+member = "CsI_Pos_0_G1_000003.d"
+sha256 = "ba9f29b111ca9e32441b42e16fcef85054696f9c3ffdf8733af540ade35e72fc"
+size = 3851659
+vendor = "bruker"
+input_format = "bruker-baf"
+mode = "BAF"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-waters-mse-short"
+path = "${PWIZ}/pwiz/data/vendor_readers/Waters/Reader_Waters_Test.data/MSe_Short.raw"
+sha256 = "fadc00f52cf414a9eefa5592bb110153862d6d38cbab79c2ae99e3faad4cac5e"
+size = 2708264
+vendor = "waters"
+input_format = "waters-raw"
+mode = "MSe"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-waters-dda-isolationwindow"
+path = "${PWIZ}/pwiz/data/vendor_readers/Waters/Reader_Waters_Test.data/DDA_IsolationWindow.raw"
+sha256 = "4bef60848ff2f97e8d83b0131319a0323425f713aa0e7a482ab0be73797189a2"
+size = 1220
+vendor = "waters"
+input_format = "waters-raw"
+mode = "DDA"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-waters-hdmse-short"
+path = "${PWIZ}/pwiz/data/vendor_readers/Waters/Reader_Waters_Test.data/HDMSe_Short_noLM.raw"
+sha256 = "230432c931ece3857a14edb542b276d3cb4fda7ff1b58fed5e9cee1886fd8cf3"
+size = 2165080
+vendor = "waters"
+input_format = "waters-raw"
+mode = "HDMSe (IMS)"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-agilent-tof-dad"
+path = "${PWIZ}/pwiz/data/vendor_readers/Agilent/Reader_Agilent_Test.data/TOFsulfasMS4GHzDualMode+DADSpectra+UVSignal272-NoProfile.d"
+sha256 = "9cef26bc84b77ab2f3b1cfd7eb97740108eafa07de50e593eeba676cb01ff622"
+size = 1223979
+vendor = "agilent"
+input_format = "agilent-d"
+mode = "TOF + DAD UV"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-sciex-enolase-srm"
+path = "${PWIZ}/pwiz/data/vendor_readers/ABI/Reader_ABI_Test.data/Enolase_repeats_AQv1.4.2.wiff"
+sha256 = "c8bf5e3ce4dc323446aaa862d93afae5600db07a13c8846715fed13a3f390ea3"
+size = 2801664
+vendor = "sciex"
+input_format = "sciex-wiff"
+mode = "QTRAP SRM, 10 samples (companion .wiff.scan in the same directory)"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-shimadzu-qtof-neg"
+path = "${PWIZ}/pwiz/data/vendor_readers/Shimadzu/Reader_Shimadzu_Test.data/10nmol_Negative_MS_ID_ON_055.lcd"
+sha256 = "b56d14a031b531da3166685cdf4ebbc5738b45c2014e9da87f60c58717097ee2"
+size = 2367488
+vendor = "shimadzu"
+input_format = "shimadzu-lcd"
+mode = "Q-TOF DDA negative"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["vendor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "local-thermo-velos-dda"
+path = "~/Data/Mario/ChemDigest/raw/20250520_HEK_stdNTCB_3.raw"
+sha256 = "94954763b398798a6bdb4db915e681f246344c4ff189923c125f29f7a7c87e82"
+size = 18547844
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "Velos Pro DDA"
+licence = "local lab or PRIDE data on this machine; read-only reference, never copy or redistribute"
+cellsets = ["vendor"]
+tags = ["local"]
+
+[[fixture]]
+id = "local-thermo-qehf-dda"
+path = "~/Data/PXD015669/QEHF1_09762_JB.raw"
+sha256 = "f937b508d46123a7f8024e1b092842f2a4ee9708730322ab2d8ac568a040e994"
+size = 41495250
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "Q Exactive HF DDA"
+licence = "PRIDE PXD015669 (public), local copy"
+cellsets = ["vendor"]
+tags = ["local"]
+
+[[fixture]]
+id = "local-thermo-lumos-dda"
+path = "~/Data/MS1/PXD033350/raw/20211102-1722_LUM2_1000461_FKJ_JB_Ecoli_UPS_8_03.raw"
+sha256 = "badde09a19c05a924ba2ac4f82bc2b77fed68dc30d53a547f21f1114c1fcfa44"
+size = 90662270
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "Fusion Lumos DDA"
+licence = "PRIDE PXD033350 (public), local copy"
+cellsets = ["vendor"]
+tags = ["local"]
+
+[[fixture]]
+id = "local-thermo-lumos-dia"
+path = "~/Data/Natalie/Histones/raw/argc_p_urea_dia/ArgC_P_Urea_DIA_04.raw"
+sha256 = "8f4ae4eb86371d3a9075ac6cad9d7decd0cbdfdd530046275b2f2eb9f581c687"
+size = 196598216
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "Fusion Lumos DIA"
+licence = "local lab or PRIDE data on this machine; read-only reference, never copy or redistribute"
+cellsets = ["vendor"]
+tags = ["local"]
+
+[[fixture]]
+id = "local-thermo-hcdot-phospho"
+path = "~/Data/phospho_validation/PXD007058/SF_200217_pPeptideLibrary_pool1_HCDOT_rep1.raw"
+sha256 = "45953b4421b19c61d56911ed9be3b3fc9c62c0bd32f23b7f2955fc505230d118"
+size = 202338736
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "phosphopeptide library HCD-OT"
+licence = "PRIDE PXD007058 (public), local copy"
+cellsets = ["vendor"]
+tags = ["local"]
+
+[[fixture]]
+id = "local-bruker-ht-ddapasef"
+path = "~/Data/dnoise/data/platforms/raw/AD_MS_036_A1_S5-A1_1_3812.d"
+sha256 = "c4c0df1db29d80ed8826a2bfb98478720e3419bce9092a54dd5f23ce84b9e703"
+size = 132283990
+vendor = "bruker"
+input_format = "bruker-tdf"
+mode = "timsTOF HT ddaPASEF"
+licence = "local lab or PRIDE data on this machine; read-only reference, never copy or redistribute"
+cellsets = ["vendor"]
+tags = ["local"]
+
+[[fixture]]
+id = "local-bruker-ultra2-ddapasef"
+path = "~/Data/dnoise/data/dda_5min/denoised_msms/LFQ_Ultra2_PASEF_5min_50ng_Condition_C_REP3.d"
+sha256 = "7697000f423d42336ce9757d24f3701876f4c9631e39326eeedabdb1722a6377"
+size = 216012144
+vendor = "bruker"
+input_format = "bruker-tdf"
+mode = "timsTOF Ultra 2 ddaPASEF (dnoise-processed)"
+licence = "local lab or PRIDE data on this machine; read-only reference, never copy or redistribute"
+cellsets = ["vendor"]
+tags = ["local"]
+
+[[fixture]]
+id = "local-bruker-scp-ddapasef"
+path = "~/Data/dnoise/data/platforms/raw/HeLa_Con7_156pg_R2_I50_L25_Slot1-46_1_3164.d"
+sha256 = "8992f63a1ea6f9fb3e82d260f1959d8f40da8aec8e48e02f323b8a831d8ca2e2"
+size = 296470528
+vendor = "bruker"
+input_format = "bruker-tdf"
+mode = "timsTOF SCP ddaPASEF"
+licence = "local lab or PRIDE data on this machine; read-only reference, never copy or redistribute"
+cellsets = ["vendor"]
+tags = ["local"]
+
+[[fixture]]
+id = "local-thermo-astral-dia"
+path = "~/Data/PXD066701_Astral/raw/CW0710_OldFAIMS_200pg__RA9_rep3_ch1_DIA200pg.raw"
+sha256 = "541bed19ebc2a26131a437dd7ceb4f1ec7f343559628f761259836f1b42a80d4"
+size = 331827735
+vendor = "thermo"
+input_format = "thermo-raw"
+mode = "Astral DIA with FAIMS"
+licence = "PRIDE PXD066701 (public), local copy"
+cellsets = ["vendor"]
+tags = ["local", "large"]
+
+# ---------------------------------------------------------------- cell sets
+# A cell is (fixture, msconvert args). The oracle runs `wine msconvert in/<name> -o out <args>`.
+
+[cellset.vendor]
+cells = [
+  { id = "default", args = [] },
+  { id = "32-zlib-noindex", args = ["--32", "--zlib", "--noindex"] },
+]
+
+[cellset.open-formats]
+cells = [
+  { id = "default", args = [] },
+  { id = "32-zlib-noindex", args = ["--32", "--zlib", "--noindex"] },
+  { id = "64", args = ["--64"] },
+  { id = "numpress-all", args = ["-n"] },
+  { id = "gzip", args = ["-g"] },
+  { id = "mzXML", args = ["--mzXML"] },
+  { id = "mgf", args = ["--mgf"] },
+  { id = "ms1", args = ["--ms1"] },
+  { id = "ms2", args = ["--ms2"] },
+  { id = "cms1", args = ["--cms1"] },
+  { id = "cms2", args = ["--cms2"] },
+  { id = "text", args = ["--text"] },
+]
+
+# One cell per spectrum filter (plus one chromatogram filter) with typical arguments, on mzML input so that
+# no vendor reader is needed. Not covered: diaUmpire, mzRefiner (need external identification/params files).
+# Cells whose filter does not apply to a fixture are still valid: the oracle's behaviour (empty output or
+# an error exit code) is what the candidate must reproduce.
+[cellset.filters]
+cells = [
+  { id = "filter-index", kind = "filter", args = ["--filter", "index 0-2"] },
+  { id = "filter-id", kind = "filter", args = ["--filter", "id controllerType=0 controllerNumber=1 scan=1"] },
+  { id = "filter-msLevel", kind = "filter", args = ["--filter", "msLevel 2"] },
+  { id = "filter-chargeState", kind = "filter", args = ["--filter", "chargeState 2"] },
+  { id = "filter-precursorRecalculation", kind = "filter", args = ["--filter", "precursorRecalculation"] },
+  { id = "filter-precursorRefine", kind = "filter", args = ["--filter", "precursorRefine"] },
+  { id = "filter-peakPicking-cwt", kind = "filter", args = ["--filter", "peakPicking cwt msLevel=1-"] },
+  { id = "filter-peakPicking-localmax", kind = "filter", args = ["--filter", "peakPicking false 1-"] },
+  { id = "filter-peakPicking-vendor", kind = "filter", args = ["--filter", "peakPicking vendor msLevel=1-"] },
+  { id = "filter-scanNumber", kind = "filter", args = ["--filter", "scanNumber 1-5"] },
+  { id = "filter-scanEvent", kind = "filter", args = ["--filter", "scanEvent 1"] },
+  { id = "filter-scanTime", kind = "filter", args = ["--filter", "scanTime [0,600]"] },
+  { id = "filter-sortByScanTime", kind = "filter", args = ["--filter", "sortByScanTime"] },
+  { id = "filter-stripIT", kind = "filter", args = ["--filter", "stripIT"] },
+  { id = "filter-metadataFixer", kind = "filter", args = ["--filter", "metadataFixer"] },
+  { id = "filter-titleMaker", kind = "filter", args = ["--filter", "titleMaker <RunId>.<ScanNumber>.<ScanNumber>.<ChargeState>"] },
+  { id = "filter-threshold", kind = "filter", args = ["--filter", "threshold count 10 most-intense"] },
+  { id = "filter-mzWindow", kind = "filter", args = ["--filter", "mzWindow [200,1000]"] },
+  { id = "filter-mzPrecursors", kind = "filter", args = ["--filter", "mzPrecursors [722.32,445.12]"] },
+  { id = "filter-isolationWindows", kind = "filter", args = ["--filter", "isolationWindows [400,800]"] },
+  { id = "filter-isolationWidth", kind = "filter", args = ["--filter", "isolationWidth [1.0,2.0]"] },
+  { id = "filter-defaultArrayLength", kind = "filter", args = ["--filter", "defaultArrayLength 10-"] },
+  { id = "filter-zeroSamples-removeExtra", kind = "filter", args = ["--filter", "zeroSamples removeExtra"] },
+  { id = "filter-zeroSamples-addMissing", kind = "filter", args = ["--filter", "zeroSamples addMissing=5 1"] },
+  { id = "filter-mzPresent", kind = "filter", args = ["--filter", "mzPresent [445.12] mzTol=0.5 mz"] },
+  { id = "filter-scanSumming", kind = "filter", args = ["--filter", "scanSumming"] },
+  { id = "filter-thermoScanFilter", kind = "filter", args = ["--filter", "thermoScanFilter contains include FTMS"] },
+  { id = "filter-mzShift", kind = "filter", args = ["--filter", "mzShift 10ppm"] },
+  { id = "filter-MS2Denoise", kind = "filter", args = ["--filter", "MS2Denoise"] },
+  { id = "filter-MS2Deisotope", kind = "filter", args = ["--filter", "MS2Deisotope"] },
+  { id = "filter-ETDFilter", kind = "filter", args = ["--filter", "ETDFilter"] },
+  { id = "filter-demultiplex", kind = "filter", args = ["--filter", "demultiplex"] },
+  { id = "filter-chargeStatePredictor", kind = "filter", args = ["--filter", "chargeStatePredictor"] },
+  { id = "filter-turbocharger", kind = "filter", args = ["--filter", "turbocharger"] },
+  { id = "filter-activation", kind = "filter", args = ["--filter", "activation HCD"] },
+  { id = "filter-collisionEnergy", kind = "filter", args = ["--filter", "collisionEnergy low=20 high=40"] },
+  { id = "filter-analyzer", kind = "filter", args = ["--filter", "analyzer orbi"] },
+  { id = "filter-analyzerType", kind = "filter", args = ["--filter", "analyzerType FTMS"] },
+  { id = "filter-polarity", kind = "filter", args = ["--filter", "polarity positive"] },
+  { id = "filter-lockmassRefiner", kind = "filter", args = ["--filter", "lockmassRefiner mz=445.120025"] },
+  { id = "chromatogramFilter-index", kind = "filter", args = ["--chromatogramFilter", "index 0"] },
+]
