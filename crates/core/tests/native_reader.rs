@@ -15,4 +15,10 @@ fn processing_adapter_rejects_native_frame_extent_before_processing() {
         matches!(error, timsrust::tdf::FrameReaderError::Native(_)),
         "{error:?}"
     );
+    // The rejection must come from the frame extent check, not from failing
+    // to open the acquisition directory.
+    assert!(
+        !format!("{error:?}").contains("expected a local .d directory"),
+        "{error:?}"
+    );
 }

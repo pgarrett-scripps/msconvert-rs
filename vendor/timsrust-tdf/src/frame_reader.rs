@@ -113,7 +113,8 @@ impl TdfFrameReader {
     ) -> Result<Self, FrameReaderError> {
         let _ = (compression_type, max_peaks_per_scan);
         let source = path.to_timstof_path()?;
-        let native = sage_plus_tdf::TdfReader::open(source.tdf().as_ref())?;
+        // sage-plus-tdf 0.2 opens the .d directory, not analysis.tdf.
+        let native = sage_plus_tdf::TdfReader::open(source.uri().as_ref())?;
         let info_reader = FrameInfoReader::new(&path)?;
         let ion_reader = TdfIonReader::Native(NativeIonReader(std::sync::Mutex::new(native)));
         Ok(Self(timsrust_core::FrameReader::new(
