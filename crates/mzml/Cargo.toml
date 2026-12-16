@@ -10,3 +10,7 @@ msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
 msc-numcodec = { path = "../numcodec" }
 msc-io = { path = "../io" }
+sha1 = "0.11"
+
+[dev-dependencies]
+roxmltree = "0.21"
