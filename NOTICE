@@ -52,3 +52,6 @@ repository, commit and SPDX licence.
 - crates/reader-sciex: depends on openreadout-sciex 0.4.0 and openreadout-core 0.4.0
   (https://github.com/openreadout/openreadout, MIT OR Apache-2.0) for SCIEX WIFF stream layouts and the compound-file
   reader; openreadout-core depends on xxhash-rust (BSL-1.0)
+- crates/reader-waters: depends on openreadout-waters 0.4.0 (https://github.com/openreadout/openreadout, MIT OR Apache-2.0);
+  src/raw.rs adapts its point decoding (dataset.rs spectrum_at/raw_pairs) and _CHROMS.INF parsing (layout.rs
+  parse_chroms) at commit 45d84ad9, Copyright (c) 2026 The OpenReadout Authors

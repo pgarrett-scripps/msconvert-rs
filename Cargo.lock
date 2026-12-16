@@ -2643,6 +2643,7 @@ dependencies = [
  "msc-reader-sciex",
  "msc-reader-shimadzu",
  "msc-reader-thermo",
+ "msc-reader-waters",
  "msc-text",
 ]
 
