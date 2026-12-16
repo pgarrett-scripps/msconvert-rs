@@ -1,0 +1,19 @@
+[package]
+name = "msconvert"
+description = "Drop-in replacement for ProteoWizard msconvert 3.0.26121 (composition root)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "msconvert"
+path = "src/main.rs"
+
+[dependencies]
+msc-cli = { path = "../cli-msconvert" }
+msc-convert = { path = "../convert" }
+msc-filters = { path = "../filters" }
+msc-io = { path = "../io" }
+msc-model = { path = "../model" }
+msc-mzml = { path = "../mzml" }
