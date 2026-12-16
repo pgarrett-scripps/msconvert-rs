@@ -15,9 +15,11 @@ mod chromatogram_list;
 mod data;
 mod detail;
 mod spectrum_list;
+mod vendor_centroiding;
 
 pub use chromatogram_list::ChromatogramListAgilent;
 pub use spectrum_list::SpectrumListAgilent;
+pub use vendor_centroiding::register_vendor_centroiding;
 
 use data::{MassHunterData, find_ci};
 use detail::*;

@@ -32,13 +32,13 @@ converted by the ed8dc8a oracle with a scratch manifest (cells default, `--32 --
 
 | Fixture | Instrument, mode | default | 32-zlib-noindex | simAsSpectra | srmAsSpectra | peakPicking vendor |
 | --- | --- | --- | --- | --- | --- | --- |
-| TOFsulfasMS4GHzDualMode+DADSpectra+UVSignal272-NoProfile.d | G6220A TOF (layout 4), centroids only, DAD spectra + signal | A | A | A | A | filter (1) |
-| GFb_4Scan_TimeSegs_1530_100ng.d | 6410 QQQ (layout 5), scan + product ion + MRM | A | A | A | A | filter (1) |
-| MRM Neg C5.d | 6410 QQQ, MRM negative | A | A | A | fails closed (3) | filter (1) |
-| RS080806_APCI_PIscan_CE35.d | 6410 QQQ, product ion, APCI | A | A | A | A | filter (1) |
-| RS080806_NL_448.2_001.d | 6410 QQQ, neutral loss | A | A | A | A | filter (1) |
-| RS080906_MMI_PIscan_CE35_250ms.d | 6410 QQQ, product ion, multimode source | A | A | A | A | filter (1) |
-| Thyrxox 5 TS Diff Scan B.d | 6410 QQQ, negative, scan + product ion + MRM | A | A | A | A | filter (1) |
+| TOFsulfasMS4GHzDualMode+DADSpectra+UVSignal272-NoProfile.d | G6220A TOF (layout 4), centroids only, DAD spectra + signal | A | A | A | A | A (1) |
+| GFb_4Scan_TimeSegs_1530_100ng.d | 6410 QQQ (layout 5), scan + product ion + MRM | A | A | A | A | A (1) |
+| MRM Neg C5.d | 6410 QQQ, MRM negative | A | A | A | fails closed (3) | A (1) |
+| RS080806_APCI_PIscan_CE35.d | 6410 QQQ, product ion, APCI | A | A | A | A | A (1) |
+| RS080806_NL_448.2_001.d | 6410 QQQ, neutral loss | A | A | A | A | A (1) |
+| RS080906_MMI_PIscan_CE35_250ms.d | 6410 QQQ, product ion, multimode source | A | A | A | A | A (1) |
+| Thyrxox 5 TS Diff Scan B.d | 6410 QQQ, negative, scan + product ion + MRM | A | A | A | A | A (1) |
 | reserpine-MS2sim-010.d | 6410 QQQ, SIM | fails closed (2) | (2) | (2) | (2) | (2) |
 | ImsSynth*.d (3) | 6560 IM-QTOF | fails closed (out of scope) | | | | |
 
@@ -48,13 +48,12 @@ observed m/z and TOF calibration), so `tests/reference.rs` diffs against the cac
 instead; the pwiz reference `GFb_4Scan_TimeSegs_1530_100ng-combineIMS-globalChromatogramsAreMs1Only.mzML`
 still matches and is tested.
 
-(1) `SpectrumList_PeakPicker` (crates/filters) does not yet recognise the Agilent list. pwiz's vendor mode
-writes the processing method userParam `Agilent/MassHunter peak picking`, calls
-`spectrum(index, detail, msLevelsToCentroid)` (here `SpectrumListAgilent::spectrum_centroided`) and, for
-spectra that come back profile (all triple-quadrupole data: MHDAC cannot centroid it), falls back to the
-local maximum picker with the warning `vendor centroiding requested but not available for this file`.
-`spectrum_centroided` itself is verified: its TOF output equals the oracle's peakPicking-vendor spectra
-(`tof_vendor_centroiding_matches_oracle`).
+(1) With `msc_reader_agilent::register_vendor_centroiding()` (src/vendor_centroiding.rs, mode 4,
+"Agilent/MassHunter peak picking"). Centroid-only TOF data returns the stored MSPeak.bin centroids;
+triple-quadrupole data comes back profile (MHDAC cannot centroid it), so the peak picker falls back to the
+local maximum picker with pwiz's warning, as the oracle does. The MRM Neg C5 cell is tier A because the
+picker reads no zero-intensity one-point spectra there (MRM scans stay chromatograms without
+`--srmAsSpectra`).
 (2) and (3): see "Modes that fail closed".
 
 ## Reconstructed MHDAC behaviour
