@@ -1,0 +1,169 @@
+// Ported from ProteoWizard pwiz/analysis/spectrum_processing/SpectrumList_PeakFilter.hpp/.cpp
+// (SpectrumList_PeakFilter) and pwiz/analysis/common/DataFilter.hpp (SpectrumDataFilter) at ed8dc8a
+// (Apache-2.0). See NOTICE.
+
+//! Framework for filters that rewrite each spectrum's data points
+//! (threshold, mzShift, MS2Denoise, MS2Deisotope, ETDFilter).
+//! pwiz: `SpectrumList_PeakFilter` + `SpectrumDataFilter`.
+
+use msc_model::{
+    DataProcessing, DetailLevel, ProcessingMethod, Spectrum, SpectrumIdentity, SpectrumList,
+    SpectrumListPtr, SpectrumListWrapper, SpectrumPtr,
+};
+use std::sync::Arc;
+
+/// Per-spectrum data operation. pwiz: `SpectrumDataFilter`.
+pub trait SpectrumDataFilter: Send + Sync {
+    /// Applies the operation in place. pwiz: `operator()(const SpectrumPtr&)`.
+    fn apply(&self, spectrum: &mut Spectrum) -> msc_model::Result<()>;
+
+    /// Records the operation's cvParams/userParams in the processing method.
+    /// pwiz: `describe(ProcessingMethod&)`.
+    fn describe(&self, method: &mut ProcessingMethod);
+}
+
+/// Appends a processing method to a wrapper's copy of the data processing,
+/// the way every pwiz processing filter does in its constructor:
+/// `order` = current count, then `describe`, then `softwarePtr` = the first
+/// method's software (if any).
+pub fn append_processing_method(
+    dp: &mut DataProcessing,
+    describe: impl FnOnce(&mut ProcessingMethod),
+) {
+    let mut method = ProcessingMethod {
+        order: dp.processing_methods.len() as i32,
+        ..Default::default()
+    };
+    describe(&mut method);
+    if let Some(first) = dp.processing_methods.first() {
+        method.software_ptr = first.software_ptr.clone();
+    }
+    dp.processing_methods.push(method);
+}
+
+/// Spectrum list applying a [`SpectrumDataFilter`] to every spectrum.
+/// pwiz: `SpectrumList_PeakFilter`.
+pub struct SpectrumListPeakFilter {
+    base: SpectrumListWrapper,
+    filter: Box<dyn SpectrumDataFilter>,
+}
+
+impl SpectrumListPeakFilter {
+    /// pwiz `SpectrumList_PeakFilter(inner, filterFunctor)`: records the
+    /// filter's processing method.
+    pub fn new(inner: SpectrumListPtr, filter: Box<dyn SpectrumDataFilter>) -> Self {
+        let mut base = SpectrumListWrapper::new(inner);
+        append_processing_method(base.dp_mut(), |m| filter.describe(m));
+        SpectrumListPeakFilter { base, filter }
+    }
+}
+
+impl SpectrumList for SpectrumListPeakFilter {
+    fn size(&self) -> usize {
+        self.base.inner.size()
+    }
+
+    fn spectrum_identity(&self, index: usize) -> msc_model::Result<&SpectrumIdentity> {
+        self.base.inner.spectrum_identity(index)
+    }
+
+    fn spectrum(&self, index: usize, get_binary_data: bool) -> msc_model::Result<SpectrumPtr> {
+        self.spectrum_with_detail(
+            index,
+            if get_binary_data {
+                DetailLevel::FullData
+            } else {
+                DetailLevel::FullMetadata
+            },
+        )
+    }
+
+    fn spectrum_with_detail(
+        &self,
+        index: usize,
+        detail_level: DetailLevel,
+    ) -> msc_model::Result<SpectrumPtr> {
+        // the effect of the peak filter on defaultArrayLength is unknown; 0 tells
+        // other filters so; for full metadata the length must be known, so get data
+        if detail_level < DetailLevel::FullMetadata {
+            let mut s = self.base.inner.spectrum_with_detail(index, detail_level)?;
+            Arc::make_mut(&mut s).default_array_length = 0;
+            return Ok(s);
+        }
+        let mut s = self.base.inner.spectrum(index, true)?;
+        // copy-on-write replaces pwiz's "copy if this is the first filter"
+        let spectrum = Arc::make_mut(&mut s);
+        self.filter.apply(spectrum)?;
+        spectrum.data_processing_ptr = Some(self.base.dp.clone());
+        Ok(s)
+    }
+
+    fn wrapper(&self) -> Option<&SpectrumListWrapper> {
+        Some(&self.base)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use msc_model::*;
+
+    struct Halve;
+    impl SpectrumDataFilter for Halve {
+        fn apply(&self, s: &mut Spectrum) -> msc_model::Result<()> {
+            for a in &mut s.binary_data_array_ptrs {
+                if a.has_cv_param(MS_intensity_array) {
+                    Arc::make_mut(a).data.iter_mut().for_each(|v| *v /= 2.0);
+                }
+            }
+            Ok(())
+        }
+        fn describe(&self, m: &mut ProcessingMethod) {
+            m.set_cv(MS_data_filtering);
+        }
+    }
+
+    #[test]
+    fn records_method_and_filters() {
+        let mut msd = MSData::new();
+        examples::initialize_tiny(&mut msd);
+        let inner = msd.run.spectrum_list_ptr.clone().unwrap();
+        let before = inner.spectrum(0, true).unwrap();
+        let methods_before = inner
+            .data_processing_ptr()
+            .unwrap()
+            .processing_methods
+            .len();
+        let pf = SpectrumListPeakFilter::new(inner.clone(), Box::new(Halve));
+        let dp = pf.data_processing_ptr().unwrap();
+        assert_eq!(dp.processing_methods.len(), methods_before + 1);
+        let m = dp.processing_methods.last().unwrap();
+        assert_eq!(m.order as usize, methods_before);
+        assert!(m.has_cv_param(MS_data_filtering));
+        let after = pf.spectrum(0, true).unwrap();
+        assert_eq!(
+            after.get_intensity_array().unwrap().data[0],
+            before.get_intensity_array().unwrap().data[0] / 2.0
+        );
+        // the inner list's stored spectrum is not modified
+        assert_eq!(
+            inner
+                .spectrum(0, true)
+                .unwrap()
+                .get_intensity_array()
+                .unwrap()
+                .data,
+            before.get_intensity_array().unwrap().data
+        );
+        assert!(Arc::ptr_eq(
+            after.data_processing_ptr.as_ref().unwrap(),
+            &pf.base.dp
+        ));
+        assert_eq!(
+            pf.spectrum_with_detail(0, DetailLevel::FastMetadata)
+                .unwrap()
+                .default_array_length,
+            0
+        );
+    }
+}
