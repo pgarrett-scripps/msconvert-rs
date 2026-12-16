@@ -2,7 +2,7 @@
 //! tolerances, writer and reader settings, and the lenient number parsing the oracle accepts.
 
 use msc_cli::config::{Compression, Numpress, Precision, Prediction, accession as acc};
-use msc_cli::{Config, OutcomeKind, parse_args_in};
+use msc_cli::{Config, parse_args_in};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -349,6 +349,7 @@ fn single_threaded() {
 #[cfg(unix)]
 #[test]
 fn non_utf8_fails_closed() {
+    use msc_cli::OutcomeKind;
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     let d = Dir::new("utf8");
     let err = |argv: Vec<OsString>| {
@@ -396,7 +397,10 @@ fn non_utf8_fails_closed() {
         "{msg}"
     );
 
-    std::fs::write(d.0.join(std::ffi::OsStr::from_bytes(b"z\xff.raw")), "x").unwrap();
-    let msg = err(vec!["msconvert".into(), "*.raw".into()]);
-    assert!(msg.contains("is not valid UTF-8"), "{msg}");
+    // macOS (APFS) rejects non-UTF-8 file names with EILSEQ, so such an entry cannot exist there.
+    if cfg!(not(target_vendor = "apple")) {
+        std::fs::write(d.0.join(std::ffi::OsStr::from_bytes(b"z\xff.raw")), "x").unwrap();
+        let msg = err(vec!["msconvert".into(), "*.raw".into()]);
+        assert!(msg.contains("is not valid UTF-8"), "{msg}");
+    }
 }

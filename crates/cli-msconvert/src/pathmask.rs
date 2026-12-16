@@ -264,7 +264,8 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[cfg(unix)]
+    // macOS (APFS) rejects non-UTF-8 file names with EILSEQ, so such an entry cannot exist there.
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     #[test]
     fn non_utf8_entry_fails_closed() {
         use std::os::unix::ffi::OsStrExt;
