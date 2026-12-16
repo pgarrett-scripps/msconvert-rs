@@ -56,7 +56,8 @@ def test_oracle_ub_cells_marked():
     ub = {c.key: c.ub_reason for c in m.cells() if c.ub_reason}
     assert "pwiz-mzml-bruker-pasef-6frames::filter-MS2Denoise" in ub
     assert "pwiz-mzml-bruker-pasef-6frames::f2-zeroSamples-addMissing-3" in ub
-    assert len(ub) == 9  # 5 PASEF filter cells + 4 MSX overlap_only demux cells
+    assert len(ub) == 12  # 5 PASEF filter cells + 4 MSX overlap_only demux cells + 3 turbocharger crashes
+    assert "pwiz-mzml-waters-mse-short::filter-turbocharger" in ub
     assert "pwiz-demux-msx::demux-overlap-only" in ub
     assert all(ub.values())
 
