@@ -1,5 +1,6 @@
 // Ported from ProteoWizard pwiz/analysis/demux/CubicHermiteSpline.hpp/.cpp and IInterpolation.hpp at ed8dc8a
-// (Apache-2.0), which wrap pwiz libraries/CSpline/CSpline.cpp at ed8dc8a:
+// (Apache-2.0). Those wrap pwiz libraries/CSpline/CSpline.cpp, whose input checks (`IsInputSane`) are
+// ported here under its licence:
 //
 //   Copyright (c) 2014 by James Bremner
 //   All rights reserved.
@@ -15,16 +16,14 @@
 //   THIS SOFTWARE IS PROVIDED ``AS IS'' AND WITHOUT ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING,
 //   WITHOUT LIMITATION, THE IMPLIED WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 //
-//   The code in the constructor, which calculates the coefficients of the spline curve, is by
-//   stackoverflow user cpp http://stackoverflow.com/users/2606524/cpp as provided in the stackoverflow
-//   answer http://stackoverflow.com/a/19216702/16582 and was released under the cc-wiki licence with
-//   attirbution ( this paragraph ) required.
-//
-// The coefficient computation is the natural cubic spline algorithm of Burden & Faires (Numerical
-// Analysis, Algorithm 3.4), kept in CSpline's operation order. See NOTICE.
+// The spline coefficients and the evaluation are NOT taken from CSpline: they are written from the
+// textbook natural cubic spline (Burden & Faires, Numerical Analysis, Algorithm 3.4: tridiagonal solve for
+// the second-derivative coefficients, natural boundary conditions). Two expressions (the right-hand side
+// 3·Δa/h and d = Δc/3/h) use an operation order matched to the reference output for bit-identity.
+// See NOTICE and docs/differences/filters-demux.md.
 
 //! Natural cubic spline interpolation. pwiz: `CubicHermiteSpline` (despite its name, a natural cubic
-//! spline through CSpline's `cSpline`).
+//! spline, computed by CSpline's `cSpline` in pwiz).
 
 use msc_model::{Error, Result};
 
@@ -69,65 +68,54 @@ impl CubicHermiteSpline {
                 "[CubicHermiteSpline] unusable values were provided to the spline function.",
             ));
         }
+        // Natural cubic spline, Burden & Faires, Numerical Analysis, Algorithm 3.4: the interior
+        // second-derivative coefficients c solve a tridiagonal system (Crout factorisation), with
+        // c = 0 at both ends; b and d follow from c.
         let n = x.len() - 1;
-        let a: Vec<f64> = y.to_vec();
-        let mut b = vec![0.0; n];
-        let mut d = vec![0.0; n];
-        let h: Vec<f64> = (0..n).map(|i| x[i + 1] - x[i]).collect();
-        let alpha: Vec<f64> = (1..n)
-            .map(|i| 3.0 * (a[i + 1] - a[i]) / h[i] - 3.0 * (a[i] - a[i - 1]) / h[i - 1])
-            .collect();
-        let mut c = vec![0.0; n + 1];
-        let mut l = vec![0.0; n + 1];
+        let h: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();
+        // right-hand side: 3/h_i (a_{i+1} - a_i) - 3/h_{i-1} (a_i - a_{i-1}), i = 1..n-1, evaluated as
+        // 3·Δa/h: operation order matched to the reference output for bit-identity
+        let rhs = |i: usize| 3.0 * (y[i + 1] - y[i]) / h[i] - 3.0 * (y[i] - y[i - 1]) / h[i - 1];
+        // forward sweep: diagonal l, super-diagonal factor mu, intermediate z
         let mut mu = vec![0.0; n + 1];
         let mut z = vec![0.0; n + 1];
-        l[0] = 1.0;
-        mu[0] = 0.0;
-        z[0] = 0.0;
         for i in 1..n {
-            l[i] = 2.0 * (x[i + 1] - x[i - 1]) - h[i - 1] * mu[i - 1];
-            mu[i] = h[i] / l[i];
-            z[i] = (alpha[i - 1] - h[i - 1] * z[i - 1]) / l[i];
+            let l = 2.0 * (x[i + 1] - x[i - 1]) - h[i - 1] * mu[i - 1];
+            mu[i] = h[i] / l;
+            z[i] = (rhs(i) - h[i - 1] * z[i - 1]) / l;
         }
-        l[n] = 1.0;
-        z[n] = 0.0;
-        c[n] = 0.0;
+        // back substitution, natural boundary c_n = 0
+        let mut c = vec![0.0; n + 1];
         for j in (0..n).rev() {
             c[j] = z[j] - mu[j] * c[j + 1];
-            b[j] = (a[j + 1] - a[j]) / h[j] - h[j] * (c[j + 1] + 2.0 * c[j]) / 3.0;
-            d[j] = (c[j + 1] - c[j]) / 3.0 / h[j];
         }
         let sets = (0..n)
-            .map(|i| SplineSet {
-                a: a[i],
-                b: b[i],
-                c: c[i],
-                d: d[i],
-                x: x[i],
+            .map(|j| SplineSet {
+                a: y[j],
+                b: (y[j + 1] - y[j]) / h[j] - h[j] * (c[j + 1] + 2.0 * c[j]) / 3.0,
+                c: c[j],
+                // (c_{j+1} - c_j) / (3 h_j), evaluated as Δc/3/h: operation order matched to the
+                // reference output for bit-identity
+                d: (c[j + 1] - c[j]) / 3.0 / h[j],
+                x: x[j],
             })
             .collect();
         Ok(CubicHermiteSpline { sets })
     }
 
-    /// pwiz `Interpolate(x)` (`cSpline::getY`): the segment starting at the last knot `<= x`
-    /// (the first segment below the first knot, the last one beyond the last).
+    /// pwiz `Interpolate(x)`: evaluates the segment of the last knot `<= x`, extrapolating with
+    /// the first segment below the first knot and the last segment beyond the last knot.
     pub fn interpolate(&self, x: f64) -> f64 {
-        let size = self.sets.len() as isize;
-        let mut j: isize = 0;
-        while j < size {
-            if self.sets[j as usize].x > x {
-                if j == 0 {
-                    j += 1;
-                }
-                break;
-            }
-            j += 1;
-        }
-        j -= 1;
-        // a single knot leaves no segment: pwiz reads mySplineSet_[-1]; report NaN instead
-        let Some(s) = usize::try_from(j).ok().and_then(|j| self.sets.get(j)) else {
+        let Some(last) = self.sets.len().checked_sub(1) else {
             return f64::NAN;
         };
+        let j = self
+            .sets
+            .iter()
+            .rposition(|s| s.x <= x)
+            .unwrap_or(0)
+            .min(last);
+        let s = &self.sets[j];
         let dx = x - s.x;
         s.a + s.b * dx + s.c * dx * dx + s.d * dx * dx * dx
     }
