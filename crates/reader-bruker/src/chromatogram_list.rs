@@ -18,6 +18,7 @@ pub(crate) struct LcTrace {
     pub description: String,
     pub instrument: String,
     pub trace_type: i64,
+    /// TraceUnit after [`resolve_trace_unit`].
     pub unit: i64,
     pub times: Vec<f64>,
     pub intensities: Vec<f64>,
@@ -103,6 +104,45 @@ fn trace_unit_to_cvid(unit: i64) -> (CVID, bool) {
     }
 }
 
+/// The TraceUnit (pwiz enum order, see [`trace_unit_to_cvid`]) of a chromatography-data.sqlite
+/// trace, for the cases verified against oracle output; anything else fails closed.
+///
+/// - Unit 2 (uL/min), 3 (bar), 4 (%), 5 (degC), 6 (counts) and 7 (unknown: no unit written) match
+///   the oracle as the TraceUnit of the same number (timsTOF urine TSF, Ultra 2, SCP files).
+/// - Unit 0 (none): the vendor reader takes the unit from the description's `[unit]` suffix
+///   (urine `Pressure - [psi]` gets UO pounds per square inch). Only `psi` is verified.
+pub(crate) fn resolve_trace_unit(code: i64, description: &str) -> msc_io::Result<i64> {
+    const VERIFIED: [i64; 6] = [2, 3, 4, 5, 6, 7];
+    if VERIFIED.contains(&code) {
+        return Ok(code);
+    }
+    let unverified = |why: String| {
+        Err(msc_io::Error::Unsupported(format!(
+            "[ChromatogramList_Bruker] chromatography-data.sqlite trace \"{description}\": {why}"
+        )))
+    };
+    if code != 0 {
+        return unverified(format!(
+            "trace unit {code} has no verified mapping (verified: 0 with a [psi] suffix, 2, 3, 4, 5, 6, 7)"
+        ));
+    }
+    let suffix = description
+        .trim_end()
+        .strip_suffix(']')
+        .and_then(|d| d.rsplit_once('['))
+        .map(|(_, u)| u.trim());
+    match suffix {
+        Some("psi") => Ok(27),
+        Some(u) => unverified(format!(
+            "trace unit 0 with description unit [{u}] has no verified mapping (verified: psi)"
+        )),
+        None => unverified(
+            "trace unit 0 without a [unit] suffix in the description has no verified mapping"
+                .into(),
+        ),
+    }
+}
+
 /// `readChromatographyDataSqlite`: TraceSources in Id order, each with its TraceChunks in row
 /// order (times: little-endian f64 seconds plus TimeOffset; intensities: little-endian f32).
 pub(crate) fn read_chromatography_data_sqlite(root: &Path) -> msc_io::Result<Vec<LcTrace>> {
@@ -161,11 +201,16 @@ pub(crate) fn read_chromatography_data_sqlite(root: &Path) -> msc_io::Result<Vec
                     .map(|b| f64::from(f32::from_le_bytes(b.try_into().expect("4 bytes")))),
             );
         }
+        let description = text("Description");
+        let unit = resolve_trace_unit(
+            s.get("Unit").and_then(SqlValue::as_i64).unwrap_or(0),
+            &description,
+        )?;
         traces.push(LcTrace {
-            description: text("Description"),
+            description,
             instrument: text("Instrument"),
             trace_type: s.get("Type").and_then(SqlValue::as_i64).unwrap_or(0),
-            unit: s.get("Unit").and_then(SqlValue::as_i64).unwrap_or(0),
+            unit,
             times,
             intensities,
         });
@@ -462,5 +507,44 @@ impl ChromatogramList for ChromatogramListBruker {
 
     fn data_processing_ptr(&self) -> Option<DataProcessingPtr> {
         self.dp.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trace_units() {
+        // urine TSF oracle: Pressure - [psi] (Unit 0) is written in psi.
+        let psi = resolve_trace_unit(0, "Pressure - [psi]").unwrap();
+        assert_eq!(trace_unit_to_cvid(psi).0, UO_pounds_per_square_inch);
+        for (code, cvid) in [
+            (2, UO_microliters_per_minute),
+            (3, UO_bar),
+            (4, UO_percent),
+            (5, UO_degree_Celsius),
+            (6, MS_number_of_detector_counts),
+            (7, CVID_Unknown),
+        ] {
+            let u = resolve_trace_unit(code, "x").unwrap();
+            assert_eq!(trace_unit_to_cvid(u).0, cvid, "{code}");
+        }
+        for (code, d) in [
+            (0, "Pressure"),
+            (0, "Pressure - [bar]"),
+            (1, "Wavelength"),
+            (9, "UV - [mAU]"),
+            (27, "Pressure"),
+            (99, "x"),
+        ] {
+            assert!(
+                matches!(
+                    resolve_trace_unit(code, d),
+                    Err(msc_io::Error::Unsupported(_))
+                ),
+                "{code} {d}"
+            );
+        }
     }
 }

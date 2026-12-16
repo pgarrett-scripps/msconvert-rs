@@ -44,7 +44,9 @@ binary or vendor API source was consulted). The pwiz glue (`Reader_Bruker`, `Spe
   intensity, others SummedIntensities / MaxIntensity. Frame groups are ordered by their last point's time.
   `globalChromatogramsAreMs1Only` keeps MS1 frames with float-rounded times. The `ms level` array copies pwiz's
   bug: levels of spectra 1..N of the spectrum list. chromatography-data.sqlite traces are read from
-  TraceSources/TraceChunks; MS traces reuse TIC/BPC as pwiz does.
+  TraceSources/TraceChunks; MS traces reuse TIC/BPC as pwiz does. Trace units: Unit 2/3/4/5/6/7 are
+  pwiz's TraceUnit of the same number (µL/min, bar, %, °C, counts, none; urine TSF, Ultra 2, SCP oracles);
+  Unit 0 takes the unit from the description's `[unit]` suffix (urine `Pressure - [psi]` is written in psi).
 - **Metadata.** startTimeStamp is the local acquisition time truncated to seconds with `Z` (the offset is not
   applied). Source from GlobalMetadata `InstrumentSourceType` (1/6/13 ESI, 3/4/9/11 nanoESI, 2/12/14 APCI,
   5 APPI, 18 MALDI; others fail closed). Scan window = GlobalMetadata `MzAcqRange*`. sourceFile ids use the Windows separator
@@ -77,8 +79,9 @@ is worse, so the SDK does not compute the closed form exactly.
 - TSF with MsMsType other than 0/2, or with neither HasLineSpectra nor HasProfileSpectra set.
 - A diaPASEF window table with more than one TimsCalibration row (the table uses one calibration).
 - Overlapping isolation windows within a frame, TDF MsMsType other than 0/2/8/9, InstrumentFamily other than 9,
-  unmapped InstrumentSourceType codes, chromatography-data.sqlite traces with no chromatogram type or with a
-  unit pwiz scales (mAU, mL/min, nL/min, mW, mbar, kPa, MPa, cP, mJ, µJ).
+  unmapped InstrumentSourceType codes, chromatography-data.sqlite traces with no chromatogram type, and
+  traces whose unit mapping is unverified: any Unit other than 2-7, or Unit 0 whose description suffix is
+  not `[psi]` (this also covers every unit pwiz scales: mAU, mL/min, nL/min, mW, mbar, kPa, MPa, cP, mJ, µJ).
 - BAF, YEP, FID and U2 are not identified by this reader.
 
 ## Vendor peak picking
