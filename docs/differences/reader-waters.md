@@ -79,6 +79,17 @@ beside each `.raw`, plus the parity oracle). Anything outside these conditions f
   grid by a line through sqrt(stored mass) of the first and last non-zero points (within 0.05 of an index,
   else fail closed). The closing frame point's m/z is computed on that line, so it matches within the 1e-5
   tolerance, not bit for bit. A run touching the first frame point is unverified and fails closed.
+- **Drift-bin m/z are not bit-identical.** MassLynx computes a drift point's m/z from its time-of-flight
+  index, not from the summed DAT point. On HDMSe_Short_noLM.raw the DAT-derived value differs from the
+  oracle for 35% of indices (function 1: 26174 of 74626, function 2 likewise) by 1 or 2 single-precision
+  ulps, at most 2.0e-7 relative; each index has one oracle value in every bin. The oracle values are not a
+  smooth function of the index (the best polynomial fit of sqrt(stored mass) leaves 1.66 ulp residuals),
+  and none of the tested precisions reproduces them (f32/f64 square root, coefficients, accumulation,
+  Horner or power sum, square; a single-precision linear index-to-mass line). Arrays stay within the 1e-5
+  tolerance (tier A), but pwiz's local-maximum picker depends on the exact spacing, so `peakPicking` on
+  drift-bin and combined ion-mobility spectra fails closed (with the stored values, 150 of 400 HDMSe
+  spectra pick differently). Non-IMS profile m/z (calibration in f64, then single precision) are
+  bit-identical to the oracle (MSe_Short: 0 of 129732 points differ).
 - **Drift time** (`GetDriftTime`): bin x 1000 / `Pusher Frequency` in single precision with
   `ADC Pushes Per IMS Increment` = 1 (HDMSe: 0.069252081215 ms per bin at 14440 Hz). Other push counts, or a
   pusher frequency that changes between scans, fail closed.
@@ -100,7 +111,8 @@ beside each `.raw`, plus the parity oracle). Anything outside these conditions f
 - `lockmassRefiner` with a non-zero reference m/z (MassLynx lockmass correction; no oracle data). With both
   m/z at 0 the stored spectra are returned, as pwiz does.
 - `peakPicking vendor` on profile spectra (`SpectrumListWaters::spectrum_centroided`): the MassLynx
-  centroider is not reconstructed. Centroid and ion-mobility spectra pass through as pwiz passes them.
+  centroider is not reconstructed. Centroid spectra pass through as pwiz passes them. Ion-mobility
+  spectra, which pwiz hands to its own picker, fail closed because their m/z are not bit-identical (above).
 - `--srmAsSpectra` on MRM data; SIR (SIM) functions (no verified function type code).
 - `--reportSonarBins` (pwiz's bin-number array layout is unverified).
 - Unverified function type codes, storage layouts, MRM value layouts, drift push counts, `_sonar.inf` and
@@ -111,8 +123,6 @@ beside each `.raw`, plus the parity oracle). Anything outside these conditions f
 
 - `can_convert_ion_mobility_and_ccs` is false: pwiz converts with the acquisition's CCS calibration
   (`mob_cal.csv`), which is not reconstructed. No conversion path in this build uses it.
-- `peakPicking vendor` reaches `spectrum_centroided` only once `crates/filters` peak_picking routes Waters
-  lists to it (coordinator wiring); until then the filter takes its non-vendor fallback for every input.
 - Parity cells reach tier A, not B: the zlib streams of some binary arrays differ from the oracle's while the
   decoded values are identical (msc-numcodec, outside this unit).
 

@@ -221,12 +221,14 @@ fn unsupported_modes_fail_closed() {
     }
 }
 
-/// peakPicking vendor: profile spectra fail closed, centroid spectra pass through.
+/// peakPicking vendor: profile spectra (including drift bins) fail closed, centroid spectra pass
+/// through.
 #[test]
 fn vendor_centroiding_fails_closed_on_profile_data() {
     for (raw, profile) in [
         ("ATEHLSTLSEK_profile.raw", true),
         ("ATEHLSTLSEK_LM_684.3469.raw", false),
+        ("HDMSe_Short_noLM.raw", true),
     ] {
         let d = data().join(raw);
         if !present(&[&d]) {
