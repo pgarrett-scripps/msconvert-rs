@@ -87,9 +87,9 @@ fn matches_pwiz_msnumpress() {
     assert!(counts.iter().all(|&c| c > 0), "{counts:?}");
 }
 
-/// SLOF decode calls `exp()`. The vectors match glibc's `exp()`; Apple's libm and the
-/// Windows CRT can round it one ULP differently, so other targets allow 1 ULP. On Linux the
-/// bits must match.
+/// SLOF decode is `exp(x) - 1`. The vectors match glibc's `exp()`; Apple's libm and the
+/// Windows CRT can round `exp()` one ULP differently, so other targets allow one ULP of the
+/// `exp()` result (up to two ULP after subtracting 1). On Linux the bits must match.
 fn assert_slof_decode(got: &[f64], want: &[f64], name: &str) {
     if cfg!(target_os = "linux") {
         assert_eq!(bits(got), bits(want), "slof decode {name}");
@@ -97,10 +97,7 @@ fn assert_slof_decode(got: &[f64], want: &[f64], name: &str) {
     }
     assert_eq!(got.len(), want.len(), "slof decode {name}: length");
     for (i, (g, w)) in got.iter().zip(want).enumerate() {
-        let ulps = (g.to_bits() as i64 - w.to_bits() as i64).unsigned_abs();
-        assert!(
-            ulps <= 1,
-            "slof decode {name}[{i}]: {g} vs {w} ({ulps} ULP)"
-        );
+        let tol = f64::EPSILON * (w.abs() + 1.0);
+        assert!((g - w).abs() <= tol, "slof decode {name}[{i}]: {g} vs {w}");
     }
 }
