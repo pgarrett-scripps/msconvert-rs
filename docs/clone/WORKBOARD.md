@@ -21,3 +21,6 @@ Queued after S0. See docs/CLONE-PLAN.md section 6.
 
 - DONE (F-lexical): diff text writer deduped onto msc-text.
 - DONE (F-lexical): MSVC tie rounding consolidated in msc-model lexical.
+
+## Upstream reports to file (third-party repos: need Ty's go-ahead before opening issues)
+- openreadout-bruker-tims 0.4.0 (CsI_Pos_0_G1_000003.d scan=1): `records::parse_strings` stops at the first empty string (loses acquisition software name/version); FT-ICR scan window missing (no Mode_ScanBegin/End; oracle uses MW_low/MW_high 347–2000). Both worked around consumer-side in crates/reader-bruker-baf.
