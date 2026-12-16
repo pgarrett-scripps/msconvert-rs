@@ -16,8 +16,9 @@ pub fn readers() -> ReaderList {
     // BTDX: S5
     list.push(Box::new(msc_hdf5fmt::ReaderMzMLb));
     list.push(Box::new(msc_hdf5fmt::ReaderMz5));
-    // vendor readers: S4 (Agilent, Bruker, SCIEX, Waters to come)
+    // vendor readers: S4 (Agilent, SCIEX, Waters, Bruker BAF to come)
     list.push(Box::new(msc_reader_thermo::ReaderThermo));
+    list.push(Box::new(msc_reader_bruker::ReaderBruker));
     list
 }
 
