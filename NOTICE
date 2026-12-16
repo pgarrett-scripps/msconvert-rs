@@ -36,3 +36,7 @@ repository, commit and SPDX licence.
   ed8dc8a, Copyright (c) 2000-2010 Chih-Chung Chang and Chih-Jen Lin, BSD-3-Clause (full text in that file);
   charge_state_predictor/models/*.b64 are the ETD SVM models embedded in pwiz
   SpectrumList_ChargeStateCalculator.cpp at ed8dc8a (Apache-2.0)
+- crates/hdf5fmt: statically links the HDF5 C library 2.x (Copyright 2006 The HDF Group and 1998-2006 The Board of
+  Trustees of the University of Illinois, BSD-3-Clause; HDF5 licence text in the hdf5-metno-src crate, ext/hdf5/LICENSE)
+  and zlib (Zlib), built from source by hdf5-metno-sys 0.12.8 / hdf5-metno-src 0.10.6 (MIT OR Apache-2.0,
+  https://github.com/metno/hdf5-rust)

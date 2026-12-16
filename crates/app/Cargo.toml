@@ -21,3 +21,4 @@ msc-mgf = { path = "../mgf" }
 msc-ms12 = { path = "../ms12" }
 msc-text = { path = "../text" }
 msc-mzxml = { path = "../mzxml" }
+msc-hdf5fmt = { path = "../hdf5fmt" }

@@ -19,6 +19,7 @@ members = [
     "crates/reader-thermo",
     "crates/reader-bruker",
     "crates/diff",
+    "crates/hdf5fmt",
 ]
 resolver = "2"
 
