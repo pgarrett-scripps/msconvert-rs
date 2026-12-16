@@ -1,0 +1,1 @@
+//! msconvert conversion driver (owner: S1-convert): reader dispatch, run selection, filter chain, writer dispatch, merge. Ported from ProteoWizard pwiz_tools/commandline/msconvert.cpp, pwiz/data/msdata/MSDataFile.cpp, MSDataMerger.cpp at ed8dc8a (Apache-2.0).

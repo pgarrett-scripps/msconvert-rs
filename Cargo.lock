@@ -2118,14 +2118,49 @@ name = "msc-cli"
 version = "0.1.0"
 
 [[package]]
+name = "msc-convert"
+version = "0.1.0"
+dependencies = [
+ "msc-filters",
+ "msc-io",
+ "msc-model",
+]
+
+[[package]]
 name = "msc-cv"
 version = "0.1.0"
+
+[[package]]
+name = "msc-filters"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-model",
+]
+
+[[package]]
+name = "msc-io"
+version = "0.1.0"
+dependencies = [
+ "msc-model",
+ "msc-numcodec",
+]
 
 [[package]]
 name = "msc-model"
 version = "0.1.0"
 dependencies = [
  "msc-cv",
+]
+
+[[package]]
+name = "msc-mzml"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+ "msc-numcodec",
 ]
 
 [[package]]
