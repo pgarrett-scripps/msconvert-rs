@@ -2522,8 +2522,12 @@ name = "msc-reader-agilent"
 version = "0.1.0"
 dependencies = [
  "msc-cv",
+ "msc-diff",
  "msc-io",
  "msc-model",
+ "msc-mzml",
+ "openreadout-agilent-ms",
+ "openreadout-core",
 ]
 
 [[package]]
@@ -2940,6 +2944,17 @@ dependencies = [
  "flate2",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "openreadout-agilent-ms"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90fdf072603b33dd53a9e12e8af39ca6b2e17de27ceed495e596754bfbb1bfde"
+dependencies = [
+ "openreadout-codecs",
+ "openreadout-core",
+ "serde_json",
 ]
 
 [[package]]
