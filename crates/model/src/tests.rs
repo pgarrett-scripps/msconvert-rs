@@ -526,7 +526,7 @@ fn references_param_container() {
     msd.param_group_ptrs.push(Arc::new(g2));
     msd.param_group_ptrs.push(Arc::new(g1));
     assert!(pc.param_group_ptrs[0].cv_params.is_empty());
-    pc.resolve(&msd).unwrap();
+    pc.resolve_with_msdata(&msd).unwrap();
     assert_eq!(
         pc.param_group_ptrs[0].cv_params,
         vec![CVParam::new(MS_reflectron_off)]
@@ -556,7 +556,7 @@ fn references_file_description() {
         msd.param_group_ptrs
             .push(pg_with_user(&format!("pg{i}"), &format!("user{i}")));
     }
-    fd.resolve(&msd).unwrap();
+    fd.resolve_with_msdata(&msd).unwrap();
     assert_eq!(
         fd.file_content.param_group_ptrs[0].user_params[0].name,
         "user1"
@@ -590,7 +590,7 @@ fn references_component_list() {
     cl.detector_mut(0).unwrap().param_group_ptrs.push(pg("pg"));
     let mut msd = MSData::new();
     msd.param_group_ptrs.push(pg_with_user("pg", "user"));
-    cl.resolve(&msd).unwrap();
+    cl.resolve_with_msdata(&msd).unwrap();
     assert!(
         !cl.source(0).unwrap().param_group_ptrs[0]
             .user_params
@@ -627,7 +627,7 @@ fn references_instrument_configuration() {
     sw.version = "4.20".into();
     msd.software_ptrs.push(Arc::new(sw));
     assert!(ic.software_ptr.as_ref().unwrap().version.is_empty());
-    ic.resolve(&msd).unwrap();
+    ic.resolve_with_msdata(&msd).unwrap();
     assert!(!ic.param_group_ptrs[0].user_params.is_empty());
     assert!(
         !ic.component_list.source(0).unwrap().param_group_ptrs[0]
@@ -650,7 +650,7 @@ fn references_data_processing() {
     let mut sw = Software::new("msdata");
     sw.version = "4.20".into();
     msd.software_ptrs.push(Arc::new(sw));
-    dp.resolve(&msd).unwrap();
+    dp.resolve_with_msdata(&msd).unwrap();
     let pm = dp.processing_methods.last().unwrap();
     assert!(!pm.param_group_ptrs[0].user_params.is_empty());
     assert_eq!(pm.software_ptr.as_ref().unwrap().version, "4.20");
@@ -674,7 +674,7 @@ fn references_scan_settings() {
     msd.file_description
         .source_file_ptrs
         .push(Arc::new(SourceFile::new("sf2", "goo2.raw", "")));
-    ss.resolve(&msd).unwrap();
+    ss.resolve_with_msdata(&msd).unwrap();
     assert!(!ss.targets[0].param_group_ptrs[0].user_params.is_empty());
     assert_eq!(ss.source_file_ptrs[0].name, "goo2.raw");
     assert_eq!(ss.source_file_ptrs[1].name, "goo1.raw");
@@ -694,7 +694,7 @@ fn references_precursor_product_scan() {
     precursor.selected_ions[0].param_group_ptrs.push(pg("pg"));
     precursor.activation.param_group_ptrs.push(pg("pg"));
     precursor.isolation_window.param_group_ptrs.push(pg("pg"));
-    precursor.resolve(&msd).unwrap();
+    precursor.resolve_with_msdata(&msd).unwrap();
     assert!(!precursor.param_group_ptrs[0].user_params.is_empty());
     assert!(
         !precursor.selected_ions[0].param_group_ptrs[0]
@@ -714,7 +714,7 @@ fn references_precursor_product_scan() {
 
     let mut product = Product::default();
     product.isolation_window.param_group_ptrs.push(pg("pg"));
-    product.resolve(&msd).unwrap();
+    product.resolve_with_msdata(&msd).unwrap();
     assert!(
         !product.isolation_window.param_group_ptrs[0]
             .user_params
@@ -736,7 +736,7 @@ fn references_precursor_product_scan() {
             .user_params
             .is_empty()
     );
-    scan.resolve(&msd).unwrap();
+    scan.resolve_with_msdata(&msd).unwrap();
     assert!(!scan.param_group_ptrs[0].user_params.is_empty());
     assert!(
         !scan
@@ -757,7 +757,7 @@ fn references_precursor_product_scan() {
     let mut s = Scan::default();
     s.param_group_ptrs.push(pg("pg"));
     scan_list.scans.push(s);
-    scan_list.resolve(&msd).unwrap();
+    scan_list.resolve_with_msdata(&msd).unwrap();
     assert!(!scan_list.param_group_ptrs[0].user_params.is_empty());
     assert!(
         !scan_list.scans[0].param_group_ptrs[0]
@@ -794,7 +794,7 @@ fn references_binary_data_array_spectrum_chromatogram() {
     let mut bda = BinaryDataArray::default();
     bda.param_group_ptrs.push(pg("pg"));
     bda.data_processing_ptr = Some(Arc::new(DataProcessing::new("msdata")));
-    bda.resolve(&msd).unwrap();
+    bda.resolve_with_msdata(&msd).unwrap();
     assert!(!bda.param_group_ptrs[0].user_params.is_empty());
     assert_eq!(
         bda.data_processing_ptr
@@ -819,7 +819,7 @@ fn references_binary_data_array_spectrum_chromatogram() {
     let mut a = BinaryDataArray::default();
     a.param_group_ptrs.push(pg("pg"));
     spectrum.binary_data_array_ptrs.push(Arc::new(a));
-    spectrum.resolve(&msd).unwrap();
+    spectrum.resolve_with_msdata(&msd).unwrap();
     assert!(!spectrum.param_group_ptrs[0].user_params.is_empty());
     assert_eq!(
         spectrum
@@ -858,7 +858,7 @@ fn references_binary_data_array_spectrum_chromatogram() {
     let mut a = BinaryDataArray::default();
     a.param_group_ptrs.push(pg("pg"));
     chromatogram.binary_data_array_ptrs.push(Arc::new(a));
-    chromatogram.resolve(&msd).unwrap();
+    chromatogram.resolve_with_msdata(&msd).unwrap();
     assert!(!chromatogram.param_group_ptrs[0].user_params.is_empty());
     assert!(
         chromatogram
@@ -898,7 +898,7 @@ fn references_run() {
     msd.file_description
         .source_file_ptrs
         .push(Arc::new(SourceFile::new("sf2", "goo2.raw", "")));
-    run.resolve(&msd).unwrap();
+    run.resolve_with_msdata(&msd).unwrap();
     assert!(!run.param_group_ptrs[0].user_params.is_empty());
     assert!(
         !run.default_instrument_configuration_ptr
@@ -1003,7 +1003,7 @@ fn references_unresolvable_is_error() {
         software_ptr: Some(Arc::new(Software::new("nope"))),
         ..Default::default()
     };
-    let err = ic.resolve(&msd).unwrap_err();
+    let err = ic.resolve_with_msdata(&msd).unwrap_err();
     assert!(
         err.what()
             .starts_with("[References::resolve()] Failed to resolve reference.")
@@ -1416,4 +1416,69 @@ fn lists_are_send_and_sync() {
         })
         .collect();
     assert!(handles.into_iter().all(|h| h.join().unwrap()));
+}
+
+#[test]
+fn referents_and_mut_helpers() {
+    let mut tiny = MSData::new();
+    examples::initialize_tiny(&mut tiny);
+    let r = tiny.referents();
+    assert_eq!(r.instrument_configuration_ptrs.len(), 1);
+    assert_eq!(r.default_source_file_ptr.as_ref().unwrap().id, "tiny1.yep");
+
+    // a lazily parsed spectrum with placeholder references resolves against the snapshot
+    let mut s = Spectrum::default();
+    s.scan_list.scans.push(Scan::default());
+    s.source_file_ptr = Some(Arc::new(SourceFile::new("tiny.wiff", "", "")));
+    s.resolve(&r).unwrap();
+    assert_eq!(
+        s.scan_list.scans[0]
+            .instrument_configuration_ptr
+            .as_ref()
+            .unwrap()
+            .id,
+        "LCQ Deca"
+    );
+    assert_eq!(s.source_file_ptr.as_ref().unwrap().name, "tiny.wiff");
+    assert!(tiny.reference_inconsistencies(&s).is_empty());
+    tiny.debug_assert_references_consistent(&s);
+
+    // msconvert-style edit after the fact: the list changes, the held Arc does not
+    tiny.instrument_configuration_mut("LCQ Deca")
+        .unwrap()
+        .set_value(MS_instrument_serial_number, "999");
+    tiny.data_processing_mut("CompassXtract processing")
+        .unwrap()
+        .processing_methods
+        .clear();
+    tiny.software_mut("pwiz").unwrap().version = "3.0.26121".into();
+    tiny.source_file_mut("tiny.wiff").unwrap().name = "renamed.wiff".into();
+    assert!(tiny.software_mut("nope").is_none());
+    let problems = tiny.reference_inconsistencies(&s);
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert_eq!(
+        tiny.instrument_configuration_ptrs[0]
+            .cv_param(MS_instrument_serial_number)
+            .value,
+        "999"
+    );
+    assert_eq!(
+        s.scan_list.scans[0]
+            .instrument_configuration_ptr
+            .as_ref()
+            .unwrap()
+            .cv_param(MS_instrument_serial_number)
+            .value,
+        "23433"
+    );
+}
+
+#[test]
+fn unknown_cvid_is_safe() {
+    let p = CVParam::default();
+    assert_eq!(p.name(), "CVID_Unknown");
+    let mut pc = ParamContainer::default();
+    pc.cv_params.push(CVParam::default());
+    assert_eq!(pc.cv_param_child(MS_spectrum_type).cvid, CVID_Unknown);
+    assert_eq!(CVID::from_raw(-5), None);
 }

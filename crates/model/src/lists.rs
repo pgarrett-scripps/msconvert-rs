@@ -35,6 +35,20 @@
 //! }
 //! ```
 //!
+//! A filter that drops or reorders spectra (pwiz `SpectrumList_Filter`)
+//! needs its own identity list. Build it lazily in a
+//! `std::sync::OnceLock<Vec<SpectrumIdentity>>` so `size()` and
+//! `spectrum_identity()` can return references from `&self` without a
+//! `Mutex`, and so wrapping stays cheap until the list is first used.
+//!
+//! # References held by spectra
+//!
+//! Spectra carry `Arc`s to data processing, source files and instrument
+//! configurations, but these are id carriers: writers take content from the
+//! `MSData` lists (see the crate docs). A filter must not read reference
+//! content that msconvert edits after `wrap()` (the `MSData` data processing
+//! list in particular); read ids, or content of objects nobody edits.
+//!
 //! # Threads and sharing
 //!
 //! Lists are `Send + Sync` and shared as `Arc<dyn SpectrumList>` (pwiz

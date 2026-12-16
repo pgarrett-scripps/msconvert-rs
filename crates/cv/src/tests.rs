@@ -95,16 +95,30 @@ fn id_translation() {
     assert!(cv_term_info_by_id("MS:9999999").is_err());
 }
 
-// cvtest.cpp: testPropertyValues()
+// cvtest.cpp: testPropertyValues() -- UNIMOD definitions and property values are
+// deliberately not embedded (licence unconfirmed); accession, name and is_a remain.
 #[test]
 fn property_values() {
     let phospho = cv_term_info(UNIMOD_Phospho);
-    let dc: Vec<_> = phospho.property_value("delta_composition").collect();
-    assert_eq!(dc, ["H O(3) P"]);
-    let s1: Vec<_> = phospho.property_value("spec_1_site").collect();
-    assert_eq!(s1, ["T", "S"]);
-    let s2: Vec<_> = phospho.property_value("spec_2_site").collect();
-    assert_eq!(s2, ["Y"]);
+    assert_eq!(phospho.id, "UNIMOD:21");
+    assert_eq!(phospho.name, "Phospho");
+    assert_eq!(phospho.def, "");
+    assert!(phospho.property_values.is_empty());
+    assert_eq!(phospho.property_value("delta_composition").count(), 0);
+    assert!(!phospho.parents_is_a.is_empty());
+}
+
+#[test]
+fn raw_cvids_never_panic() {
+    assert_eq!(CVID::from_raw(1000511), Some(MS_ms_level));
+    assert_eq!(CVID::from_raw(-1), Some(CVID_Unknown));
+    assert_eq!(CVID::from_raw(999_999_999), None);
+    assert_eq!(MS_ms_level.raw(), 1000511);
+    let bogus = CVID(123_456_789);
+    assert_eq!(cv_term_info(bogus).cvid, CVID_Unknown);
+    assert!(!cv_is_a(bogus, MS_spectrum_type));
+    assert!(cv_is_a(bogus, bogus));
+    assert!(!cv_is_a(CVID_Unknown, MS_spectrum_type));
 }
 
 // cvtest.cpp: testThreadSafety() -- the table is immutable static data; exercise concurrent first use.

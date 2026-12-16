@@ -48,15 +48,28 @@ pub use generated::{OBO_PREFIXES, PWIZ_COMMIT};
 /// Controlled-vocabulary term identifier.
 ///
 /// pwiz counterpart: `enum pwiz::cv::CVID`. The wrapped value is the pwiz
-/// enum value; `CVID_Unknown` is `-1`.
+/// enum value; `CVID_Unknown` is `-1`. The field is private: outside this
+/// crate a CVID is either a generated constant or comes from
+/// [`CVID::from_raw`], so every CVID names a term in the table.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct CVID(pub i32);
+pub struct CVID(pub(crate) i32);
 
 /// Size of one ontology's block of CVID values (pwiz `enumBlockSize_`).
 pub const ENUM_BLOCK_SIZE: i32 = 100_000_000;
 
 impl CVID {
+    /// Returns the CVID for a raw pwiz enum value, or `None` if pwiz has no
+    /// such term (`-1` gives `CVID_Unknown`). pwiz counterpart: `(CVID)n`.
+    pub fn from_raw(raw: i32) -> Option<CVID> {
+        try_cv_term_info(CVID(raw)).map(|t| t.cvid)
+    }
+
     /// Returns the raw pwiz enum value. pwiz counterpart: `(int)cvid`.
+    pub const fn raw(self) -> i32 {
+        self.0
+    }
+
+    /// Same as [`raw`](Self::raw).
     pub const fn value(self) -> i32 {
         self.0
     }
@@ -228,12 +241,13 @@ pub fn try_cv_term_info(cvid: CVID) -> Option<&'static CVTermInfo> {
 /// Returns term info for a CVID.
 ///
 /// pwiz counterpart: `cvTermInfo(CVID)`. pwiz throws `invalid_argument` for a
-/// value that is not a term; only raw values built with `CVID(n)` can hit that
-/// case, so this panics with pwiz's message. Use [`try_cv_term_info`] for
-/// untrusted values.
+/// value that is not a term; that cannot be constructed outside this crate,
+/// and this never panics: an unknown value gives the `CVID_Unknown` entry
+/// (name `"CVID_Unknown"`, no parents). Use [`try_cv_term_info`] to detect it.
 pub fn cv_term_info(cvid: CVID) -> &'static CVTermInfo {
-    try_cv_term_info(cvid)
-        .unwrap_or_else(|| panic!("[cvTermInfo()] no term associated with CVID \"{}\"", cvid.0))
+    try_cv_term_info(cvid).unwrap_or_else(|| {
+        try_cv_term_info(CVID(-1)).expect("generated table contains CVID_Unknown")
+    })
 }
 
 /// Returns term info for an accession such as `"MS:1000511"`.
@@ -298,14 +312,16 @@ pub fn cv_term_info_by_name(name: &str) -> Option<&'static CVTermInfo> {
 /// Returns true iff `child` is_a `parent` (reflexive, transitive over is_a only).
 ///
 /// pwiz counterpart: `cvIsA(CVID child, CVID parent)`.
+///
+/// Never panics: a value that is not a term is only is_a itself.
 pub fn cv_is_a(child: CVID, parent: CVID) -> bool {
     if child == parent {
         return true;
     }
-    cv_term_info(child)
-        .parents_is_a
-        .iter()
-        .any(|&p| cv_is_a(p, parent))
+    let Some(info) = try_cv_term_info(child) else {
+        return false;
+    };
+    info.parents_is_a.iter().any(|&p| cv_is_a(p, parent))
 }
 
 /// Returns all CVIDs in pwiz order (`CVID_Unknown` first, then each obo file's terms).
