@@ -505,8 +505,40 @@ licence = "PRIDE PXD066701 (public), local copy"
 cellsets = ["vendor"]
 tags = ["local", "large"]
 
+[[fixture]]
+id = "pwiz-mzml-precursor-5peptideft"
+path = "${PWIZ}/pwiz/analysis/spectrum_processing/SpectrumList_PrecursorRecalculatorTest.data/5peptideFT.mzML"
+sha256 = "d008cd0a8276dfc43e12650c6c445bbd42ec8a5204688a0c27bdbafe48113ce5"
+size = 728793
+vendor = "thermo"
+input_format = "mzML"
+mode = "FT DDA, 5 peptides (pwiz SpectrumList_PrecursorRecalculatorTest data)"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["precursor"]
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-mzml-precursor-refine-orbi"
+path = "${PWIZ}/pwiz/analysis/spectrum_processing/SpectrumList_PrecursorRecalculatorTest.data/PrecursorRefineOrbi.mzML"
+sha256 = "2579dd7fa99c32b77e7aaced41fe20bf5f01e93f39c106bd317d9db774f414fb"
+size = 3615419
+vendor = "thermo"
+input_format = "mzML"
+mode = "Orbitrap DDA (pwiz SpectrumList_PrecursorRecalculatorTest / PrecursorRefine data)"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
+cellsets = ["precursor"]
+tags = ["pwiz-corpus"]
+
 # ---------------------------------------------------------------- cell sets
 # A cell is (fixture, msconvert args). The oracle runs `wine msconvert in/<name> -o out <args>`.
+
+# Precursor m/z recalculation maths on pwiz's own test inputs (the generic filter cells rarely exercise it).
+[cellset.precursor]
+cells = [
+  { id = "precursorRecalculation", kind = "filter", args = ["--filter", "precursorRecalculation"] },
+  { id = "precursorRefine", kind = "filter", args = ["--filter", "precursorRefine"] },
+  { id = "precursorRecalculation+precursorRefine", kind = "filter", args = ["--filter", "precursorRecalculation", "--filter", "precursorRefine"] },
+]
 
 [cellset.vendor]
 cells = [
