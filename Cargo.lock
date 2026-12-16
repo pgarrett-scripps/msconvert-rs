@@ -2606,8 +2606,12 @@ name = "msc-reader-waters"
 version = "0.1.0"
 dependencies = [
  "msc-cv",
+ "msc-diff",
+ "msc-filters",
  "msc-io",
  "msc-model",
+ "msc-mzml",
+ "openreadout-waters",
 ]
 
 [[package]]
@@ -3024,6 +3028,16 @@ name = "openreadout-sciex"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b40963b9e37da44332cc31548c48916f4f2e38897c86c5b8dbfdf5d47c9c55fc"
+dependencies = [
+ "openreadout-core",
+ "serde_json",
+]
+
+[[package]]
+name = "openreadout-waters"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50dfec3250479a76bd108f7c4f61ffa6e9dc96b426f745f94200b4ba20c46228"
 dependencies = [
  "openreadout-core",
  "serde_json",
