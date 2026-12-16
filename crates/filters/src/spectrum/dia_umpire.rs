@@ -50,7 +50,14 @@ impl SpectrumListDiaUmpire {
         inner: SpectrumListPtr,
         config: &Config,
     ) -> Result<Self> {
-        let instrument_configuration = ctx.msd.instrument_configuration_ptrs.first().cloned();
+        // pwiz reads the spectra back from a spill file, so their instrument
+        // configuration is an equal copy, not the document's object (pwiz's mzXML
+        // writer, which maps configurations by pointer, then writes msInstrumentID=0)
+        let instrument_configuration = ctx
+            .msd
+            .instrument_configuration_ptrs
+            .first()
+            .map(|ic| Arc::new((**ic).clone()));
         let pseudo = engine::DiaUmpireRun::run(&*inner, config, instrument_configuration)?;
         let spectra = pseudo.into_iter().map(|p| Arc::new(p.spectrum)).collect();
 
