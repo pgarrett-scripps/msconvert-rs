@@ -54,6 +54,10 @@ are hashed as a tree.
 `[cellset.NAME]` tables list cells `{ id, args, kind }`. Standard sets:
 
 - `vendor`: `default`, `32-zlib-noindex` (`--32 --zlib --noindex`, the pwiz reference mode).
+- `vendor-tims-local`: local timsTOF files only. `default-first50k` and `32-zlib-noindex-first50k` (same flags
+  plus `--filter "index 0-49999"`) and `combineIMS`. A full default conversion writes one spectrum per frame and
+  scan: measured ~29 GB per cell for the 132 MB timsTOF HT file, ~100 GB projected for the SCP file, which is
+  over the oracle cache budget.
 - `open-formats`: `default`, `32-zlib-noindex`, `64`, `numpress-all` (`-n`), `gzip` (`-g`), `mzXML`, `mgf`,
   `ms1`, `ms2`, `cms1`, `cms2`, `text`.
 - `filters`: one cell per spectrum filter in `docs/clone/research/filters.json` with typical arguments, plus
@@ -101,6 +105,12 @@ oracle array is 32-bit, candidate values are rounded to float32 first. Precision
 input from Thermo 1e-2 and Waters 1e-5 (pwiz's `diffPrecision`); override per fixture with `precision`.
 Deliberate deviations from pwiz Diff, all stricter: we use `min(|a|,|b|)` where pwiz uses signed `min(a,b)`
 (which can never flag a negative pair), and we also compare cvParam names and unit names.
+
+Sanity check of the comparator against an independent observation: comparing pwiz's committed reference
+`BSA-FT-HCD.mzML` (written by pwiz 3.0.23188) with the oracle's `--32 --zlib --noindex` conversion of
+`BSA-FT-HCD.raw` at 1e-2 reports exactly the differences found by hand in `research/parity-data.md`: the MS and
+UO cv versions (and the UO URI), the input location, the pwiz software version and the renamed CV term
+MS:1000079. Spectra and arrays match.
 
 ## msdiff cross-check
 

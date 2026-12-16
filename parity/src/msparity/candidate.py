@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -21,7 +20,7 @@ from pathlib import Path
 
 from . import config
 from .fixtures import Cell, ensure_local
-from .oracle import cell_key_hash, docker_argv, wine_argv
+from .oracle import cell_key_hash, docker_argv, rmtree_any, run_container, wine_argv
 
 ORACLE_CANDIDATE = "docker-oracle"
 
@@ -65,7 +64,7 @@ def staging_dir(binary: str, cell: Cell) -> Path:
 def run_candidate(binary: str, cell: Cell, timeout: float = 3 * 3600, cpus: float = 1) -> CandidateResult:
     path = ensure_local(cell.fixture)
     staging = staging_dir(binary, cell)
-    shutil.rmtree(staging, ignore_errors=True)
+    rmtree_any(staging)
     staging.mkdir(parents=True)
     (staging / "out").mkdir()
     (staging / "in").symlink_to(path.parent.resolve(), target_is_directory=True)
@@ -79,7 +78,10 @@ def run_candidate(binary: str, cell: Cell, timeout: float = 3 * 3600, cpus: floa
     env = dict(os.environ)
     t0 = time.time()
     try:
-        proc = subprocess.run(argv, cwd=cwd, capture_output=True, timeout=timeout, env=env)
+        if binary == ORACLE_CANDIDATE:
+            proc = run_container(argv, timeout)
+        else:
+            proc = subprocess.run(argv, cwd=cwd, capture_output=True, timeout=timeout, env=env, check=False)
         rc, out, err = proc.returncode, proc.stdout, proc.stderr
     except subprocess.TimeoutExpired as exc:
         rc, out, err = -9, exc.stdout or b"", (exc.stderr or b"") + b"\n[parity] candidate timed out"
@@ -97,4 +99,4 @@ def run_candidate(binary: str, cell: Cell, timeout: float = 3 * 3600, cpus: floa
 
 
 def cleanup(result: CandidateResult) -> None:
-    shutil.rmtree(result.staging, ignore_errors=True)
+    rmtree_any(result.staging)

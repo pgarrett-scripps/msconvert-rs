@@ -19,9 +19,12 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +32,65 @@ from . import config
 from .fixtures import Cell, ensure_local, file_sha1, file_sha256, input_sha256
 
 _CHOWN = f"chown -R {os.getuid()}:{os.getgid()} /out"
+_RUNNING: set[str] = set()
+_RUNNING_LOCK = threading.Lock()
+_HANDLERS_INSTALLED = False
+
+
+def _kill_running(signum=None, frame=None) -> None:
+    """Containers outlive their docker CLI client: kill ours when we are cancelled or time out."""
+    with _RUNNING_LOCK:
+        names = list(_RUNNING)
+    for name in names:
+        subprocess.run(["docker", "kill", name], capture_output=True, check=False)
+    if signum is not None:
+        raise SystemExit(128 + signum)
+
+
+def _install_handlers() -> None:
+    global _HANDLERS_INSTALLED
+    if _HANDLERS_INSTALLED or threading.current_thread() is not threading.main_thread():
+        return
+    signal.signal(signal.SIGTERM, _kill_running)
+    signal.signal(signal.SIGINT, _kill_running)
+    _HANDLERS_INSTALLED = True
+
+
+def run_container(argv: list[str], timeout: float) -> subprocess.CompletedProcess:
+    """Run a `docker run ...` argv under a unique --name; kill the container on timeout or SIGTERM."""
+    name = f"msparity-{os.getpid()}-{uuid.uuid4().hex[:10]}"
+    argv = [argv[0], argv[1], "--name", name, *argv[2:]]
+    with _RUNNING_LOCK:
+        _RUNNING.add(name)
+    try:
+        return subprocess.run(argv, capture_output=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "kill", name], capture_output=True, check=False)
+        raise
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING.discard(name)
+
+
+def rmtree_any(path: Path) -> None:
+    """Remove a tree that may contain root-owned files left by a killed container."""
+    shutil.rmtree(path, ignore_errors=True)
+    if Path(path).exists():
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "-v",
+                f"{Path(path).parent}:/w",
+                config.ORACLE_IMAGE,
+                "rm",
+                "-rf",
+                f"/w/{Path(path).name}",
+            ],
+            capture_output=True,
+            check=False,
+        )
 
 
 class OracleInfraError(RuntimeError):
@@ -117,19 +179,23 @@ def run_oracle(cell: Cell, cpus: float = 1, force: bool = False, timeout: float 
     out.mkdir()
     inner = wine_argv(path.name, cell.args)
     argv = docker_argv(path.parent.resolve(), out, "msconvert", inner, cpus)
+    _install_handlers()
     t0 = time.time()
     try:
-        proc = subprocess.run(argv, capture_output=True, timeout=timeout)
+        proc = run_container(argv, timeout)
     except FileNotFoundError as exc:
-        shutil.rmtree(work, ignore_errors=True)
+        rmtree_any(work)
         raise OracleInfraError(f"docker not available: {exc}") from exc
     except subprocess.TimeoutExpired as exc:
-        shutil.rmtree(work, ignore_errors=True)
+        rmtree_any(work)
         raise OracleInfraError(f"oracle timed out after {timeout}s for {cell.key}") from exc
+    except BaseException:
+        rmtree_any(work)
+        raise
     duration = time.time() - t0
     stderr = proc.stderr.decode("utf-8", "replace")
-    if proc.returncode in (125, 126, 127) or "Unable to find image" in stderr:
-        shutil.rmtree(work, ignore_errors=True)
+    if proc.returncode in (125, 126, 127, 137) or "Unable to find image" in stderr:
+        rmtree_any(work)
         raise OracleInfraError(f"docker failed (rc={proc.returncode}): {stderr[-2000:]}")
     (work / "stdout.txt").write_bytes(proc.stdout)
     (work / "stderr.txt").write_bytes(proc.stderr)
@@ -168,7 +234,7 @@ def run_tool(
     """Run another pwiz tool (msdiff, msaccess) with read-only mounts; output dir is a throwaway."""
     with tempfile.TemporaryDirectory(dir=config.CACHE_ROOT) as tmp:
         argv = docker_argv(None, Path(tmp), tool, tool_args, cpus, extra_mounts=mounts)
-        return subprocess.run(argv, capture_output=True, timeout=timeout)
+        return run_container(argv, timeout)
 
 
 def msdiff(a: Path, b: Path, precision: float = 1e-6, ignore_metadata: bool = False) -> dict:

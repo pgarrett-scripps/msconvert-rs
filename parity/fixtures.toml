@@ -466,7 +466,7 @@ vendor = "bruker"
 input_format = "bruker-tdf"
 mode = "timsTOF HT ddaPASEF"
 licence = "local lab or PRIDE data on this machine; read-only reference, never copy or redistribute"
-cellsets = ["vendor"]
+cellsets = ["vendor-tims-local"]
 tags = ["local"]
 
 [[fixture]]
@@ -478,7 +478,7 @@ vendor = "bruker"
 input_format = "bruker-tdf"
 mode = "timsTOF Ultra 2 ddaPASEF (dnoise-processed)"
 licence = "local lab or PRIDE data on this machine; read-only reference, never copy or redistribute"
-cellsets = ["vendor"]
+cellsets = ["vendor-tims-local"]
 tags = ["local"]
 
 [[fixture]]
@@ -490,7 +490,7 @@ vendor = "bruker"
 input_format = "bruker-tdf"
 mode = "timsTOF SCP ddaPASEF"
 licence = "local lab or PRIDE data on this machine; read-only reference, never copy or redistribute"
-cellsets = ["vendor"]
+cellsets = ["vendor-tims-local"]
 tags = ["local"]
 
 [[fixture]]
@@ -512,6 +512,17 @@ tags = ["local", "large"]
 cells = [
   { id = "default", args = [] },
   { id = "32-zlib-noindex", args = ["--32", "--zlib", "--noindex"] },
+]
+
+# Local timsTOF files: a full default conversion writes one spectrum per frame and scan. Measured on
+# local-bruker-ht-ddapasef (132 MB): 5 GB after 1,995 of 11,797 frames, so ~29 GB per cell (SCP: ~100 GB),
+# over the oracle cache budget. These cells therefore take the first 50,000 spectra with the same encoding
+# flags, plus one combined-ion-mobility cell (one spectrum per frame).
+[cellset.vendor-tims-local]
+cells = [
+  { id = "default-first50k", args = ["--filter", "index 0-49999"] },
+  { id = "32-zlib-noindex-first50k", args = ["--32", "--zlib", "--noindex", "--filter", "index 0-49999"] },
+  { id = "combineIMS", args = ["--combineIonMobilitySpectra"] },
 ]
 
 [cellset.open-formats]
