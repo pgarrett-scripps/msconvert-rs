@@ -10,6 +10,7 @@ description = "Port of ProteoWizard msdata Diff and the msdiff tool"
 msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
 msc-io = { path = "../io" }
+msc-text = { path = "../text" }
 
 [[bin]]
 name = "msc-msdiff"

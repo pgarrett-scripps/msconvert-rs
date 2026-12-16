@@ -20,7 +20,7 @@ use std::io::{BufRead, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex};
 
 /// `pwiz::msdata::Version::str()` of the reference build.
-pub const PWIZ_VERSION: &str = "3.0.26121";
+pub use msc_model::PWIZ_VERSION;
 
 /// Seekable byte source behind the lazy spectrum list (pwiz `shared_ptr<istream>`).
 pub trait ReadSeek: Read + Seek + Send {}

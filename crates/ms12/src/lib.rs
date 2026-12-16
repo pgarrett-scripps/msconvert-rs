@@ -20,7 +20,6 @@
 #![warn(missing_docs)]
 
 mod cstr;
-mod gfmt;
 mod header;
 mod reader;
 mod serializer;

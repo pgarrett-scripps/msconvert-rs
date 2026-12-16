@@ -28,7 +28,7 @@ use std::sync::Arc;
 use xml::{Attributes, EmptyElementTag, STYLE_INLINE_INNER, XmlWriter, XmlWriterConfig};
 
 /// The ProteoWizard version this clone reproduces (`pwiz::msdata::Version::str()`).
-pub const PWIZ_VERSION: &str = "3.0.26121";
+pub use msc_model::PWIZ_VERSION;
 
 /// pwiz `Serializer_mzML::Config`.
 #[derive(Clone, Debug)]
