@@ -371,9 +371,9 @@ impl CwtPeakDetector {
         smooth_x: &mut Vec<f64>,
         smooth_y: &mut Vec<f64>,
         snrs: &mut Vec<f64>,
-    ) {
+    ) -> Result<(), String> {
         if lines.is_empty() {
-            return;
+            return Ok(());
         }
 
         for line in lines {
@@ -473,11 +473,16 @@ impl CwtPeakDetector {
                 while idx < snrs.len() {
                     if snrs[idx] < cutoff {
                         // pwiz erases past the end of the peak arrays when snrs is
-                        // longer (undefined behaviour); only erase what exists
-                        if idx < smooth_x.len() {
-                            smooth_x.remove(idx);
-                            smooth_y.remove(idx);
+                        // longer (undefined behaviour; the oracle crashes): fail closed
+                        if idx >= smooth_x.len() {
+                            return Err(format!(
+                                "[CwtPeakDetector::detect()] fixed peak trim index {idx} is past the end of {} peaks ({} SNR values); pwiz behaviour is undefined here",
+                                smooth_x.len(),
+                                snrs.len()
+                            ));
                         }
+                        smooth_x.remove(idx);
+                        smooth_y.remove(idx);
                         snrs.remove(idx);
                     } else {
                         idx += 1;
@@ -485,6 +490,7 @@ impl CwtPeakDetector {
                 }
             }
         }
+        Ok(())
     }
 }
 
@@ -563,7 +569,7 @@ impl PeakDetector for CwtPeakDetector {
             x_peak_values,
             y_peak_values,
             &mut snrs,
-        );
+        )?;
         Ok(())
     }
 
