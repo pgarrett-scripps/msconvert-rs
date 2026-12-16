@@ -18,6 +18,11 @@ members = [
     "crates/text",
     "crates/reader-thermo",
     "crates/reader-bruker",
+    "crates/reader-agilent",
+    "crates/reader-waters",
+    "crates/reader-sciex",
+    "crates/reader-shimadzu",
+    "crates/reader-bruker-baf",
     "crates/diff",
     "crates/hdf5fmt",
 ]

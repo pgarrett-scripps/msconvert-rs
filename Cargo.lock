@@ -2296,6 +2296,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "msc-reader-agilent"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+]
+
+[[package]]
 name = "msc-reader-bruker"
 version = "0.1.0"
 dependencies = [
@@ -2309,6 +2318,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "msc-reader-bruker-baf"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+]
+
+[[package]]
+name = "msc-reader-sciex"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+]
+
+[[package]]
+name = "msc-reader-shimadzu"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+]
+
+[[package]]
 name = "msc-reader-thermo"
 version = "0.1.0"
 dependencies = [
@@ -2316,6 +2352,15 @@ dependencies = [
  "msc-io",
  "msc-model",
  "sage-plus-raw",
+]
+
+[[package]]
+name = "msc-reader-waters"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
 ]
 
 [[package]]
