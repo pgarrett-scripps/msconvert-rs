@@ -55,9 +55,24 @@ matrices, where the non-negative optimum is not unique and each solver returns a
 `nnls.rs` with a clean-room solver would therefore lose tier A wherever a block's design matrix is
 rank-deficient, and would differ at the 1e-16 level everywhere else.
 
-`demultiplex/spline.rs` ports pwiz's `libraries/CSpline` (James Bremner, modified BSD with an attribution
-clause). Its constructor is the textbook natural-spline algorithm (Burden & Faires, Algorithm 3.4), and the file
-header carries CSpline's notice. The coordinator should list it in NOTICE.
+`demultiplex/spline.rs` takes only its input checks (`IsInputSane`) from pwiz's `libraries/CSpline`
+(James Bremner, modified BSD with an attribution clause); the file header carries that notice. The spline
+coefficients and the evaluation are written from the textbook natural cubic spline (Burden & Faires,
+Algorithm 3.4) in the textbook's arithmetic, not from CSpline's constructor. That constructor came from a
+Stack Overflow answer under cc-wiki (CC BY-SA). The textbook form computes `3/h·Δa` and `Δc/(3h)` where
+CSpline computes `3·Δa/h` and `Δc/3/h`. It is used only by `optimization=overlap_only` with
+`interpolateRT=true`, and there the rounding differences cost tier A. 5 OverlapTest cells fall below tier A:
+`demux-overlap-only`, `demux-centroid-overlap`, their `-64` variants and `demux-overlap-edges`. Measured on the
+`--64` cells against the oracle:
+
+- `demux-overlap-only-64`: 9,290 of 236,778 intensities differ. 11 differ by more than 1e-6 relative, with a
+  maximum of 1.0: an interpolated signal near 0 lands on the other side of `max(0, y)`, so it is 0 in one
+  output and not the other. 28 points are NaN (0/0) in only one output.
+- `demux-centroid-overlap-64`: 924 of 14,170 intensities differ; 1 by more than 1e-6 (maximum 0.33). One
+  spectrum has one peak fewer.
+
+All other differences are at the 1e-16 level. The MSX cells and the overlap cells without RT interpolation are
+unaffected and stay bit-identical.
 
 ## Undefined behaviour in pwiz, handled fail-closed
 
