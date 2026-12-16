@@ -19,7 +19,9 @@
 //! - In `writing output file:` lines the Windows path separator `\` that boost inserts is
 //!   compared as `/` (see `output_names_match_oracle`).
 //!
-//! Everything else, including `\r\n` line ends, is compared byte for byte.
+//! - The oracle's `\r\n` line ends are compared as `CONSOLE_EOL` (platform-native).
+//!
+//! Everything else is compared byte for byte.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -109,7 +111,9 @@ fn run_binary(scratch: &Scratch, args: &[String]) -> Run {
 }
 
 fn normalise_expected(text: &[u8], tmp: &str) -> String {
-    let text = String::from_utf8_lossy(text).replace("/tmp/", tmp);
+    let text = String::from_utf8_lossy(text)
+        .replace("/tmp/", tmp)
+        .replace("\r\n", msc_cli::CONSOLE_EOL);
     let mut out = String::new();
     for line in text.split_inclusive('\n') {
         let body = line.trim_end_matches(['\r', '\n']);
@@ -208,7 +212,7 @@ fn argv_contract_matches_oracle() {
     );
 }
 
-/// `msconvert --help 2>&1` is byte-identical to the reference help text.
+/// `msconvert --help 2>&1` is byte-identical to the reference help text (line ends native).
 #[test]
 fn help_is_byte_identical_to_reference() {
     let scratch = Scratch::new("help");
@@ -217,7 +221,11 @@ fn help_is_byte_identical_to_reference() {
         .current_dir(scratch.root.join("work"))
         .output()
         .unwrap();
-    let reference = std::fs::read(format!("{ORACLE}/reference-help.txt")).unwrap();
+    let reference =
+        String::from_utf8(std::fs::read(format!("{ORACLE}/reference-help.txt")).unwrap())
+            .unwrap()
+            .replace("\r\n", msc_cli::CONSOLE_EOL)
+            .into_bytes();
     let mut combined = out.stderr.clone();
     combined.extend_from_slice(&out.stdout);
     assert_eq!(out.status.code(), Some(0));

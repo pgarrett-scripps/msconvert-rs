@@ -11,6 +11,14 @@
 //! - `store` (first store wins per option name, defaults, scalar options once only) and the
 //!   value validators for `string`, `int`, `double`, `bool`, `tribool` and `vector<string>`.
 //! - Error message text of `boost::program_options::error::what()`.
+//!
+//! Value parsing follows the reference build, which is more lenient than `lexical_cast`'s
+//! documentation (accepted choices, inferred from oracle cases; values the oracle never
+//! exposes are marked so in each function): `int` takes a leading integer and ignores the
+//! rest (`1.5` and `1abc` give 1); `double` takes a leading number, hex floats (`0x10` = 16),
+//! `inf`/`nan`, and ignores an exponent marker without digits (`1e`); `tribool`
+//! (`--singleThreaded`) accepts any text: 0/false/no/off is false, 1/true/yes/on is true,
+//! anything else indeterminate.
 
 use crate::options::{ConstValue, OPTIONS, OptSpec, ValueType};
 use std::collections::{BTreeMap, BTreeSet, HashSet};

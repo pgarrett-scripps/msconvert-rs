@@ -11,11 +11,16 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-/// Line ending for everything printed on the console. The reference build is the Windows one
-/// and its C runtime writes text-mode `\r\n`; `msconvert --help` is pinned byte-for-byte to
-/// that output (`reference-help/help.txt`), so the clone prints the same bytes. Converted data
-/// written to stdout (`-o -`) goes through [`Console::data_stdout`] and is not translated.
+/// Line ending for everything printed on the console: platform-native, as a native pwiz build
+/// writes it (`\r\n` from the Windows C runtime's text mode, `\n` elsewhere). The oracle is the
+/// Windows build, so the contract tests normalise only the line ending when comparing.
+/// Converted data written to stdout (`-o -`) goes through [`Console::data_stdout`] and is not
+/// translated.
+#[cfg(windows)]
 pub const CONSOLE_EOL: &str = "\r\n";
+/// See the Windows definition.
+#[cfg(not(windows))]
+pub const CONSOLE_EOL: &str = "\n";
 
 /// The three console streams msconvert writes to. `status` is `os_`: stdout, or stderr when
 /// converted data goes to stdout (`-o -`). Text passed in uses `\n`; it is written with

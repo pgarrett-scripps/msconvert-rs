@@ -80,7 +80,9 @@ impl Engine for Scripted {
 
 fn expected(name: &str, ext: &str, tmp: &str) -> String {
     let raw = std::fs::read(format!("{ORACLE}/captured/{name}.{ext}")).unwrap();
-    let text = String::from_utf8_lossy(&raw).replace("/tmp/", tmp);
+    let text = String::from_utf8_lossy(&raw)
+        .replace("/tmp/", tmp)
+        .replace("\r\n", msc_cli::CONSOLE_EOL);
     text.split_inclusive('\n')
         .filter(|l| !l.starts_with("Warning: when running on Wine"))
         .map(|l| {
@@ -205,7 +207,7 @@ fn unwired_engine_fails_each_file() {
     assert_eq!(code, 2);
     assert_eq!(out.text(), "");
     assert!(err.text().contains(
-        "processing file: x.raw\r\nconversion engine not wired (S1)\r\nError processing file x.raw\r\n\r\n"
+        &"processing file: x.raw\nconversion engine not wired (S1)\nError processing file x.raw\n\n".replace('\n', msc_cli::CONSOLE_EOL)
     ));
     let merged = Config {
         merge: true,
@@ -217,7 +219,9 @@ fn unwired_engine_fails_each_file() {
         2
     );
     assert!(
-        err.text()
-            .contains("Error reading file y.raw:\r\nconversion engine not wired (S1)\r\n")
+        err.text().contains(
+            &"Error reading file y.raw:\nconversion engine not wired (S1)\n"
+                .replace('\n', msc_cli::CONSOLE_EOL)
+        )
     );
 }
