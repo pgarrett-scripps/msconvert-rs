@@ -221,8 +221,15 @@ pub fn main_with(
     }
 }
 
-/// Readers msdiff uses (pwiz `ExtendedReaderList`). Empty until the mzML
-/// reader lands; registry lines are appended here.
+/// Readers msdiff uses (pwiz `ExtendedReaderList`), in pwiz `DefaultReaderList`
+/// identification order: mzML, mzXML, MGF, MS1, MS2. Registry lines are
+/// appended here (BTDX, mzMLb, mz5 and the vendor readers are not built yet).
 pub fn default_readers() -> ReaderList {
-    ReaderList::new()
+    let mut list = ReaderList::new();
+    list.push(Box::new(msc_mzml::read::ReaderMzML));
+    list.push(Box::new(msc_mzxml::MzXMLReader));
+    list.push(Box::new(msc_mgf::MgfReader));
+    list.push(Box::new(msc_ms12::ReaderMS1));
+    list.push(Box::new(msc_ms12::ReaderMS2));
+    list
 }
