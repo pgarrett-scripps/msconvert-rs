@@ -39,6 +39,7 @@ through `ajs` (cpu 2, memory from input size) and wait, unless they are already 
 | `msdiff A B` | the image's `msdiff` on two files (index removed and input location masked on both) |
 | `selftest` | everything through `compare_dirs`: oracle vs oracle (C; E for error cells; A(truncated) for crashed writes) and probes on cached outputs: metadata edits, tolerance edges, index corruption/presence, gz, error-cell stderr, staging vs foreign location |
 | `cache` | oracle cache size |
+| `report-differences MATRIX [--out FILE]` | group every cell below tier C by cause (rules in `report.py`) and write the appendix `docs/differences/matrix-cells.md` |
 
 Selection flags on every command: `--fixtures GLOB[,GLOB]`, `--cells GLOB[,GLOB]` (alias `--filter-cells`;
 matches the cell id or the full `fixture::cell` key), `--cell-file FILE`.
