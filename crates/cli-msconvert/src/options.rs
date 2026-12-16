@@ -99,9 +99,11 @@ use ConstValue as C;
 use ValueType as T;
 
 /// `BinaryDataEncoder_default_numpressLinearErrorTolerance`
-pub const NUMPRESS_LINEAR_DEFAULT_TOLERANCE: f64 = 2e-9;
+pub const NUMPRESS_LINEAR_DEFAULT_TOLERANCE: f64 =
+    msc_numcodec::DEFAULT_NUMPRESS_LINEAR_ERROR_TOLERANCE;
 /// `BinaryDataEncoder_default_numpressSlofErrorTolerance`
-pub const NUMPRESS_SLOF_DEFAULT_TOLERANCE: f64 = 0.0002;
+pub const NUMPRESS_SLOF_DEFAULT_TOLERANCE: f64 =
+    msc_numcodec::DEFAULT_NUMPRESS_SLOF_ERROR_TOLERANCE;
 
 /// The registration order matters only for error messages that are not sorted; boost sorts the
 /// alternatives of an ambiguous prefix, so this order mirrors the source for readability.

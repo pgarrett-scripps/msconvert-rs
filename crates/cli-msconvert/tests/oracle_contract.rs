@@ -263,11 +263,8 @@ fn output_names_match_oracle() {
             .replace('\\', "/");
         let mut argv = vec![std::ffi::OsString::from("msconvert")];
         argv.extend(case.args.iter().map(std::ffi::OsString::from));
-        let cwd = std::env::current_dir().unwrap();
-        std::env::set_current_dir(&work).unwrap();
-        let cfg = msc_cli::parse_args(&argv);
-        std::env::set_current_dir(cwd).unwrap();
-        let cfg = cfg.unwrap_or_else(|e| panic!("{}: {e:?}", case.name));
+        let cfg =
+            msc_cli::parse_args_in(&argv, &work).unwrap_or_else(|e| panic!("{}: {e:?}", case.name));
         let input = &cfg.filenames[0];
         let ours = msc_cli::output_filename(&cfg, input, "source_cid_test_3scans");
         if case.name == "tiny_outfile_illegal" {

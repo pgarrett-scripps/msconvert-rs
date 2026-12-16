@@ -6,10 +6,9 @@
 use crate::config::Config;
 use crate::help;
 use crate::parse::{CliOutcome, OutcomeKind};
-use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 /// Line ending for everything printed on the console: platform-native, as a native pwiz build
 /// writes it (`\r\n` from the Windows C runtime's text mode, `\n` elsewhere). The oracle is the
@@ -24,10 +23,10 @@ pub const CONSOLE_EOL: &str = "\n";
 
 /// The three console streams msconvert writes to. `status` is `os_`: stdout, or stderr when
 /// converted data goes to stdout (`-o -`). Text passed in uses `\n`; it is written with
-/// [`CONSOLE_EOL`].
+/// [`CONSOLE_EOL`]. `Console` is `Send`, so an engine may move it to a worker thread.
 pub struct Console {
-    out: Box<dyn Write>,
-    err: Box<dyn Write>,
+    out: Box<dyn Write + Send>,
+    err: Box<dyn Write + Send>,
     status_to_stderr: bool,
 }
 
@@ -41,7 +40,11 @@ impl Console {
         }
     }
 
-    pub fn new(out: Box<dyn Write>, err: Box<dyn Write>, status_to_stderr: bool) -> Self {
+    pub fn new(
+        out: Box<dyn Write + Send>,
+        err: Box<dyn Write + Send>,
+        status_to_stderr: bool,
+    ) -> Self {
         Console {
             out,
             err,
@@ -91,7 +94,7 @@ impl Console {
     }
 
     /// The untranslated stdout stream for converted data (`-o -`).
-    pub fn data_stdout(&mut self) -> &mut dyn Write {
+    pub fn data_stdout(&mut self) -> &mut (dyn Write + Send) {
         &mut *self.out
     }
 
@@ -103,21 +106,21 @@ impl Console {
 
 /// A cloneable in-memory `Write` target.
 #[derive(Clone, Default, Debug)]
-pub struct SharedBuffer(Rc<RefCell<Vec<u8>>>);
+pub struct SharedBuffer(Arc<Mutex<Vec<u8>>>);
 
 impl SharedBuffer {
     pub fn bytes(&self) -> Vec<u8> {
-        self.0.borrow().clone()
+        self.0.lock().expect("buffer lock").clone()
     }
 
     pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.0.borrow()).into_owned()
+        String::from_utf8_lossy(&self.0.lock().expect("buffer lock")).into_owned()
     }
 }
 
 impl Write for SharedBuffer {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.borrow_mut().extend_from_slice(buf);
+        self.0.lock().expect("buffer lock").extend_from_slice(buf);
         Ok(buf.len())
     }
     fn flush(&mut self) -> io::Result<()> {
@@ -145,12 +148,15 @@ pub enum ConvertError {
 /// lines through the [`Console`], exactly as `processFile` and `mergeFiles` do.
 pub trait Engine {
     /// `processFile(filename, config, readers, args)` after its first line: read the input,
-    /// apply `--runIndexSet`, then per run: contact info, spectrum and chromatogram filters,
-    /// `calculating source file checksums`, MS:1001885 with
-    /// [`Config::command_line_parameters`], `\nwriting output file: <path>` (see
-    /// [`crate::output_filename`] and [`crate::output_is_input`]), strip options, write. Per-run
-    /// errors go to stderr as `Error writing run <n>:\n<what>`; afterwards it prints `\n` to the
-    /// status stream and, if runs failed, returns
+    /// apply `--runIndexSet` to the file's runs (no match: `User("[msconvert] No runs
+    /// correspond to the specified indices")`), then per run: contact info, spectrum and
+    /// chromatogram filters, `calculating source file checksums`, MS:1001885 with
+    /// [`Config::command_line_parameters`] on the first processing method of the first data
+    /// processing, worker threads per [`use_worker_threads`], `\nwriting output file: <path>`
+    /// (see [`crate::output_filename`]; if [`crate::output_is_input`] then
+    /// `User("[msconvert] Output filepath is the same as input filepath")`), strip options,
+    /// write. Per-run errors go to stderr as `Error writing run <n>:\n<what>`; afterwards it
+    /// prints `\n` to the status stream and, if runs failed, returns
     /// `Failed("Conversion failed for <k> runs in <file name>.")`.
     ///
     /// `run` has already printed `processing file: <input>`. Returns the paths written.
@@ -161,15 +167,46 @@ pub trait Engine {
         console: &mut Console,
     ) -> Result<Vec<PathBuf>, ConvertError>;
 
-    /// `mergeFiles(filenames, config, readers)`, whole: it prints its own
-    /// `processing file:` lines and per-file read errors, and returns the failed file count
-    /// (the process exit code). `Failed` and `Fatal` both end the program as `Fatal` does.
+    /// `mergeFiles(filenames, config, readers)`:
+    /// 1. For each input: status `processing file: <input>`, read all its runs; a read error
+    ///    prints `Error reading file <input>:\n<what>` to stderr and counts one failed file.
+    /// 2. `--runIndexSet` indexes the runs of all inputs concatenated in input order; no match
+    ///    is `User("[msconvert] No runs correspond to the specified indices")`.
+    /// 3. Merge, contact info, filters, `calculating source file checksums`, then
+    ///    `\nwriting output file: <output_filename(config, "merged-spectra", run id)>`, strip
+    ///    options, write. This happens even when every read failed (an empty merged file).
+    ///    Unlike `processFile`, merge writes no MS:1001885 and does not check output == input.
+    ///    Worker threads per [`use_worker_threads_for_merge`].
+    /// 4. Return `Ok(failed reads)`.
+    ///
+    /// If step 3 throws, return `Failed(what)`: `run` prints `Error merging files: <what>` to
+    /// stderr and exits with the number of inputs (no report block), as pwiz does.
     fn merge_files(
         &self,
         inputs: &[String],
         config: &Config,
         console: &mut Console,
     ) -> Result<usize, ConvertError>;
+}
+
+/// Whether `processFile` lets the writer use worker threads for a run: `--singleThreaded` if
+/// given, else the outermost spectrum list wrapper decides (`Some(benefits)` from
+/// `SpectrumListWrapper::benefitsFromWorkerThreads`; `None` if the list is not a wrapper, in
+/// which case indeterminate counts as false, i.e. threads are used).
+pub fn use_worker_threads(config: &Config, wrapper_benefits_from_threads: Option<bool>) -> bool {
+    let single = match (config.single_threaded, wrapper_benefits_from_threads) {
+        (Some(s), _) => s,
+        (None, Some(benefits)) => !benefits,
+        (None, None) => false,
+    };
+    !single
+}
+
+/// Whether `mergeFiles` uses worker threads. pwiz computes the wrapper's answer into a copy but
+/// then reads the original `config.singleThreaded` (msconvert.cpp:982), so only an explicit
+/// `--singleThreaded=1` disables threads. Mirrored pwiz bug; it changes speed, not output.
+pub fn use_worker_threads_for_merge(config: &Config) -> bool {
+    !config.single_threaded.unwrap_or(false)
 }
 
 /// Placeholder engine for S0: every file fails with `conversion engine not wired (S1)`.
@@ -206,9 +243,15 @@ fn fatal(console: &mut Console, message: &str) -> i32 {
     1
 }
 
+/// The exit code for a failed-file count: pwiz returns the count and the OS keeps only its low
+/// 8 bits (256 failures would exit 0), so the clone clamps it to 255.
+fn exit_code(failed: usize) -> i32 {
+    failed.min(255) as i32
+}
+
 /// `go(config, args)`: prints the configuration, creates the output directory and converts
-/// each file (or merges them). Returns the exit code: the number of failed files, or 1 after a
-/// user error or an unexpected error.
+/// each file (or merges them). Returns the exit code: the number of failed files (at most 255),
+/// or 1 after a user error or an unexpected error.
 pub fn run(config: &Config, engine: &dyn Engine) -> i32 {
     let mut console = Console::stdio(config.output_path == "-");
     run_with_console(config, engine, &mut console)
@@ -218,6 +261,13 @@ pub fn run(config: &Config, engine: &dyn Engine) -> i32 {
 pub fn run_with_console(config: &Config, engine: &dyn Engine, console: &mut Console) -> i32 {
     console.status(&config.dump());
 
+    if config.output_path.is_empty() {
+        // boost::filesystem rejects an empty path (oracle case outdir_empty).
+        return fatal(
+            console,
+            "boost::filesystem::create_directories: Invalid argument [generic:22]",
+        );
+    }
     if config.output_path != "-"
         && !Path::new(&config.output_path).exists()
         && let Err(e) = std::fs::create_dir_all(&config.output_path)
@@ -233,18 +283,22 @@ pub fn run_with_console(config: &Config, engine: &dyn Engine, console: &mut Cons
 
     if config.merge {
         return match engine.merge_files(&config.filenames, config, console) {
-            Ok(failed) => i32::try_from(failed).unwrap_or(i32::MAX),
+            Ok(failed) => exit_code(failed),
             Err(ConvertError::User(m)) => {
                 console.stderr(&format!("{m}\n"));
                 1
             }
-            Err(ConvertError::Failed(m)) | Err(ConvertError::Fatal(m)) => fatal(console, &m),
+            Err(ConvertError::Failed(m)) => {
+                console.stderr(&format!("Error merging files: {m}\n"));
+                exit_code(config.filenames.len())
+            }
+            Err(ConvertError::Fatal(m)) => fatal(console, &m),
         };
     }
 
     // pwiz prints a warning here when running on Wine with several files; this build never
     // runs on Wine.
-    let mut failed: i32 = 0;
+    let mut failed = 0usize;
     for filename in &config.filenames {
         console.status(&format!("processing file: {filename}\n"));
         match engine.convert_file(filename, config, console) {
@@ -261,7 +315,7 @@ pub fn run_with_console(config: &Config, engine: &dyn Engine, console: &mut Cons
             Err(ConvertError::Fatal(m)) => return fatal(console, &m),
         }
     }
-    failed
+    exit_code(failed)
 }
 
 /// Writes an early-exit outcome the way msconvert's `main` does. For help output the empty

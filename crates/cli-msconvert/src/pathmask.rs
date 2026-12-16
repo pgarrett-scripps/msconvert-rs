@@ -113,17 +113,27 @@ fn component_matches(pattern: &str, name: &str) -> bool {
     fnmatch(&p, &s)
 }
 
-fn list_dir(dir: &str) -> Vec<String> {
-    let path = if dir.is_empty() { "." } else { dir };
-    let Ok(rd) = std::fs::read_dir(path) else {
-        return Vec::new();
+/// Lists a directory's entry names, sorted. A name that is not UTF-8 is an error.
+fn list_dir(base: &Path, dir: &str) -> Result<Vec<String>, String> {
+    let path = base.join(if dir.is_empty() { "." } else { dir });
+    let Ok(rd) = std::fs::read_dir(&path) else {
+        return Ok(Vec::new());
     };
-    let mut names: Vec<String> = rd
-        .filter_map(|e| e.ok())
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
+    let mut names = Vec::new();
+    for e in rd.filter_map(|e| e.ok()) {
+        match e.file_name().into_string() {
+            Ok(n) => names.push(n),
+            Err(n) => {
+                let shown = if dir.is_empty() { "." } else { dir };
+                return Err(format!(
+                    "[msconvert] directory entry in \"{shown}\" is not valid UTF-8: {}",
+                    n.to_string_lossy()
+                ));
+            }
+        }
+    }
     names.sort();
-    names
+    Ok(names)
 }
 
 fn join(prefix: &str, name: &str) -> String {
@@ -136,15 +146,15 @@ fn join(prefix: &str, name: &str) -> String {
     }
 }
 
-/// glob(3) with flags 0.
-fn glob(pattern: &str) -> Vec<String> {
+/// glob(3) with flags 0, relative patterns resolved against `base`.
+fn glob(pattern: &str, base: &Path) -> Result<Vec<String>, String> {
     if !has_magic(pattern) {
         let literal = unescape(pattern);
-        return if std::fs::symlink_metadata(&literal).is_ok() {
+        return Ok(if std::fs::symlink_metadata(base.join(&literal)).is_ok() {
             vec![literal]
         } else {
             Vec::new()
-        };
+        });
     }
     let absolute = pattern.starts_with('/');
     let components: Vec<&str> = pattern.split('/').filter(|c| !c.is_empty()).collect();
@@ -154,10 +164,10 @@ fn glob(pattern: &str) -> Vec<String> {
         let mut next = Vec::new();
         for prefix in &prefixes {
             if has_magic(comp) {
-                for name in list_dir(prefix) {
+                for name in list_dir(base, prefix)? {
                     if component_matches(comp, &name) {
                         let candidate = join(prefix, &name);
-                        if last || Path::new(&candidate).is_dir() {
+                        if last || base.join(&candidate).is_dir() {
                             next.push(candidate);
                         }
                     }
@@ -165,9 +175,9 @@ fn glob(pattern: &str) -> Vec<String> {
             } else {
                 let candidate = join(prefix, &unescape(comp));
                 let exists = if last {
-                    std::fs::symlink_metadata(&candidate).is_ok()
+                    std::fs::symlink_metadata(base.join(&candidate)).is_ok()
                 } else {
-                    Path::new(&candidate).is_dir()
+                    base.join(&candidate).is_dir()
                 };
                 if exists {
                     next.push(candidate);
@@ -177,26 +187,28 @@ fn glob(pattern: &str) -> Vec<String> {
         prefixes = next;
     }
     if pattern.ends_with('/') {
-        prefixes.retain(|p| Path::new(p).is_dir());
+        prefixes.retain(|p| base.join(p).is_dir());
         for p in &mut prefixes {
             p.push('/');
         }
     }
     prefixes.sort();
-    prefixes
+    Ok(prefixes)
 }
 
 /// `expand_pathmask(pathmask, matchingPaths)`: the matching paths, in glob order, that `stat`
-/// as a directory or regular file.
-pub fn expand_pathmask(pathmask: &str) -> Vec<String> {
-    glob(pathmask)
+/// as a directory or regular file. Relative masks are resolved against `base` (empty = the
+/// current directory); results are returned as written in the mask. Errors are user errors
+/// (a directory entry that is not UTF-8).
+pub fn expand_pathmask(pathmask: &str, base: &Path) -> Result<Vec<String>, String> {
+    Ok(glob(pathmask, base)?
         .into_iter()
         .filter(|p| {
-            std::fs::metadata(p)
+            std::fs::metadata(base.join(p))
                 .map(|m| m.is_dir() || m.is_file())
                 .unwrap_or(false)
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
@@ -226,24 +238,41 @@ mod tests {
             std::fs::write(dir.join(f), "x").unwrap();
         }
         let d = dir.to_str().unwrap();
+        let cwd = Path::new("");
+        let ex = |m: String| expand_pathmask(&m, cwd).unwrap();
         assert_eq!(
-            expand_pathmask(&format!("{d}/*.txt")),
+            ex(format!("{d}/*.txt")),
             vec![
                 format!("{d}/a.txt"),
                 format!("{d}/b.txt"),
                 format!("{d}/list.txt")
             ]
         );
+        assert_eq!(ex(format!("{d}/sub.?")), vec![format!("{d}/sub.d")]);
+        assert_eq!(ex(format!("{d}/c.raw")), vec![format!("{d}/c.raw")]);
+        assert!(ex(format!("{d}/*.nothing")).is_empty());
+        assert!(ex(format!("{d}/missing.raw")).is_empty());
+        // relative masks against an explicit base directory
         assert_eq!(
-            expand_pathmask(&format!("{d}/sub.?")),
-            vec![format!("{d}/sub.d")]
+            expand_pathmask("*.raw", &dir).unwrap(),
+            vec!["c.raw".to_string()]
         );
         assert_eq!(
-            expand_pathmask(&format!("{d}/c.raw")),
-            vec![format!("{d}/c.raw")]
+            expand_pathmask("sub.d", &dir).unwrap(),
+            vec!["sub.d".to_string()]
         );
-        assert!(expand_pathmask(&format!("{d}/*.nothing")).is_empty());
-        assert!(expand_pathmask(&format!("{d}/missing.raw")).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_entry_fails_closed() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = std::env::temp_dir().join(format!("msc-cli-glob8-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(std::ffi::OsStr::from_bytes(b"bad\xff.raw")), "x").unwrap();
+        let e = expand_pathmask("*.raw", &dir).unwrap_err();
+        assert!(e.contains("is not valid UTF-8"), "{e}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

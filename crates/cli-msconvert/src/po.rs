@@ -456,6 +456,9 @@ pub fn parse_config_file(text: &str) -> Result<Vec<RawOption>, PoError> {
             continue;
         }
         if s.starts_with('[') && s.ends_with(']') && s.len() >= 2 {
+            // `[]` leaves an empty prefix whose last char boost reads anyway; the reference
+            // build then uses "." (oracle case config_empty_section), so every later option
+            // is unrecognised as `.name`.
             prefix = s[1..s.len() - 1].to_string();
             if !prefix.ends_with('.') {
                 prefix.push('.');

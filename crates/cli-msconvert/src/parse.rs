@@ -2,13 +2,14 @@
 //! `parseCommandLine` (msconvert.cpp:215-825) and the argv handling of `main`
 //! (msconvert.cpp:1153-1211).
 
-use crate::config::{ArrayType, Compression, Config, Format, Numpress, Precision, Prediction};
+use crate::config::{Compression, Config, Format, Numpress, Precision, Prediction, accession};
 use crate::help;
 use crate::integer_set::IntegerSet;
 use crate::options::{NUMPRESS_LINEAR_DEFAULT_TOLERANCE, NUMPRESS_SLOF_DEFAULT_TOLERANCE};
 use crate::pathmask::expand_pathmask;
 use crate::po::{self, Source, Value, VariablesMap};
 use std::ffi::OsString;
+use std::path::Path;
 
 /// Why `parse_args` did not produce a runnable [`Config`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,19 +192,49 @@ pub fn command_line_parameters(args: &[String]) -> String {
 
 /// Reads a `--filelist` file the way msconvert's `getlinePortable` loop does: every line
 /// (including empty ones) with one trailing run of `\r` removed; a final line without a
-/// newline counts; a missing file adds nothing.
-fn read_filelist(path: &str) -> Vec<String> {
-    let Ok(bytes) = std::fs::read(path) else {
-        return Vec::new();
+/// newline counts; a missing file adds nothing. A line that is not UTF-8 is an error (fail
+/// closed instead of guessing a file name).
+fn read_filelist(path: &str, base: &Path) -> Result<Vec<String>, String> {
+    let Ok(bytes) = std::fs::read(base.join(path)) else {
+        return Ok(Vec::new());
     };
-    let text = String::from_utf8_lossy(&bytes);
-    let mut lines: Vec<&str> = text.split('\n').collect();
-    if lines.last() == Some(&"") {
+    let mut lines: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
+    if lines.last().is_some_and(|l| l.is_empty()) {
         lines.pop();
     }
     lines
         .into_iter()
-        .map(|l| l.trim_end_matches('\r').to_string())
+        .enumerate()
+        .map(|(i, l)| {
+            std::str::from_utf8(l)
+                .map(|t| t.trim_end_matches('\r').to_string())
+                .map_err(|_| {
+                    format!(
+                        "[msconvert] line {} of filelist \"{path}\" is not valid UTF-8: {}",
+                        i + 1,
+                        String::from_utf8_lossy(l)
+                    )
+                })
+        })
+        .collect()
+}
+
+/// Converts argv to strings; a non-UTF-8 argument is a user error naming it.
+fn utf8_args(argv: &[OsString]) -> Result<Vec<String>, CliOutcome> {
+    argv.iter()
+        .enumerate()
+        .skip(1)
+        .map(|(i, a)| {
+            a.to_str().map(str::to_string).ok_or_else(|| {
+                CliOutcome::user_error(
+                    &format!(
+                        "[msconvert] command-line argument {i} is not valid UTF-8: {}",
+                        a.to_string_lossy()
+                    ),
+                    String::new(),
+                )
+            })
+        })
         .collect()
 }
 
@@ -211,12 +242,18 @@ fn read_filelist(path: &str) -> Vec<String> {
 ///
 /// On success the returned [`Config`] is ready for [`crate::run`]; text msconvert printed to
 /// stdout while parsing (the configuration file notice) is in `Config::parse_notices`.
+/// Relative filemasks, `--filelist` and `-c` paths are resolved against the current directory.
+///
+/// Fails closed on text that is not UTF-8 (arguments, configuration file, filelist lines,
+/// directory entries a filemask would match): a user error naming the item.
 pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
-    let args: Vec<String> = argv
-        .iter()
-        .skip(1)
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
+    parse_args_in(argv, Path::new(""))
+}
+
+/// [`parse_args`] with relative input paths resolved against `base` instead of the current
+/// directory. File names in the returned [`Config`] are as given (not prefixed with `base`).
+pub fn parse_args_in(argv: &[OsString], base: &Path) -> Result<Config, CliOutcome> {
+    let args = utf8_args(argv)?;
     let argc = argv.len();
     let mut config = Config::default();
 
@@ -279,10 +316,17 @@ pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
     // Configuration file: command-line values win; read after the help checks.
     let mut notices = String::new();
     if let Some(config_filename) = b.string("config").filter(|s| !s.is_empty()) {
-        match std::fs::read(&config_filename) {
+        match std::fs::read(base.join(&config_filename)) {
             Ok(bytes) => {
                 notices.push_str(&format!("Reading configuration file {config_filename}\n\n"));
-                let text = String::from_utf8_lossy(&bytes);
+                let Ok(text) = String::from_utf8(bytes) else {
+                    return Err(CliOutcome::user_error(
+                        &format!(
+                            "[msconvert] configuration file {config_filename} is not valid UTF-8"
+                        ),
+                        notices,
+                    ));
+                };
                 let file_opts = po::parse_config_file(&text)
                     .map_err(|e| CliOutcome::invalid(e, notices.clone()))?;
                 vm.store(&file_opts, Source::ConfigFile)
@@ -307,7 +351,8 @@ pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
             if is_http(&filename) {
                 filenames.push(filename);
             } else {
-                let matches = expand_pathmask(&filename);
+                let matches = expand_pathmask(&filename, base)
+                    .map_err(|e| CliOutcome::user_error(&e, notices.clone()))?;
                 if matches.is_empty() {
                     return Err(CliOutcome::user_error(
                         &format!("[msconvert] no files found matching \"{filename}\""),
@@ -321,7 +366,9 @@ pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
     }
 
     if let Some(filelist) = b.string("filelist").filter(|s| !s.is_empty()) {
-        config.filenames.extend(read_filelist(&filelist));
+        let listed = read_filelist(&filelist, base)
+            .map_err(|e| CliOutcome::user_error(&e, notices.clone()))?;
+        config.filenames.extend(listed);
     }
 
     if config.filenames.is_empty() {
@@ -406,31 +453,29 @@ pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
     // prediction flags
     if b.flag("intenDelta") {
         bde.prediction_overrides
-            .insert(ArrayType::IntensityArray, Prediction::Delta);
+            .insert(accession::INTENSITY_ARRAY.into(), Prediction::Delta);
     }
     if b.flag("mzDelta") {
         bde.prediction_overrides
-            .insert(ArrayType::MzArray, Prediction::Delta);
+            .insert(accession::M_Z_ARRAY.into(), Prediction::Delta);
         bde.prediction_overrides
-            .insert(ArrayType::TimeArray, Prediction::Delta);
+            .insert(accession::TIME_ARRAY.into(), Prediction::Delta);
     }
     if b.flag("intenLinear") {
         bde.prediction_overrides
-            .insert(ArrayType::IntensityArray, Prediction::Linear);
+            .insert(accession::INTENSITY_ARRAY.into(), Prediction::Linear);
     }
     if b.flag("mzLinear") {
         bde.prediction_overrides
-            .insert(ArrayType::MzArray, Prediction::Linear);
+            .insert(accession::M_Z_ARRAY.into(), Prediction::Linear);
         bde.prediction_overrides
-            .insert(ArrayType::TimeArray, Prediction::Linear);
+            .insert(accession::TIME_ARRAY.into(), Prediction::Linear);
     }
 
     // precision defaults
-    bde.precision = Precision::P64;
-    bde.precision_overrides
-        .insert(ArrayType::MzArray, Precision::P64);
-    bde.precision_overrides
-        .insert(ArrayType::IntensityArray, Precision::P32);
+    let defaults = msc_numcodec::Config::msconvert_defaults();
+    bde.precision = defaults.precision;
+    bde.precision_overrides.extend(defaults.precision_overrides);
 
     let precision_32 = b.flag("32");
     let precision_64 = b.flag("64");
@@ -448,43 +493,45 @@ pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
         ));
     }
     let all = if precision_32 {
-        Some(Precision::P32)
+        Some(Precision::Bits32)
     } else if precision_64 {
-        Some(Precision::P64)
+        Some(Precision::Bits64)
     } else {
         None
     };
     if let Some(p) = all {
         bde.precision = p;
-        bde.precision_overrides.insert(ArrayType::MzArray, p);
-        bde.precision_overrides.insert(ArrayType::IntensityArray, p);
+        bde.precision_overrides
+            .insert(accession::M_Z_ARRAY.into(), p);
+        bde.precision_overrides
+            .insert(accession::INTENSITY_ARRAY.into(), p);
     }
     if mz_precision_32 {
         bde.precision_overrides
-            .insert(ArrayType::MzArray, Precision::P32);
+            .insert(accession::M_Z_ARRAY.into(), Precision::Bits32);
     }
     if mz_precision_64 {
         bde.precision_overrides
-            .insert(ArrayType::MzArray, Precision::P64);
+            .insert(accession::M_Z_ARRAY.into(), Precision::Bits64);
     }
     if intensity_precision_32 {
         bde.precision_overrides
-            .insert(ArrayType::IntensityArray, Precision::P32);
+            .insert(accession::INTENSITY_ARRAY.into(), Precision::Bits32);
     }
     if intensity_precision_64 {
         bde.precision_overrides
-            .insert(ArrayType::IntensityArray, Precision::P64);
+            .insert(accession::INTENSITY_ARRAY.into(), Precision::Bits64);
     }
 
     let mz_truncation = b.int("mzTruncation", 0);
     let intensity_truncation = b.int("intenTruncation", 0);
     if mz_truncation != 0 {
         bde.truncation_overrides
-            .insert(ArrayType::MzArray, mz_truncation);
+            .insert(accession::M_Z_ARRAY.into(), mz_truncation);
     }
     if intensity_truncation != 0 {
         bde.truncation_overrides
-            .insert(ArrayType::IntensityArray, intensity_truncation);
+            .insert(accession::INTENSITY_ARRAY.into(), intensity_truncation);
     }
 
     // other flags
@@ -500,23 +547,24 @@ pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
     }
     if b.flag("mzShuffleZstd") {
         bde.compression_overrides
-            .insert(ArrayType::MzArray, Compression::ByteShuffleZstd);
+            .insert(accession::M_Z_ARRAY.into(), Compression::ByteShuffleZstd);
         bde.compression_overrides
-            .insert(ArrayType::TimeArray, Compression::ByteShuffleZstd);
+            .insert(accession::TIME_ARRAY.into(), Compression::ByteShuffleZstd);
     }
     if b.flag("dictZstd") {
         bde.compression_overrides
-            .insert(ArrayType::MzArray, Compression::DictZstd);
+            .insert(accession::M_Z_ARRAY.into(), Compression::DictZstd);
         bde.compression_overrides
-            .insert(ArrayType::TimeArray, Compression::ByteShuffleZstd);
+            .insert(accession::TIME_ARRAY.into(), Compression::ByteShuffleZstd);
         for t in [
-            ArrayType::IonMobilityArray,
-            ArrayType::RawIonMobilityDriftTimeArray,
-            ArrayType::MeanInverseReducedIonMobilityArray,
-            ArrayType::MeanIonMobilityDriftTimeArray,
-            ArrayType::DeconvolutedIonMobilityDriftTimeArray,
+            accession::ION_MOBILITY_ARRAY,
+            accession::RAW_ION_MOBILITY_DRIFT_TIME_ARRAY,
+            accession::MEAN_INVERSE_REDUCED_ION_MOBILITY_ARRAY,
+            accession::MEAN_ION_MOBILITY_DRIFT_TIME_ARRAY,
+            accession::DECONVOLUTED_ION_MOBILITY_DRIFT_TIME_ARRAY,
         ] {
-            bde.compression_overrides.insert(t, Compression::DictZstd);
+            bde.compression_overrides
+                .insert(t.to_string(), Compression::DictZstd);
         }
     }
 
@@ -543,35 +591,35 @@ pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
     }
     if ms_numpress_all {
         bde.numpress_overrides
-            .insert(ArrayType::MzArray, Numpress::Linear);
+            .insert(accession::M_Z_ARRAY.into(), Numpress::Linear);
         bde.numpress_overrides
-            .insert(ArrayType::TimeArray, Numpress::Linear);
+            .insert(accession::TIME_ARRAY.into(), Numpress::Linear);
         bde.numpress_overrides
-            .insert(ArrayType::IntensityArray, Numpress::Slof);
+            .insert(accession::INTENSITY_ARRAY.into(), Numpress::Slof);
         bde.numpress_linear_error_tolerance = NUMPRESS_LINEAR_DEFAULT_TOLERANCE;
         bde.numpress_slof_error_tolerance = NUMPRESS_SLOF_DEFAULT_TOLERANCE;
     }
     if ms_numpress_pic {
         bde.numpress_overrides
-            .insert(ArrayType::IntensityArray, Numpress::Pic);
+            .insert(accession::INTENSITY_ARRAY.into(), Numpress::Pic);
     }
     if ms_numpress_slof >= 0.0 {
         bde.numpress_overrides
-            .insert(ArrayType::IntensityArray, Numpress::Slof);
+            .insert(accession::INTENSITY_ARRAY.into(), Numpress::Slof);
         bde.numpress_slof_error_tolerance = ms_numpress_slof;
     }
     if ms_numpress_linear >= 0.0 {
         bde.numpress_overrides
-            .insert(ArrayType::MzArray, Numpress::Linear);
+            .insert(accession::M_Z_ARRAY.into(), Numpress::Linear);
         bde.numpress_overrides
-            .insert(ArrayType::TimeArray, Numpress::Linear);
+            .insert(accession::TIME_ARRAY.into(), Numpress::Linear);
         bde.numpress_linear_error_tolerance = ms_numpress_linear;
     }
     if ms_numpress_linear_abs_tolerance >= 0.0 {
         bde.numpress_overrides
-            .insert(ArrayType::MzArray, Numpress::Linear);
+            .insert(accession::M_Z_ARRAY.into(), Numpress::Linear);
         bde.numpress_overrides
-            .insert(ArrayType::TimeArray, Numpress::Linear);
+            .insert(accession::TIME_ARRAY.into(), Numpress::Linear);
         bde.numpress_linear_abs_mass_acc = ms_numpress_linear_abs_tolerance;
         bde.numpress_linear_error_tolerance = 0.0;
     }

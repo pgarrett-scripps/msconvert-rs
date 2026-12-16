@@ -10,3 +10,5 @@ name = "msconvert"
 path = "src/main.rs"
 
 [dependencies]
+msc-io = { path = "../io" }
+msc-numcodec = { path = "../numcodec" }

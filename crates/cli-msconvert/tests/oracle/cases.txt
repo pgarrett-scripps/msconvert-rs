@@ -228,3 +228,8 @@ trunc_value_1abc|tiny.mzML|-o|/tmp/outt6|--mzTruncation=1abc
 trunc_value_1e1|tiny.mzML|-o|/tmp/outt7|--mzTruncation=1e1
 trunc_value_10|tiny.mzML|-o|/tmp/outt8|--mzTruncation=10
 trunc_value_space|tiny.mzML|-o|/tmp/outt9|--mzTruncation= 1
+outdir_empty|-o||a.txt
+filename_empty||a.txt
+filter_empty|--filter||a.txt
+ext_empty|-e||a.txt
+config_empty_section|-c|cfg/emptysection.txt|a.txt
