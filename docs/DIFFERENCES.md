@@ -1,22 +1,11 @@
 # Differences from msconvert 3.0.26121 (ed8dc8a)
 
-Append-only. One entry per difference: area, what differs, measured effect, cause.
+One entry per difference: what differs, measured effect, cause.
 
-## numcodec
+Each area keeps its deliberate differences from msconvert 3.0.26121 in its own file under `docs/differences/` (one owner per file, so parallel branches do not conflict):
 
-- **numpress + zstd arrays are readable here (MS:1003783, MS:1003784, MS:1003785).** pwiz writes them, but its `decode_decompress` decompresses into a buffer it then ignores. The numpress decoder therefore runs on the still-compressed bytes and returns garbage or throws. msc-numcodec decompresses the zstd stream and then decodes the numpress payload, so these arrays round-trip. Effect: wherever pwiz fails or returns wrong values when reading such a file, we return the encoded values. Writing is unchanged. Cause: pwiz bug in `BinaryDataEncoder.cpp`, `decode_decompress`, Compression_Zstd branch.
-- **Dictionary-encoded zstd arrays with exactly 255 or 65535 distinct values are readable here (MS:1003782).** pwiz's `mzd.hpp` encoder picks the index width with `n <= 255` / `n <= 65535`. Its decoder tests `n < 255` / `n < 65535`, so for those two counts it reads the indices at the wrong width. msc-numcodec decodes with the encoder's rule. Effect: such arrays decode correctly here; pwiz misreads them. Writing is unchanged. Cause: pwiz bug in `mzd::dict::dictionary_decode`.
-- **mzMLb numpress arrays combined with prediction (`--mzDelta`, `--mzLinear`, `--intenDelta`, `--intenLinear`).** pwiz's mzMLb writer applies the prediction override to the array config but stores the numpress payload unpredicted. It still writes the prediction term (MS:1003089 or MS:1003090) next to the numpress term. On reading, pwiz applies `predict()` after the numpress decode, which corrupts the values. msc-numcodec copies both halves: `encode` emits the same terms and payload, and `decode` applies the same reverse prediction. Effect: output matches pwiz, so parity holds, but the round-tripped values are wrong in the same way pwiz's are. Cause: pwiz IO.cpp `writeBinaryDataArray` / `HandlerBinaryDataArray::readMzMLbBinaryDataArray`.
-- **Strict base64 on read.** pwiz's `Base64::textToBinary` treats bytes outside the alphabet as zero bits and accepts `=` anywhere. msc-numcodec skips ASCII whitespace and rejects any other byte or misplaced `=`. Effect: a corrupted `<binary>` that pwiz would read as silently wrong values is an error here. Cause: fail-closed policy.
-- **Unknown encoding terms.** pwiz throws on an unknown binary-data-compression child, and on an unknown data type such as MS:1000520 (16-bit float). msc-numcodec does the same when given a CV-backed classifier (`config_from_terms`). `builtin_term_class` knows only the terms implemented here.
-- **zlib bytes.** zlib output from zlib-rs can differ byte for byte from pwiz's zlib (8 of the 10 zlib cases in BinaryDataEncoderTest differ), but it always decodes to identical values; `encodedLength` may differ. zstd output matched pwiz in all 6 regression strings.
-
-## cli
-
-- **Filemasks and output names on non-Windows.** The clone follows pwiz's POSIX code path (case-sensitive glob with `[...]`, `/` separators, `:` is not a drive), so `--outfile a:b*c?.mzXML` gives `a_b_c_.mzML` where the Windows oracle gives `b_c_.mzML`. Cause: the oracle is the Windows build. Asserted in `crates/cli-msconvert/tests/oracle_contract.rs` (`output_names_match_oracle`).
-- **Exit code with 256 or more failed files.** pwiz returns the failed-file count and the OS keeps its low 8 bits, so 256 failures exit 0. The clone clamps the count to 255. Cause: fail-closed policy (a failed batch must not look successful).
-
-## mzml writer
-
-- **Compressed payload bytes (from numcodec's zlib).** Rewriting 499 cached oracle mzML files (`crates/mzml/tests/write_oracle.rs`): 31 byte-identical, 457 identical after masking `<binary>` payloads, `encodedLength`, index offsets and `<fileChecksum>` (decoded arrays equal, our index and SHA-1 valid), 11 skipped (numpress, lossy re-encode), 0 failed. Effect: tier A holds; tier C fails only through zlib bytes. Cause: the zlib-rs backend (see numcodec above). System zlib 1.3 at level 6 reproduced every payload of a sampled oracle file exactly, so a C-zlib backend would likely give byte identity.
-- **Progress callbacks.** The writer reports every spectrum and chromatogram index to `msc_io::Progress`; pwiz's `IterationListenerRegistry` period/timer filtering is the driver's job. Output is unaffected; cancel semantics (stop the loop, skip the index when "writing indexes" is cancelled) match pwiz.
+- [numcodec](differences/numcodec.md)
+- [cli](differences/cli.md)
+- [convert](differences/convert.md)
+- [filters](differences/filters.md)
+- [mzml-write](differences/mzml-write.md)

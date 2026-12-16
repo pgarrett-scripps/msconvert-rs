@@ -291,16 +291,61 @@ pub trait Writer: Send + Sync {
     ) -> Result<()>;
 }
 
-/// Read the first `n` bytes of a file for identification (empty for directories).
+/// pwiz `read_file_header(path, n)`: the first `n` bytes of a file for identification,
+/// decompressed when the file is gzip (pwiz reads through `random_access_compressed_ifstream`)
+/// and padded with NUL bytes to exactly `n`. Directories give an empty head.
 pub fn read_head(path: &str, n: usize) -> Result<Vec<u8>> {
     use std::io::Read;
     let p = std::path::Path::new(path);
     if p.is_dir() {
         return Ok(Vec::new());
     }
+    if !p.exists() {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("[read_file_header()] Unable to open file {path} (file does not exist)"),
+        )));
+    }
+    let mut magic = Vec::with_capacity(2);
+    std::fs::File::open(p)?.take(2).read_to_end(&mut magic)?;
     let mut buf = Vec::with_capacity(n);
-    std::fs::File::open(p)?
-        .take(n as u64)
-        .read_to_end(&mut buf)?;
+    let file = std::fs::File::open(p)?;
+    if magic == [0x1f, 0x8b] {
+        flate2::read::MultiGzDecoder::new(file)
+            .take(n as u64)
+            .read_to_end(&mut buf)?;
+    } else {
+        file.take(n as u64).read_to_end(&mut buf)?;
+    }
+    buf.resize(n, 0);
     Ok(buf)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn head_is_padded_and_gunzipped() {
+        let dir = std::env::temp_dir().join(format!("msc-io-head-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let plain = dir.join("a.mzML");
+        std::fs::write(&plain, b"<?xml").unwrap();
+        let head = read_head(plain.to_str().unwrap(), 512).unwrap();
+        assert_eq!(head.len(), 512);
+        assert_eq!(&head[..5], b"<?xml");
+        assert!(head[5..].iter().all(|&b| b == 0));
+
+        let gz = dir.join("a.mzML.gz");
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(b"<?xml version").unwrap();
+        std::fs::write(&gz, enc.finish().unwrap()).unwrap();
+        let head = read_head(gz.to_str().unwrap(), 512).unwrap();
+        assert_eq!(&head[..13], b"<?xml version");
+        assert_eq!(head.len(), 512);
+
+        assert!(read_head(dir.join("missing").to_str().unwrap(), 512).is_err());
+        assert!(read_head(dir.to_str().unwrap(), 512).unwrap().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -11,6 +11,7 @@ members = [
     "crates/mzml",
     "crates/convert",
     "crates/filters",
+    "crates/diff",
 ]
 resolver = "2"
 

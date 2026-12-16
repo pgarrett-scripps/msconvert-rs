@@ -2125,14 +2125,29 @@ dependencies = [
 name = "msc-convert"
 version = "0.1.0"
 dependencies = [
+ "flate2",
+ "msc-cli",
+ "msc-cv",
  "msc-filters",
  "msc-io",
  "msc-model",
+ "msc-numcodec",
+ "quick-xml",
+ "sha1",
 ]
 
 [[package]]
 name = "msc-cv"
 version = "0.1.0"
+
+[[package]]
+name = "msc-diff"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+]
 
 [[package]]
 name = "msc-filters"
@@ -2146,6 +2161,7 @@ dependencies = [
 name = "msc-io"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "msc-model",
  "msc-numcodec",
 ]

@@ -1,0 +1,6 @@
+# filters
+
+- **sortByScanTime breaks ties stably.** pwiz sorts with `std::sort` (unstable; the oracle is the MSVC build), so spectra with equal scan start times can come out in any order. msc-filters uses a stable merge sort, so ties keep their input order. Effect: output order differs only when two spectra share a scan start time (possible in ion mobility data); not yet measured on oracle output. Cause: the MSVC introsort order cannot be reproduced without porting its implementation.
+- **sortByScanTime fetches each spectrum once.** pwiz compares by re-fetching both spectra inside every sort comparison; msc-filters reduces each spectrum to its key once. Effect: none on output for deterministic readers; far fewer reads. Cause: performance.
+- **No progress messages while filtering.** pwiz's `SpectrumList_Filter` reports "filtering spectra (by ...)" through the `IterationListenerRegistry` and can be cancelled through it; msc-filters takes no listener yet. Effect: `-v` output lacks these lines. Cause: not wired up in S1.
+- **`--help` lists only registered filters.** Until every pwiz filter is ported, `usage()` omits the unported ones (see docs/clone/FILTERS-HOWTO.md). Unported filters fail as `[SpectrumListFactory] Unknown wrapper: ...` (exit 1) instead of running. Cause: work in progress.
