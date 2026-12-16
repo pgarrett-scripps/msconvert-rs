@@ -2,8 +2,8 @@
 //! Equations are documented in timsrust-calibration 0.1.1 (Apache-2.0).
 //! This implementation validates all inputs and never fits reference spectra.
 use anyhow::{Context, Result, ensure};
+use sage_plus_tdf::MetadataDatabase as Connection;
 use std::collections::HashMap;
-use timsrust_reader::MetadataDatabase as Connection;
 
 #[derive(Clone, Debug)]
 pub(super) struct FrameCalibration {

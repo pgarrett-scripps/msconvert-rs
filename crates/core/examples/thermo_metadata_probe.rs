@@ -1,6 +1,9 @@
 fn main() -> anyhow::Result<()> {
     for path in std::env::args().skip(1) {
-        let raw = opentfraw::RawFileReader::open_path(&path)?;
+        let raw = sage_plus_raw::RawFileReader::open_path_with(
+            &path,
+            sage_plus_raw::OpenOptions::with_records(),
+        )?;
         println!(
             "FILE {path} VERSION {} RANGE {}..{}",
             raw.version,
@@ -13,7 +16,7 @@ fn main() -> anyhow::Result<()> {
             raw.run_header.scan_params_addr
         );
         for index in 0..raw.num_scans {
-            let record = opentfraw::mzml::scan_metadata(&raw, index).unwrap();
+            let record = sage_plus_raw::scan_metadata(&raw, index).unwrap();
             println!("RECORD {record:#?}");
             println!("EVENT {:#?}", raw.scan_events[index as usize]);
             println!("PARAMS {:#?}", raw.scan_parameters(record.scan_number));

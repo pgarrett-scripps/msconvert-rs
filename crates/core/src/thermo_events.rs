@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use opentfraw::{
+use sage_plus_raw::{
     RawFileReader,
     scan_event::{FractionCollector, Reaction, ScanEvent, ScanEventPreamble},
 };
@@ -25,7 +25,7 @@ pub fn qualified_fixed_isolation_ms2(
         .context("Invalid RAW event bounds")?;
     if length != u64::from(raw.num_scans) * 288
         || raw.scan_events.iter().any(|event| {
-            event.preamble.ms_power() != Some(opentfraw::MsPower::Ms2)
+            event.preamble.ms_power() != Some(sage_plus_raw::MsPower::Ms2)
                 || event.preamble.is_dependent()
         })
     {

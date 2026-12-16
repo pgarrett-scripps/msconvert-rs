@@ -113,7 +113,7 @@ impl TdfFrameReader {
     ) -> Result<Self, FrameReaderError> {
         let _ = (compression_type, max_peaks_per_scan);
         let source = path.to_timstof_path()?;
-        let native = timsrust_reader::TdfReader::open(source.tdf().as_ref())?;
+        let native = sage_plus_tdf::TdfReader::open(source.tdf().as_ref())?;
         let info_reader = FrameInfoReader::new(&path)?;
         let ion_reader = TdfIonReader::Native(NativeIonReader(std::sync::Mutex::new(native)));
         Ok(Self(timsrust_core::FrameReader::new(
@@ -138,7 +138,7 @@ impl TdfFrameReader {
 #[derive(Debug, thiserror::Error)]
 pub enum FrameReaderError {
     #[error("{0}")]
-    Native(#[from] timsrust_reader::Error),
+    Native(#[from] sage_plus_tdf::Error),
     #[error("Timscompress error")]
     TimscompressError,
     #[error("{0}")]
@@ -170,7 +170,7 @@ pub enum FrameReaderError {
 }
 
 /// Consumer adapter preserving the upstream spectrum processing contract.
-pub struct NativeIonReader(std::sync::Mutex<timsrust_reader::TdfReader>);
+pub struct NativeIonReader(std::sync::Mutex<sage_plus_tdf::TdfReader>);
 impl std::fmt::Debug for NativeIonReader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NativeIonReader").finish_non_exhaustive()

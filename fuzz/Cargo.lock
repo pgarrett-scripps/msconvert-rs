@@ -2004,15 +2004,15 @@ dependencies = [
  "flate2",
  "mzdata",
  "openaraw",
- "opentfraw-reader",
  "openwraw",
  "quick-xml",
+ "sage-plus-raw",
+ "sage-plus-tdf",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "timsrust",
- "timsrust-reader",
 ]
 
 [[package]]
@@ -2262,15 +2262,6 @@ name = "openssl-probe"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
-
-[[package]]
-name = "opentfraw-reader"
-version = "0.1.0-rc.2"
-source = "git+https://github.com/pgarrett-scripps/opentfraw?rev=e1b6afb3178d8babdf49e10a2ee05854e5332703#e1b6afb3178d8babdf49e10a2ee05854e5332703"
-dependencies = [
- "openmassspec-core",
- "thiserror",
-]
 
 [[package]]
 name = "openwraw"
@@ -2898,9 +2889,9 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "ruzstd"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a252f5e20f038fe7b4ea53e073e65398d652c864cc162fc77c56c2f13717b888"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 dependencies = [
  "twox-hash",
 ]
@@ -2910,6 +2901,28 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "sage-plus-raw"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56e105c205c7bdec660427f2f984a15d54e84b521dfc912453bca768e9f6b84f"
+dependencies = [
+ "roxmltree",
+ "thiserror",
+]
+
+[[package]]
+name = "sage-plus-tdf"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15454e5f9173016939c9fa77264e75a04f14536eaead57164564079a6109d508"
+dependencies = [
+ "lzf",
+ "ruzstd",
+ "thiserror",
+ "turso_core",
+]
 
 [[package]]
 name = "same-file"
@@ -3364,29 +3377,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "timsrust-reader"
-version = "0.1.1-rc.2"
-source = "git+https://github.com/pgarrett-scripps/timsrust-reader?rev=27a8c0e6ab17e15a2b983bf3af26149be0b8eeeb#27a8c0e6ab17e15a2b983bf3af26149be0b8eeeb"
-dependencies = [
- "lzf",
- "ruzstd",
- "serde",
- "serde_json",
- "thiserror",
- "turso_core",
-]
-
-[[package]]
 name = "timsrust-tdf"
 version = "0.6.6"
 dependencies = [
  "lzf",
  "rayon",
+ "sage-plus-tdf",
  "serde",
  "serde_json",
  "thiserror",
  "timsrust-core",
- "timsrust-reader",
  "zstd",
 ]
 
@@ -3601,9 +3601,9 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "turso_core"
-version = "0.8.0-pre.13"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a0510a64778a94db770833e5c9ed893134e805fedc8a86399c718cdb61c381b"
+checksum = "4fa832d4ab648bf139f1b18b29bef6d653b18fbd4a77b0e4846c57aaf28c215c"
 dependencies = [
  "aegis",
  "aes",
@@ -3672,9 +3672,9 @@ dependencies = [
 
 [[package]]
 name = "turso_ext"
-version = "0.8.0-pre.13"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5f00a2feefd52e903bcfc3c174d0391ff7bf5fd4ca928be664088cc443f65082"
+checksum = "8f2365cdf9792e6587fb2a555374a5690dd2f0cd0b3dca63352002722917978e"
 dependencies = [
  "chrono",
  "getrandom 0.4.3",
@@ -3683,9 +3683,9 @@ dependencies = [
 
 [[package]]
 name = "turso_macros"
-version = "0.8.0-pre.13"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6b0ae0c3a4c61b06bd94887828b1a1e137880616fd076f2f4391f7422f4d457"
+checksum = "1f68286413cd9988629ec370a9bcc5bd4ba2acdd4f6862b1f6d4184a9ab7cb3e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3694,9 +3694,9 @@ dependencies = [
 
 [[package]]
 name = "turso_parser"
-version = "0.8.0-pre.13"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7b393be52e72bc110ae560da20c39b3e5e4b0a104f04525888b21b2c79dc059"
+checksum = "a4aa81f07bff1d2b0dda0358118577a1dc7bc0a3ba40fcdc7cb4cb6acd1751dc"
 dependencies = [
  "bitflags",
  "memchr",

@@ -40,7 +40,7 @@ fn acquisition_mode(path: &Path, kind: &str) -> &'static str {
         return "unknown";
     }
     let modes = (|| -> anyhow::Result<Vec<i64>> {
-        let db = timsrust_reader::MetadataDatabase::open(path.join("analysis.tdf"))?;
+        let db = sage_plus_tdf::MetadataDatabase::open(path.join("analysis.tdf"))?;
         db.table("Frames")?
             .iter()
             .map(|row| crate::readers::tdf_field(row, "MsMsType"))

@@ -79,7 +79,7 @@ fn fixed_isolation_ms2_matches_reference_and_rejects_window_cycling() {
     assert_eq!(count, 10);
     assert!(expected.next_spectrum().unwrap().is_none());
 
-    let raw = opentfraw::RawFileReader::open_path(&source).unwrap();
+    let raw = sage_plus_raw::RawFileReader::open_path(&source).unwrap();
     let mut bytes = std::fs::read(&source).unwrap();
     let second_reaction = (raw.run_header.scan_trailer_addr + 4 + 288 + 136 + 4) as usize;
     let changed_mz = raw.scan_events[1].reactions[0].precursor_mz + 1.0;

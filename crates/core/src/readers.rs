@@ -15,7 +15,7 @@ use mzdata::{
     prelude::*,
     spectrum::*,
 };
-use opentfraw::RawFileReader;
+use sage_plus_raw::RawFileReader;
 use std::{
     fs::File,
     io::{BufReader, Read, Seek, Write},
@@ -192,7 +192,7 @@ impl Reader {
                 let count = reader.spectrum_count()?;
                 (
                     Source::BrukerFrames(Box::new(reader)),
-                    "timsrust-reader 0.1.1-rc.2 frame ions",
+                    "sage-plus-tdf 0.2.4 frame ions",
                     Some(count),
                 )
             } else {
@@ -214,7 +214,7 @@ impl Reader {
                         index: 0,
                         precursor_mz,
                     },
-                    "timsrust-reader 0.1.1-rc.2 with timsrust 0.6.6 processing",
+                    "sage-plus-tdf 0.2.4 with timsrust 0.6.6 processing",
                     Some(count),
                 )
             }
@@ -256,8 +256,11 @@ impl Reader {
                     spool.is_none(),
                     "Compressed Thermo RAW input is unsupported"
                 );
-                let raw = RawFileReader::open(file.try_clone()?)
-                    .context("OpenTFRaw could not open this RAW revision")?;
+                let raw = RawFileReader::open_with(
+                    file.try_clone()?,
+                    sage_plus_raw::OpenOptions::default().with_scan_parameters(),
+                )
+                .context("sage-plus-raw could not open this RAW revision")?;
                 ensure!(
                     !raw.flat_peaks,
                     "SRM/flat-peak RAW is not yet qualified, refusing synthesized metadata"
@@ -274,7 +277,7 @@ impl Reader {
                     thermo_events::qualified_fixed_isolation_ms2(&raw, &mut file)?;
                 validate_thermo_acquisition(&raw, fixed_isolation_ms2)?;
                 let (unknown_method, unknown_energy) = (0..raw.num_scans)
-                    .filter_map(|index| opentfraw::scan_metadata(&raw, index))
+                    .filter_map(|index| sage_plus_raw::scan_metadata(&raw, index))
                     .filter_map(|metadata| metadata.precursor)
                     .fold((0usize, 0usize), |(methods, energies), precursor| {
                         (
@@ -285,7 +288,7 @@ impl Reader {
                 if unknown_method > 0 || unknown_energy > 0 {
                     warnings.push(format!("Thermo precursor metadata: {unknown_method} scans have no qualified activation method and {unknown_energy} have no labeled collision energy. These values are omitted rather than inferred from ambiguous raw fields"));
                 }
-                warnings.push("Thermo export preserves scan data exposed by OpenTFRaw. Method text, audit logs, extra controllers and non-MS chromatograms are not exported".into());
+                warnings.push("Thermo export preserves scan data exposed by sage-plus-raw. Method text, audit logs, extra controllers and non-MS chromatograms are not exported".into());
                 warnings.push("mzdata stores isolation bounds and injection time as f32. Peak m/z values retain f64 precision".into());
                 if !options.stored_centroids {
                     warnings.push("Profile export contains stored samples only. Synthetic zero padding between signal chunks is not reconstructed, which can affect downstream centroiding".into());
@@ -307,7 +310,7 @@ impl Reader {
                         index: 0,
                         profile: !options.stored_centroids,
                     },
-                    "opentfraw-reader 0.1.0-rc.2",
+                    "sage-plus-raw 0.2.0",
                     Some(count),
                 )
             } else if extension.ends_with(".mzml") {
@@ -375,8 +378,9 @@ impl Reader {
                 if *index >= raw.num_scans {
                     return Ok(None);
                 }
-                let arrays = opentfraw::try_extract_spectrum_arrays(raw, input, *index, *profile)
-                    .context("Cannot decode validated RAW spectrum")?;
+                let arrays =
+                    sage_plus_raw::try_extract_spectrum_arrays(raw, input, *index, *profile)
+                        .context("Cannot decode validated RAW spectrum")?;
                 let record = arrays.metadata;
                 let mz = arrays.mz;
                 let intensity = arrays.intensity;
@@ -387,8 +391,7 @@ impl Reader {
                     record.scan_number
                 );
                 let first = raw.run_header.sample_info.first_scan_number;
-                if let Some(master) = raw
-                    .scan_params(record.scan_number)
+                if let Some(master) = thermo_scan_params(raw, record.scan_number)?
                     .and_then(|p| p.master_scan_number())
                     && master > 0
                 {
@@ -553,10 +556,10 @@ pub fn arrays64(mz: &[f64], intensity: &[f64]) -> Result<BinaryArrayMap> {
     Ok(map)
 }
 fn thermo_spectrum(
-    r: opentfraw::mzml::ScanMetadata,
+    r: sage_plus_raw::ScanMetadata,
     mz: &[f64],
     intensity: &[f64],
-    mode: opentfraw::ScanMode,
+    mode: sage_plus_raw::ScanMode,
 ) -> Result<Spectrum> {
     let mut d = SpectrumDescription {
         id: format!("controllerType=0 controllerNumber=1 scan={}", r.scan_number),
@@ -565,18 +568,18 @@ fn thermo_spectrum(
         ..Default::default()
     };
     d.signal_continuity = match mode {
-        opentfraw::ScanMode::Profile => SignalContinuity::Profile,
-        opentfraw::ScanMode::Centroid => SignalContinuity::Centroid,
+        sage_plus_raw::ScanMode::Profile => SignalContinuity::Profile,
+        sage_plus_raw::ScanMode::Centroid => SignalContinuity::Centroid,
     };
-    if matches!(mode, opentfraw::ScanMode::Profile) {
+    if matches!(mode, sage_plus_raw::ScanMode::Profile) {
         d.params.push(Param::new_key_value(
             "Thermo profile representation",
             "stored samples only, synthetic zero padding not reconstructed",
         ));
     }
     d.polarity = match r.polarity {
-        Some(opentfraw::Polarity::Positive) => ScanPolarity::Positive,
-        Some(opentfraw::Polarity::Negative) => ScanPolarity::Negative,
+        Some(sage_plus_raw::Polarity::Positive) => ScanPolarity::Positive,
+        Some(sage_plus_raw::Polarity::Negative) => ScanPolarity::Negative,
         None => ScanPolarity::Unknown,
     };
     let mut scan = ScanEvent {
@@ -632,13 +635,17 @@ fn thermo_spectrum(
         }
         if let Some(activation) = p.activation {
             let (id, name) = match activation {
-                opentfraw::Activation::HCD => (1000422, "beam-type collision-induced dissociation"),
-                opentfraw::Activation::CID if p.analyzer == Some(opentfraw::Analyzer::FTMS) => {
+                sage_plus_raw::Activation::HCD => {
                     (1000422, "beam-type collision-induced dissociation")
                 }
-                opentfraw::Activation::CID => (1000133, "collision-induced dissociation"),
-                opentfraw::Activation::ETD => (1000598, "electron transfer dissociation"),
-                opentfraw::Activation::ECD => (1000250, "electron capture dissociation"),
+                sage_plus_raw::Activation::CID
+                    if p.analyzer == Some(sage_plus_raw::Analyzer::FTMS) =>
+                {
+                    (1000422, "beam-type collision-induced dissociation")
+                }
+                sage_plus_raw::Activation::CID => (1000133, "collision-induced dissociation"),
+                sage_plus_raw::Activation::ETD => (1000598, "electron transfer dissociation"),
+                sage_plus_raw::Activation::ECD => (1000250, "electron capture dissociation"),
                 other => {
                     out.activation.params.push(Param::new_key_value(
                         "OpenTFRaw activation",
@@ -658,7 +665,7 @@ fn thermo_spectrum(
 }
 
 fn validate_tdf_acquisition(path: &Path) -> Result<bool> {
-    let db = timsrust_reader::MetadataDatabase::open(path.join("analysis.tdf"))?;
+    let db = sage_plus_tdf::MetadataDatabase::open(path.join("analysis.tdf"))?;
     let types = db
         .table("Frames")?
         .iter()
@@ -698,7 +705,7 @@ fn source_precursor_mass(monoisotopic: Option<f64>, average: f64) -> Result<(f64
     Ok((value, monoisotopic.is_none()))
 }
 fn dda_precursor_masses(path: &Path) -> Result<std::collections::HashMap<usize, (f64, bool)>> {
-    let db = timsrust_reader::MetadataDatabase::open(path.join("analysis.tdf"))?;
+    let db = sage_plus_tdf::MetadataDatabase::open(path.join("analysis.tdf"))?;
     let mut masses = std::collections::HashMap::new();
     for row in db.table("Precursors")? {
         let id = tdf_field::<usize>(&row, "Id")?;
@@ -726,6 +733,22 @@ mod precursor_tests {
     }
 }
 
+/// Scan parameters for one scan, `None` when the file has no record for it.
+/// The reader is opened with scan parameters kept, so any other error is a
+/// real read failure and propagates.
+fn thermo_scan_params(
+    raw: &RawFileReader,
+    scan: u32,
+) -> Result<Option<sage_plus_raw::ScanParams<'_>>> {
+    match raw.scan_params(scan) {
+        Ok(params) => Ok(Some(params)),
+        Err(sage_plus_raw::Error::InvalidScanNumber(_)) => Ok(None),
+        Err(error) => {
+            Err(error).with_context(|| format!("Cannot read RAW scan parameters for scan {scan}"))
+        }
+    }
+}
+
 /// Reject acquisition structures whose upstream metadata is not losslessly exposed.
 fn validate_thermo_acquisition(raw: &RawFileReader, fixed_isolation_ms2: bool) -> Result<()> {
     let first = raw.run_header.sample_info.first_scan_number;
@@ -739,7 +762,7 @@ fn validate_thermo_acquisition(raw: &RawFileReader, fixed_isolation_ms2: bool) -
             .ms_power()
             .context("Unsupported RAW scan-event layout: unknown MS level")?
             as u32;
-        let params = raw.scan_params(scan);
+        let params = thermo_scan_params(raw, scan)?;
         let sps = params.as_ref().is_some_and(|params| {
             ["SPS Masses:", "SPS Masses Continued:"].iter().any(|name| {
                 params
@@ -779,13 +802,31 @@ fn validate_thermo_acquisition(raw: &RawFileReader, fixed_isolation_ms2: bool) -
 }
 
 pub(crate) fn tdf_field<T: serde::de::DeserializeOwned>(
-    row: &timsrust_reader::MetadataRow,
+    row: &sage_plus_tdf::MetadataRow,
     name: &str,
 ) -> Result<T> {
     let value = row
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.clone())
+        .get(name)
         .with_context(|| format!("Missing TDF field {name}"))?;
-    serde_json::from_value(value).with_context(|| format!("Invalid TDF field {name}"))
+    serde_json::from_value(tdf_json_value(value, name)?)
+        .with_context(|| format!("Invalid TDF field {name}"))
+}
+
+/// Maps one SQLite value to JSON for typed deserialization. Non-finite REAL
+/// values and blobs have no faithful JSON number, so reading them as a field
+/// fails with the field name instead of substituting a value.
+pub(crate) fn tdf_json_value(
+    value: &sage_plus_tdf::SqlValue,
+    name: &str,
+) -> Result<serde_json::Value> {
+    use sage_plus_tdf::SqlValue;
+    Ok(match value {
+        SqlValue::Null => serde_json::Value::Null,
+        SqlValue::Integer(n) => serde_json::Value::from(*n),
+        SqlValue::Real(x) => serde_json::Number::from_f64(*x)
+            .map(serde_json::Value::Number)
+            .with_context(|| format!("Non-finite REAL value {x} in TDF field {name}"))?,
+        SqlValue::Text(text) => serde_json::Value::String(text.clone()),
+        SqlValue::Blob(_) => anyhow::bail!("Unexpected BLOB value in TDF field {name}"),
+    })
 }

@@ -10,7 +10,7 @@ anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 mzdata = { version = "=0.67.1", default-features = false, features = ["mzml", "mgf", "zlib-rs"] }
-opentfraw = { package = "opentfraw-reader", git = "https://github.com/pgarrett-scripps/opentfraw", rev = "e1b6afb3178d8babdf49e10a2ee05854e5332703" }
+sage-plus-raw = "=0.2.0"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 quick-xml = "0.41"
 sha2 = "0.10"
@@ -19,7 +19,7 @@ timsrust = "=0.6.6"
 
 base64 = "0.22"
 
-timsrust-reader = { git = "https://github.com/pgarrett-scripps/timsrust-reader", rev = "27a8c0e6ab17e15a2b983bf3af26149be0b8eeeb" }
+sage-plus-tdf = "=0.2.4"
 
 openwraw = "=1.2.9"
 

@@ -51,7 +51,7 @@ impl BrukerFrames {
         );
         let mut frame_ids: Vec<_> = reader.iter_indices().collect();
         frame_ids.sort_unstable();
-        let db = timsrust_reader::MetadataDatabase::open(
+        let db = sage_plus_tdf::MetadataDatabase::open(
             std::path::Path::new(path.as_ref()).join("analysis.tdf"),
         )?;
         let mut polarities = HashMap::new();
@@ -86,12 +86,18 @@ impl BrukerFrames {
                 let group: usize = super::tdf_field(&info, "WindowGroup")?;
                 for window in &source {
                     if super::tdf_field::<usize>(window, "WindowGroup")? == group {
-                        let mut row = window.clone();
-                        row.insert(
-                            "Frame".into(),
-                            serde_json::json!(super::tdf_field::<usize>(&info, "Frame")?),
-                        );
-                        rows.push(row);
+                        let frame: usize = super::tdf_field(&info, "Frame")?;
+                        let mut columns = Vec::with_capacity(window.columns().len() + 1);
+                        let mut values = Vec::with_capacity(columns.capacity());
+                        for (column, value) in window.iter() {
+                            if !column.eq_ignore_ascii_case("Frame") {
+                                columns.push(column.to_owned());
+                                values.push(value.clone());
+                            }
+                        }
+                        columns.push("Frame".to_owned());
+                        values.push(sage_plus_tdf::SqlValue::Integer(i64::try_from(frame)?));
+                        rows.push(sage_plus_tdf::MetadataRow::new(columns, values)?);
                     }
                 }
             }

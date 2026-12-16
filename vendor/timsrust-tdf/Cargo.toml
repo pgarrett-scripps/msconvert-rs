@@ -61,9 +61,8 @@ default-features = false
 unnameable_types = "deny"
 unreachable_pub = "warn"
 
-[dependencies.timsrust-reader]
-git = "https://github.com/pgarrett-scripps/timsrust-reader"
-rev = "27a8c0e6ab17e15a2b983bf3af26149be0b8eeeb"
+[dependencies.sage-plus-tdf]
+version = "=0.2.4"
 
 [dependencies.serde_json]
 version = "1"

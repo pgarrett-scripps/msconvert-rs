@@ -6,7 +6,7 @@ A native Rust command-line mass spectrometry converter and reusable library. Inp
 
 ## Build and run
 
-Build with the installed stable Rust toolchain. The current local qualification uses Rust 1.97.1 on Linux x86-64. The native reader integration requires Rust 1.97 or newer. Private reader Git dependencies require repository access. Windows and macOS execution remain unqualified.
+Build with the installed stable Rust toolchain. The current local qualification uses Rust 1.97.1 on Linux x86-64. The native reader integration requires Rust 1.97 or newer. Windows and macOS execution remain unqualified.
 
 ```sh
 cargo build --release --locked
@@ -41,13 +41,13 @@ No .NET runtime, Thermo vendor DLL, Bruker SDK or Docker daemon is required. Bui
 
 | Input | Reader | Current policy |
 | --- | --- | --- |
-| Thermo RAW | OpenTFRaw 1.6.0 | Limited fixture coverage. Reject inconsistent scan metadata, SRM/flat peaks, SPS/MSX, nondependent MS2 outside the strictly validated fixed-isolation v66 layout, MS3+ and acquisitions whose original parent identities are absent |
+| Thermo RAW | sage-plus-raw 0.2.0 (crates.io) | Limited fixture coverage. Reject inconsistent scan metadata, SRM/flat peaks, SPS/MSX, nondependent MS2 outside the strictly validated fixed-isolation v66 layout, MS3+ and acquisitions whose original parent identities are absent |
 | mzML, mzML.gz | mzdata 0.67.1 with local writer corrections | Preserve decoded arrays and supported metadata. Preserve original chromatograms on unfiltered mzML conversion |
 | MS1/MS2, including gzip | Project-owned f64 reader | MS2 charge hypotheses and original masses preserved. Reduced metadata semantics are documented |
 | Agilent MassHunter QQQ MRM directory | OpenARaw 0.1.7 | Experimental stride-196 DynamicMRM export. Exact peaks, Q1, polarity, collision energy and 30 reconstructed traces checked on one acquisition. Nominal Q3 targets and unknown numeric isolation widths are reported explicitly |
 | Waters MassLynx directory | OpenWRaw 1.2.9 | Blocked. Independent reference comparisons found incorrect peak decoding. Experimental consent cannot enable conversion |
 | MGF, MGF.gz | Project-owned f64 reader | One precursor and at most one charge per spectrum. Reject global parameters, repeated fields and peak annotations |
-| Bruker TDF DDA/DIA-PASEF directory | TimsRust 0.6.6 | Experimental precursor-associated MS2 with `--mobility-collapse`, or MS1 and mobility-preserving frame segments with `--bruker-frames`. Both require `--allow-experimental`. Collapsed output and unsupported calibration models additionally require `--allow-approximate-calibration`. DIA requires frame-mode mzML with recorded nonoverlapping windows |
+| Bruker TDF DDA/DIA-PASEF directory | sage-plus-tdf 0.2.4 (crates.io) frames and metadata, vendored timsrust-tdf 0.6.6 processing | Experimental precursor-associated MS2 with `--mobility-collapse`, or MS1 and mobility-preserving frame segments with `--bruker-frames`. Both require `--allow-experimental`. Collapsed output and unsupported calibration models additionally require `--allow-approximate-calibration`. DIA requires frame-mode mzML with recorded nonoverlapping windows |
 
 Thermo profile output contains stored samples. It does not reconstruct zero padding between signal chunks. The small reference fixture has identical nonzero m/z and intensity values, but different total point counts. This can affect downstream centroiding. `--stored-centroids` selects stored centroid arrays explicitly and is not equivalent to ProteoWizard vendor peak picking.
 

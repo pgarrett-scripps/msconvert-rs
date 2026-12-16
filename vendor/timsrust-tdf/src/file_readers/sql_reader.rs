@@ -12,13 +12,13 @@ use serde::Deserialize;
 use crate::{TDFPathError, TDFPathLike};
 
 pub(crate) struct SqlReader {
-    inner: timsrust_reader::MetadataDatabase,
+    inner: sage_plus_tdf::MetadataDatabase,
 }
 
 impl SqlReader {
     pub(crate) fn open(path: impl TDFPathLike) -> Result<Self, SqlReaderError> {
         let path = path.to_timstof_path()?;
-        let inner = timsrust_reader::MetadataDatabase::open(path.tdf().as_ref())?;
+        let inner = sage_plus_tdf::MetadataDatabase::open(path.tdf().as_ref())?;
         Ok(Self { inner })
     }
 
@@ -30,10 +30,43 @@ impl SqlReader {
             .table(table)?
             .into_iter()
             .map(|row| {
-                serde_json::from_value(serde_json::Value::Object(row)).map_err(SqlReaderError::from)
+                let mut object = serde_json::Map::with_capacity(row.columns().len());
+                for (column, value) in row.iter() {
+                    object.insert(column.to_owned(), json_value(value, table, column)?);
+                }
+                serde_json::from_value(serde_json::Value::Object(object))
+                    .map_err(SqlReaderError::from)
             })
             .collect()
     }
+}
+
+/// Consumer adapter: sage-plus-tdf rows keep SQLite storage types. JSON has no
+/// non-finite numbers or bytes, so those values fail the table, as the previous
+/// JSON-row reader did, instead of being replaced.
+fn json_value(
+    value: &sage_plus_tdf::SqlValue,
+    table: &str,
+    column: &str,
+) -> Result<serde_json::Value, SqlReaderError> {
+    use sage_plus_tdf::SqlValue;
+    Ok(match value {
+        SqlValue::Null => serde_json::Value::Null,
+        SqlValue::Integer(n) => serde_json::Value::from(*n),
+        SqlValue::Real(x) => serde_json::Number::from_f64(*x)
+            .map(serde_json::Value::Number)
+            .ok_or_else(|| SqlReaderError::UnrepresentableValue {
+                table: table.to_owned(),
+                column: column.to_owned(),
+            })?,
+        SqlValue::Text(text) => serde_json::Value::String(text.clone()),
+        SqlValue::Blob(_) => {
+            return Err(SqlReaderError::UnrepresentableValue {
+                table: table.to_owned(),
+                column: column.to_owned(),
+            });
+        }
+    })
 }
 
 pub(crate) trait ReadableSqlTable: for<'de> Deserialize<'de> {
@@ -71,9 +104,11 @@ pub(crate) enum SqlReaderError {
     #[error("{0}")]
     TDFPathError(#[from] TDFPathError),
     #[error("{0}")]
-    Native(#[from] timsrust_reader::Error),
+    Native(#[from] sage_plus_tdf::Error),
     #[error("{0}")]
     Json(#[from] serde_json::Error),
+    #[error("TDF table {table} column {column} holds a non-finite REAL or BLOB value")]
+    UnrepresentableValue { table: String, column: String },
 }
 
 impl std::fmt::Debug for SqlReader {

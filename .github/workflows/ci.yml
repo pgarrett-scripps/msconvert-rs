@@ -25,10 +25,6 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/private-readers
-        with:
-          thermo-key: ${{ secrets.THERMO_READER_DEPLOY_KEY }}
-          tims-key: ${{ secrets.TIMS_READER_DEPLOY_KEY }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ matrix.rust }}
@@ -51,10 +47,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/private-readers
-        with:
-          thermo-key: ${{ secrets.THERMO_READER_DEPLOY_KEY }}
-          tims-key: ${{ secrets.TIMS_READER_DEPLOY_KEY }}
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install cargo-audit --locked
       - run: cargo audit --deny warnings
@@ -63,10 +55,6 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/private-readers
-        with:
-          thermo-key: ${{ secrets.THERMO_READER_DEPLOY_KEY }}
-          tims-key: ${{ secrets.TIMS_READER_DEPLOY_KEY }}
       - uses: dtolnay/rust-toolchain@1.97.1
       - run: cargo +1.97.1 install cargo-fuzz --version 0.13.2 --locked
       - uses: dtolnay/rust-toolchain@master
