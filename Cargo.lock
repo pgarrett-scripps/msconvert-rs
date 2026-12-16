@@ -2300,9 +2300,12 @@ name = "msc-reader-bruker"
 version = "0.1.0"
 dependencies = [
  "msc-cv",
+ "msc-diff",
  "msc-io",
  "msc-model",
+ "msc-mzml",
  "sage-plus-tdf",
+ "sha1",
 ]
 
 [[package]]
