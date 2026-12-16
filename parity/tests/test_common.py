@@ -1,7 +1,14 @@
 import numpy as np
 import pytest
 
-from msparity.compare.common import Normaliser, compare_arrays, floats_equal, sigfig, values_equal
+from msparity.compare.common import (
+    Normaliser,
+    compare_arrays,
+    floats_equal,
+    pwiz_values_equal,
+    sigfig,
+    values_equal,
+)
 from msparity.oracle import only_reader_location_differs
 
 
@@ -22,19 +29,26 @@ def test_sigfig_matches_pwiz_examples(x, n, expected):
     assert sigfig(x, n) == pytest.approx(expected, rel=1e-6)
 
 
-def test_values_equal_pwiz_semantics():
-    assert values_equal("1", "1", 1e-6)
-    assert values_equal("1", "1.0", 1e-6)  # float path
-    assert not values_equal("1a", "1b", 1e-6)  # string compare
-    assert not values_equal("2", "3", 1e-6)
-    assert values_equal("100.0001", "100.0002", 1e-6)  # equal at 6 significant figures, as in pwiz
-    assert not values_equal("100.0001", "100.0002", 1e-8)
-    assert not values_equal("100.01", "100.02", 1e-6)
-    assert values_equal("722.32421875", "722.324219", 1e-6)
-    assert not values_equal("abc", "abd", 1e-2)
-    assert not values_equal("1E5", "1e5x", 1e-6)
-    assert values_equal("16.06", "16.07", 1e-2)  # 2 significant figures for Thermo tolerance
-    assert not values_equal("16.06", "17.07", 1e-2)
+def test_values_equal_strict_semantics():
+    assert values_equal("1", "1")
+    assert not values_equal("1", "1.5")
+    assert values_equal("1", "1.0")  # both full-string floats, equal
+    assert not values_equal("2", "3")
+    assert not values_equal("1a", "1b")
+    assert not values_equal("100.0001", "100.0003")  # 2e-6 relative (pwiz sigfig would say equal)
+    assert values_equal("100.00001", "100.000011")
+    assert values_equal("722.32421875", "722.3242")  # 2.6e-8 relative
+    assert not values_equal("12.5", "13.4", 1e-2)  # pwiz 2-sig-fig rounding called these equal
+    assert values_equal("0", "0.0")
+    assert values_equal("0.0", "1e-13")  # absolute floor 1e-12
+    assert not values_equal("0.0", "1e-9")
+    assert not values_equal("-100", "-101")
+    assert not values_equal("nan", "1")
+
+
+def test_pwiz_diagnostic_semantics_kept():
+    assert pwiz_values_equal("100.0001", "100.0002", 1e-6)
+    assert pwiz_values_equal("12.5", "12.6", 1e-2)
 
 
 def test_floats_equal_nan():
@@ -47,9 +61,13 @@ def test_compare_arrays_tolerance():
     res = compare_arrays(a, a * np.array([1, 1 + 1e-5, 1]), 1e-6)
     assert res["index"] == 1 and res["count"] == 1
     assert compare_arrays(a, a[:2], 1e-6)["what"] == "array length"
-    # zero denominators use 1 (absolute difference)
-    assert compare_arrays(np.array([0.0]), np.array([5e-7]), 1e-6) is None
-    assert compare_arrays(np.array([0.0]), np.array([5e-6]), 1e-6) is not None
+    # near zero: 1e-12 absolute floor, otherwise relative to max(|a|,|b|)
+    assert compare_arrays(np.array([0.0]), np.array([5e-13]), 1e-6) is None
+    assert compare_arrays(np.array([0.0]), np.array([5e-7]), 1e-6) is not None
+    assert compare_arrays(np.array([np.nan]), np.array([1.0]), 1e-6) is not None
+    assert compare_arrays(np.array([np.nan]), np.array([np.nan]), 1e-6) is None
+    # vendor tolerance applies relative, not sig-fig: 12.5 vs 13.4 fails at 1e-2
+    assert compare_arrays(np.array([12.5]), np.array([13.4]), 1e-2) is not None
 
 
 def test_compare_arrays_float32_rounding():
@@ -70,6 +88,8 @@ def test_normaliser_masks_only_input_dir():
     assert n.location("file:///home/u/stage/in") == "<IN>"
     assert n.location("file:///Z:\\in\\x.raw") == "<IN>/x.raw"
     assert n.location("file:///home/u/stage/in/x.raw") == "<IN>/x.raw"
+    assert n.location("file:////home/u/stage/in") == "<IN>"  # POSIX pwiz form: file:/// + absolute path
+    assert n.location("file:////home/u/other/in") == "file:////home/u/other/in"  # nothing broader
     assert n.location("file://Z:\\in\\diaPASEF.d") == "<IN>/diaPASEF.d"  # pwiz form for vendor directories
     other = "file:///C:\\dev\\pwiz\\pwiz\\data"
     assert n.location(other) == other

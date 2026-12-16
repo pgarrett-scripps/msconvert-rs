@@ -2,7 +2,7 @@
 name = "msparity"
 version = "0.1.0"
 description = "Parity harness for the msconvert-rs clone against ProteoWizard msconvert 3.0.26121"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "numpy>=1.26",
     "lxml>=5.0",

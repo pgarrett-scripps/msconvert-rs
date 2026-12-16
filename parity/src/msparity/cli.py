@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -79,8 +80,17 @@ def cmd_oracle(args) -> int:
     m = load_manifest(args.manifest)
     cells = _select(m, args)
     code = runner.maybe_reexec_under_ajs(
-        sys.argv[1:], cells, "parity oracle", "msconvert-rs oracle conversions", args.no_ajs
+        lambda cell_file, _out: (
+            [runner.ENTRY, "oracle", "--cell-file", cell_file, "--jobs", str(args.jobs), "--no-ajs"]
+            + (["--force"] if args.force else [])
+        ),
+        cells,
+        "parity oracle",
+        "msconvert-rs oracle conversions",
+        args.no_ajs,
+        jobs=args.jobs,
     )
+
     if code is not None:
         return code
     results = runner.run_oracle_cells(cells, jobs=args.jobs, force=args.force)
@@ -115,8 +125,27 @@ def cmd_run(args) -> int:
     if not cells:
         print("no cells selected", file=sys.stderr)
         return 2
+
+    def build(cell_file: str, out: str) -> list[str]:
+        cmd = [
+            runner.ENTRY,
+            "run",
+            "--candidate",
+            args.candidate if args.candidate == "docker-oracle" else os.path.abspath(args.candidate),
+            "--cell-file",
+            cell_file,
+            "--out",
+            out,
+            "--jobs",
+            str(args.jobs),
+            "--limit",
+            str(args.limit),
+            "--no-ajs",
+        ]
+        return cmd + (["--msdiff"] if args.msdiff else []) + (["--keep"] if args.keep else [])
+
     code = runner.maybe_reexec_under_ajs(
-        sys.argv[1:], cells, "parity run", "msconvert-rs parity matrix run", args.no_ajs
+        build, cells, "parity run", "msconvert-rs parity matrix run", args.no_ajs, jobs=args.jobs, merge_out=args.out
     )
     if code is not None:
         return code
@@ -163,11 +192,11 @@ def cmd_cache(args) -> int:
     print(f"{config.ORACLE_CACHE}: {oracle.cache_size_bytes() / 1e9:.3f} GB")
     if args.orphans or args.prune:
         m = load_manifest(args.manifest)
-        wanted = {
-            oracle.cache_dir_for(c.fixture.sha256, c.fixture.local_path.name, c.args)
-            for c in m.cells()
-            if c.fixture.sha256
-        }
+        wanted = set()
+        for c in m.cells():
+            if c.fixture.sha256:
+                wanted.add(oracle.cache_dir_for(c.fixture.sha256, c.fixture.local_path.name, c.args))
+                wanted.add(oracle._legacy_dir_for(c.fixture.sha256, c.fixture.local_path.name, c.args))
         for top in sorted(config.ORACLE_CACHE.glob("*/*")):
             if "." in top.name:  # <hash>.<random>: a conversion in progress (or killed); never pruned here
                 print(f"in progress or interrupted: {top}")
@@ -256,6 +285,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    oracle.install_signal_handlers()  # containers outlive the docker client: kill ours on SIGTERM/SIGINT
     args = build_parser().parse_args(argv)
     return args.fn(args)
 

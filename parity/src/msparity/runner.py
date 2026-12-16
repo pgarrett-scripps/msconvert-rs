@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -13,7 +15,7 @@ from pathlib import Path
 
 from . import ajs, config, oracle
 from .candidate import candidate_id, cleanup, run_candidate
-from .compare import compare_dirs, format_of
+from .compare import compare_dirs, format_of, passed_tier
 from .compare.common import Normaliser
 from .fixtures import Cell, Manifest
 
@@ -69,32 +71,83 @@ def run_oracle_cells(cells: list[Cell], jobs: int = 1, force: bool = False, log=
     return results
 
 
-def maybe_reexec_under_ajs(argv: list[str], cells: list[Cell], title: str, what: str, no_ajs: bool) -> int | None:
-    """If any selected cell is heavy and we are not inside an ajs job, run the same command as an ajs job
-    (waiting for it) and return its exit code. Returns None when the caller should run inline."""
+def chunk_cells(cells: list[Cell], chunk_minutes: float = 25, parallel: int = 2) -> list[list[Cell]]:
+    """Group cells into ajs chunks under `chunk_minutes`; heavy (vendor > 50 MB) cells get one chunk each."""
+    cells = sorted(cells, key=lambda c: ((c.fixture.size or 0), c.fixture.id, c.cell_id))
+    chunks: list[list[Cell]] = []
+    cur: list[Cell] = []
+    cur_s = 0.0
+    budget = chunk_minutes * 60 * parallel
+    for c in cells:
+        sec = est_seconds(c)
+        if cur and (cur_s + sec > budget or cur[0].fixture.heavy != c.fixture.heavy or c.fixture.heavy):
+            chunks.append(cur)
+            cur, cur_s = [], 0.0
+        cur.append(c)
+        cur_s += sec
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def maybe_reexec_under_ajs(
+    build_cmd, cells: list[Cell], title: str, what: str, no_ajs: bool, jobs: int = 2, merge_out: Path | None = None
+) -> int | None:
+    """If any selected cell is heavy and we are not inside an ajs job, split the cells into ajs chunks like
+    `seed` (cpu = max(2, jobs)), submit them, wait for all, merge their partial matrices into `merge_out`, and
+    return 0 if every chunk succeeded. Returns None when the caller should run inline.
+    `build_cmd(cell_file, partial_out)` returns the argv of one chunk (it must include --no-ajs)."""
     if no_ajs or config.in_ajs_job() or not any(c.fixture.heavy for c in cells):
         return None
     if not ajs.available():
         print("[parity] heavy cells selected but ajs is not on PATH; running inline", file=sys.stderr)
         return None
-    est = sum(est_seconds(c) for c in cells) / 2
-    data = ajs.submit(
-        [ENTRY, *argv, "--no-ajs"],
-        cpu=2,
-        mem=mem_for(cells),
-        max_runtime=_fmt_minutes(est * 3 + 600),
-        title=title,
-        est=_fmt_minutes(est),
-        description=f"{what}; {len(cells)} cells incl. heavy vendor inputs",
-        wait=True,
-    )
+    cpu = max(2, jobs)
+    config.JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
+    chunks = chunk_cells(cells, parallel=cpu)
+    submitted = []
+    for i, chunk in enumerate(chunks):
+        cell_file = config.JOBS_DIR / f"{title.replace(' ', '-')}-{stamp}-{i:03d}.cells"
+        cell_file.write_text("\n".join(c.key for c in chunk) + "\n")
+        partial = config.JOBS_DIR / f"{title.replace(' ', '-')}-{stamp}-{i:03d}.json"
+        est = 2 * sum(est_seconds(c) for c in chunk) / cpu  # candidate + compare ~ oracle time again
+        data = ajs.submit(
+            build_cmd(str(cell_file), str(partial)),
+            cpu=cpu,
+            mem=mem_for(chunk),
+            max_runtime=_fmt_minutes(max(est * 4, 2700 if chunk[0].fixture.heavy else 600)),
+            title=f"{title} {i + 1}/{len(chunks)}",
+            est=_fmt_minutes(est),
+            description=f"{what}; chunk {i + 1}/{len(chunks)}, {len(chunk)} cells",
+        )
+        submitted.append((ajs.job_id(data), partial))
+    codes = []
+    for job, _partial in submitted:
+        proc = subprocess.run(["ajs", "wait", str(job), "--json"], capture_output=True, text=True, check=False)
+        try:
+            codes.append(json.loads(proc.stdout).get("exit_code"))
+        except ValueError:
+            codes.append(None)
     print(
-        f"[parity] ran as ajs job {ajs.job_id(data)}: state={data.get('state')} exit={data.get('exit_code')}"
-        f" log={data.get('log_path')}",
+        f"[parity] ran {len(submitted)} ajs chunks: jobs {[j for j, _ in submitted]} exit codes {codes}",
         file=sys.stderr,
     )
-    code = data.get("exit_code")
-    return int(code) if code is not None else 1
+    if merge_out is not None:
+        merged: dict | None = None
+        for _job, partial in submitted:
+            if Path(partial).exists():
+                part = json.loads(Path(partial).read_text())
+                if merged is None:
+                    merged = part
+                else:
+                    merged["cells"].update(part["cells"])
+        if merged is not None:
+            merged["summary"] = {}
+            for e in merged["cells"].values():
+                merged["summary"][e["tier"]] = merged["summary"].get(e["tier"], 0) + 1
+            write_results(merged, merge_out)
+    return 0 if all(c == 0 for c in codes) else 1
 
 
 def seed(
@@ -255,7 +308,8 @@ def run_matrix(
                 "argv": cand.argv[-len(cell.args) - 3 :],
                 "stderr_tail": cand.stderr[-1500:] if cand.exit_code else "",
             }
-            norm = Normaliser([cand.in_dir, cand.in_dir.resolve()])
+            norm = Normaliser([cand.in_dir])  # exact staging path only
+            ostderr = orc.dir / "stderr.txt"
             result = compare_dirs(
                 orc.out_dir,
                 orc.exit_code,
@@ -265,6 +319,8 @@ def run_matrix(
                 norm,
                 limit=limit,
                 oracle_outputs=orc.outputs,
+                oracle_stderr=ostderr.read_text(errors="replace") if ostderr.exists() else None,
+                candidate_stderr=cand.stderr,
             )
             entry.update(result)
             if use_msdiff:
@@ -272,13 +328,13 @@ def run_matrix(
                 for name, f in result["files"].items():
                     if f.get("format") == "mzML":
                         md = msdiff_pair(orc.out_dir / name, cand.out_dir / name, cell.fixture.diff_precision, norm)
-                        tier_a = f["tier"] in ("A", "B", "C")
+                        tier_a = passed_tier(f["tier"])
                         md["agrees_with_tier_a"] = md["equal"] == tier_a
                         entry["msdiff"][name] = md
-            if keep or entry["tier"] in ("fail", "error"):
+            if keep:
                 entry["candidate"]["staging"] = str(cand.staging)
             else:
-                cleanup(cand)
+                cleanup(cand)  # failing cells too: the matrix already holds the first differences
         except Exception as exc:  # noqa: BLE001
             entry["tier"] = "error"
             entry["first_difference"] = f"{type(exc).__name__}: {exc}"
@@ -305,7 +361,7 @@ def run_matrix(
 
 
 def passed(entry: dict) -> bool:
-    return entry.get("tier") in ("A", "B", "C")
+    return passed_tier(entry.get("tier", "error"))
 
 
 def write_results(matrix: dict, out: Path) -> Path:
@@ -332,13 +388,11 @@ def summary_markdown(matrix: dict) -> str:
     by_fixture: dict = {}
     for e in cells.values():
         by_fixture.setdefault(e["fixture"], []).append((e["cell"], e))
-    lines += ["| Fixture | Cells | C | B | A | fail | error |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    tiers = ("C", "B", "A", "A(truncated)", "E", "fail", "error")
+    lines += ["| Fixture | Cells | " + " | ".join(tiers) + " |", "| --- " * (len(tiers) + 2) + "|"]
     for fx, items in sorted(by_fixture.items()):
-        counts = {t: sum(1 for _, e in items if e["tier"] == t) for t in ("C", "B", "A", "fail", "error")}
-        lines.append(
-            f"| {fx} | {len(items)} | {counts['C']} | {counts['B']} | {counts['A']} | {counts['fail']} "
-            f"| {counts['error']} |"
-        )
+        counts = [sum(1 for _, e in items if e["tier"] == t) for t in tiers]
+        lines.append(f"| {fx} | {len(items)} | " + " | ".join(str(n) for n in counts) + " |")
     failing = [(k, e) for k, e in cells.items() if not passed(e)]
     if failing:
         lines += ["", "## Below tier A", ""]

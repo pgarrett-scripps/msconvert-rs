@@ -14,7 +14,6 @@ indexed, the candidate's index offsets and fileChecksum are validated.
 from __future__ import annotations
 
 import base64
-import hashlib
 import re
 import zlib
 from itertools import zip_longest
@@ -261,63 +260,11 @@ def _compare_headers(ha, hb, cmp: NodeComparer, rep: Report) -> None:
 
 # ---------------------------------------------------------------- index validation
 
-_OFFSET_RE = re.compile(rb'<offset idRef="([^"]*)"[^>]*>(\d+)</offset>')
-
 
 def validate_index(path: Path) -> list[str]:
-    """Check an indexed mzML: offsets point at the right <spectrum>/<chromatogram>, indexListOffset points
-    at <indexList, fileChecksum is the SHA-1 of every byte through the <fileChecksum> start tag."""
-    if Path(path).suffix == ".gz":
-        return []
-    problems = []
-    size = Path(path).stat().st_size
-    with open(path, "rb") as fh:
-        tail_len = min(size, 1 << 16)
-        fh.seek(size - tail_len)
-        tail = fh.read()
-        m = re.search(rb"<indexListOffset>(\d+)</indexListOffset>", tail)
-        if not m:
-            return ["no <indexListOffset>"]
-        ilo = int(m.group(1))
-        fh.seek(ilo)
-        if not fh.read(10).startswith(b"<indexList"):
-            problems.append(f"indexListOffset {ilo} does not point at <indexList")
-        fh.seek(ilo)
-        index_bytes = fh.read()
-        mc = re.search(rb"<fileChecksum>([0-9a-f]{40})</fileChecksum>", index_bytes)
-        current = None
-        for line in index_bytes.splitlines():
-            if b'<index name="spectrum"' in line:
-                current = b"<spectrum"
-            elif b'<index name="chromatogram"' in line:
-                current = b"<chromatogram"
-            mo = _OFFSET_RE.search(line)
-            if mo and current:
-                pos = int(mo.group(2))
-                fh.seek(pos)
-                head = fh.read(400)
-                if not head.startswith(current):
-                    problems.append(f"offset {pos} for {mo.group(1).decode()!r} does not point at {current.decode()}")
-                elif b'id="' + mo.group(1) + b'"' not in head:
-                    problems.append(f"offset {pos} points at a different id than {mo.group(1).decode()!r}")
-                if len(problems) > 10:
-                    break
-        if not mc:
-            problems.append("no <fileChecksum>")
-        else:
-            end = ilo + mc.start() + len(b"<fileChecksum>")
-            fh.seek(0)
-            h = hashlib.sha1()
-            remaining = end
-            while remaining:
-                block = fh.read(min(remaining, 1 << 20))
-                if not block:
-                    break
-                h.update(block)
-                remaining -= len(block)
-            if h.hexdigest() != mc.group(1).decode():
-                problems.append(f"fileChecksum {mc.group(1).decode()} != computed {h.hexdigest()}")
-    return problems
+    from .index import validate_mzml
+
+    return validate_mzml(path)
 
 
 def is_indexed(path: Path) -> bool:
@@ -329,21 +276,21 @@ def is_indexed(path: Path) -> bool:
 # ---------------------------------------------------------------- tier B canonical lines
 
 _LOCATION_RE = re.compile(rb'(<sourceFile [^>]*location=")([^"]*)(")')
-_SOFTWARE_VERSION_RE = re.compile(rb'(<software id="[^"]*" version=")([^"]*)(")')
+_NUMBER_MASKS = (
+    (re.compile(rb'(<offset idRef="[^"]*"[^>]*>)\d+(</offset>)'), rb"\1*\2"),
+    (re.compile(rb"(<indexListOffset>)\d+(</indexListOffset>)"), rb"\1*\2"),
+    (re.compile(rb"(<fileChecksum>)[0-9a-f]+(</fileChecksum>)"), rb"\1*\2"),
+)
 
 
 def canonical_lines(path: Path, normaliser: Normaliser):
-    """Lines of the file without the index wrapper/index/checksum, with the input location and software
-    versions masked."""
+    """Every line of the file, with the input location, index offsets, indexListOffset and fileChecksum masked
+    (they follow from earlier bytes, which tier B already compares)."""
     with open_stream(path) as fh:
         for line in fh:
-            s = line.lstrip()
-            if s.startswith(b"<indexedmzML") or s.startswith(b"</indexedmzML"):
-                continue
-            if s.startswith(b"<indexList"):
-                break
             line = _LOCATION_RE.sub(
                 lambda m: m.group(1) + normaliser.location(m.group(2).decode()).encode() + m.group(3), line
             )
-            line = _SOFTWARE_VERSION_RE.sub(lambda m: m.group(1) + b"*" + m.group(3), line)
+            for rx, rep in _NUMBER_MASKS:
+                line = rx.sub(rep, line)
             yield line

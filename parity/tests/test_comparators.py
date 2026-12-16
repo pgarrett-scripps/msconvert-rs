@@ -1,5 +1,6 @@
 """Comparator tests on pwiz corpus reference mzML (no docker) and on synthetic peak-list files."""
 
+import shutil
 import struct
 import zlib
 from pathlib import Path
@@ -11,7 +12,7 @@ from msparity import config, oracle
 from msparity.compare import compare_dirs, compare_file
 from msparity.compare.common import Normaliser
 from msparity.compare.peaklists import compare_cms, compare_mgf, compare_msn
-from msparity.fixtures import load_manifest
+from msparity.fixtures import file_sha1, load_manifest
 from msparity.selftest import selftest_mzml
 
 VR = config.PWIZ_ROOT / "pwiz" / "data" / "vendor_readers"
@@ -30,10 +31,20 @@ def test_reference_mzml_equals_itself(path):
     assert res["tier"] == "C", res
 
 
+def fake_oracle(path: Path, tmp_path: Path, exit_code: int = 0, stderr: str = ""):
+    """An OracleResult-shaped cache entry holding a copy of `path`."""
+    d = tmp_path / "oracle"
+    (d / "out").mkdir(parents=True)
+    shutil.copy(path, d / "out" / path.name)
+    (d / "stderr.txt").write_text(stderr)
+    meta = {"exit_code": exit_code, "outputs": {path.name: {"sha1": file_sha1(path)}}, "image": config.ORACLE_IMAGE}
+    return oracle.OracleResult(d, meta)
+
+
 @corpus
 @pytest.mark.parametrize("path", CORPUS, ids=lambda p: p.name)
 def test_perturbations_are_caught(path, tmp_path):
-    rows = selftest_mzml(path, 1e-6, tmp_path)
+    rows = selftest_mzml(fake_oracle(path, tmp_path), path.name, 1e-6, tmp_path / "work")
     applicable = [r for r in rows if r["applicable"]]
     assert len(applicable) >= 7
     bad = [r for r in applicable if not r["ok"]]
@@ -42,7 +53,7 @@ def test_perturbations_are_caught(path, tmp_path):
 
 @corpus
 def test_reordered_spectra_are_caught(tmp_path):
-    rows = selftest_mzml(CORPUS[0], 1e-6, tmp_path)
+    rows = selftest_mzml(fake_oracle(CORPUS[0], tmp_path), CORPUS[0].name, 1e-6, tmp_path / "work")
     row = next(r for r in rows if r["perturbation"].startswith("reordered spectra"))
     assert row["applicable"] and not row["tier_a_pass"]
     assert "spectrum[0" in row["first"]
@@ -161,5 +172,47 @@ def test_equally_truncated_outputs_compare_up_to_the_cut(tmp_path):
     b.write_bytes(src[:cut])
     c.write_bytes(src)
     same = compare_file("mzML", a, b, 1e-6, Normaliser())
-    assert same["tier"] in ("A", "B", "C") and same["tier_a"]["notes"], same
+    assert same["tier"] == "A(truncated)" and same["tier_a"]["notes"], same
+    d = tmp_path / "d.mzML"
+    d.write_bytes(src[: cut - 1])
+    assert compare_file("mzML", a, d, 1e-6, Normaliser())["tier"] == "fail"  # different cut
     assert compare_file("mzML", a, c, 1e-6, Normaliser())["tier"] == "fail"
+
+
+@corpus
+@pytest.mark.parametrize("gz", [False, True])
+def test_indexed_and_gz_probes(tmp_path, gz):
+    """A correctly indexed document validates (also inside .gz); index corruptions and removal fail."""
+    import gzip
+
+    from msparity.compare.index import validate_mzml
+    from msparity.selftest import _load_unindexed, emit_mzml
+
+    doc = emit_mzml(_load_unindexed(CORPUS[0]), indexed=True)
+    src = tmp_path / ("x.mzML.gz" if gz else "x.mzML")
+    src.write_bytes(gzip.compress(doc) if gz else doc)
+    assert validate_mzml(src) == []
+    rows = selftest_mzml(fake_oracle(src, tmp_path), src.name, 1e-6, tmp_path / "work")
+    names = {r["perturbation"] for r in rows if r["applicable"]}
+    assert {
+        "index removed",
+        "index: one offset off by one",
+        "index: two entries swapped",
+        "index: last entry dropped",
+        "index: wrong fileChecksum",
+    } <= names
+    bad = [r for r in rows if r["applicable"] and not r["ok"]]
+    assert not bad, bad
+
+
+@corpus
+def test_error_cell_probes(tmp_path):
+    from msparity.selftest import error_cell_probes
+
+    d = tmp_path / "oracle"
+    (d / "out").mkdir(parents=True)
+    (d / "stderr.txt").write_text("[SpectrumList_ScanSummer] unused argument in in\\x.mzML\n")
+    orc = oracle.OracleResult(d, {"exit_code": 1, "outputs": {}, "image": config.ORACLE_IMAGE})
+    rows = error_cell_probes(orc, 1e-6, tmp_path / "work")
+    assert len(rows) >= 6 and all(r["ok"] for r in rows), rows
+    assert any(r["tier"] == "E" for r in rows)

@@ -6,7 +6,7 @@ import gzip
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .common import Normaliser, Report, values_equal
+from .common import METADATA_PRECISION, Normaliser, Report, pwiz_values_equal, values_equal
 
 
 def local(tag) -> str:
@@ -107,25 +107,30 @@ def fmt_user(p) -> str:
 
 
 class NodeComparer:
-    """Compares Nodes the way pwiz Diff compares ParamContainers: params are multisets (order is a tier-B
-    concern), values use pwiz value semantics; attributes and child structure are exact."""
+    """Compares Nodes like msc-diff strict mode: attributes exact (numeric-tolerant where `numeric_attrs`),
+    cvParams and userParams by position, values with strict relative tolerance METADATA_PRECISION (1e-6),
+    children by position. `diag_precision` is only used for the pwiz-sigfig diagnostic note."""
 
     IGNORED_ATTRS = {"encodedLength", "compressedLen"}
 
     def __init__(
         self,
         report: Report,
-        precision: float,
+        diag_precision: float,
         normaliser: Normaliser,
         numeric_attrs: bool = False,
         location_attrs=(("sourceFile", "location"),),
     ):
         self.rep = report
-        self.precision = precision
+        self.precision = METADATA_PRECISION
+        self.diag_precision = diag_precision
         self.norm = normaliser
         self.numeric_attrs = numeric_attrs
         self.location_attrs = set(location_attrs)
         self.special = {}  # tag -> callable(a, b, path) handling the node's content instead of children
+
+    def _diag(self, va: str, vb: str) -> str:
+        return " [pwiz Diff sigfig verdict: equal]" if pwiz_values_equal(va, vb, self.diag_precision) else ""
 
     def attrs(self, a: Node, b: Node, path: str) -> None:
         keys = list(a.attrs) + [k for k in b.attrs if k not in a.attrs]
@@ -142,49 +147,34 @@ class NodeComparer:
                 continue
             if self.numeric_attrs and values_equal(va, vb, self.precision):
                 continue
-            self.rep.add(f"{path}/@{local(k)}", "attribute value differs", va, vb)
+            self.rep.add(f"{path}/@{local(k)}", "attribute value differs" + self._diag(va, vb), va, vb)
 
     def params(self, a: Node, b: Node, path: str) -> None:
-        unused = list(range(len(b.cv)))
-        for pa in a.cv:
-            match = None
-            for j in unused:
-                pb = b.cv[j]
-                if pb[0] == pa[0] and pb[2] == pa[2] and values_equal(pa[1], pb[1], self.precision):
-                    match = j
-                    break
-            where = f"{path}/cvParam[{pa[0]} {pa[3]}]"
-            if match is None:
-                same = [j for j in unused if b.cv[j][0] == pa[0]]
-                if same:
-                    unused.remove(same[0])
-                    self.rep.add(where, "cvParam value or unit differs", fmt_cv(pa), fmt_cv(b.cv[same[0]]))
-                else:
-                    self.rep.add(where, "cvParam missing in candidate", fmt_cv(pa), None)
-                continue
-            unused.remove(match)
-            pb = b.cv[match]
-            if pa[3] != pb[3] or (pa[4] or "") != (pb[4] or ""):
+        for i in range(max(len(a.cv), len(b.cv))):
+            pa = a.cv[i] if i < len(a.cv) else None
+            pb = b.cv[i] if i < len(b.cv) else None
+            ref = pa or pb
+            where = f"{path}/cvParam[{i} {ref[0]} {ref[3]}]"
+            if pb is None:
+                self.rep.add(where, "cvParam missing in candidate", fmt_cv(pa), None)
+            elif pa is None:
+                self.rep.add(where, "extra cvParam in candidate", None, fmt_cv(pb))
+            elif pa[0] != pb[0]:
+                self.rep.add(where, "different cvParam at this position", fmt_cv(pa), fmt_cv(pb))
+            elif pa[2] != pb[2] or not values_equal(pa[1], pb[1], self.precision):
+                self.rep.add(where, "cvParam value or unit differs" + self._diag(pa[1], pb[1]), fmt_cv(pa), fmt_cv(pb))
+            elif pa[3] != pb[3] or (pa[4] or "") != (pb[4] or ""):
                 self.rep.add(where, "cvParam name or unitName differs", fmt_cv(pa), fmt_cv(pb))
-        for j in unused:
-            self.rep.add(
-                f"{path}/cvParam[{b.cv[j][0]} {b.cv[j][3]}]", "extra cvParam in candidate", None, fmt_cv(b.cv[j])
-            )
-        unused = list(range(len(b.user)))
-        for pa in a.user:
-            match = next((j for j in unused if b.user[j][:4] == pa[:4]), None)
-            where = f"{path}/userParam[{pa[0]}]"
-            if match is None:
-                same = [j for j in unused if b.user[j][0] == pa[0]]
-                if same:
-                    unused.remove(same[0])
-                    self.rep.add(where, "userParam differs", fmt_user(pa), fmt_user(b.user[same[0]]))
-                else:
-                    self.rep.add(where, "userParam missing in candidate", fmt_user(pa), None)
-                continue
-            unused.remove(match)
-        for j in unused:
-            self.rep.add(f"{path}/userParam[{b.user[j][0]}]", "extra userParam in candidate", None, fmt_user(b.user[j]))
+        for i in range(max(len(a.user), len(b.user))):
+            pa = a.user[i] if i < len(a.user) else None
+            pb = b.user[i] if i < len(b.user) else None
+            where = f"{path}/userParam[{i} {(pa or pb)[0]}]"
+            if pb is None:
+                self.rep.add(where, "userParam missing in candidate", fmt_user(pa), None)
+            elif pa is None:
+                self.rep.add(where, "extra userParam in candidate", None, fmt_user(pb))
+            elif pa[0] != pb[0] or pa[2] != pb[2] or pa[3] != pb[3] or not values_equal(pa[1], pb[1], self.precision):
+                self.rep.add(where, "userParam differs", fmt_user(pa), fmt_user(pb))
 
     def node(self, a: Node, b: Node, path: str) -> None:
         if a.tag != b.tag:
@@ -205,17 +195,12 @@ class NodeComparer:
         ta, tb = [c.tag for c in ca], [c.tag for c in cb]
         if ta != tb:
             self.rep.add(path, "child elements differ", ",".join(ta), ",".join(tb))
-        # compare the k-th occurrence of each tag on both sides
-        seen_a: dict = {}
-        by_tag_b: dict = {}
-        for c in cb:
-            by_tag_b.setdefault(c.tag, []).append(c)
-        for c in ca:
-            k = seen_a.get(c.tag, 0)
-            seen_a[c.tag] = k + 1
-            others = by_tag_b.get(c.tag, [])
-            if k < len(others):
-                self.node(c, others[k], f"{path}/{c.tag}[{k}]")
+        # by position; the path index is the occurrence of that tag
+        seen: dict = {}
+        for x, y in zip(ca, cb):
+            k = seen.get(x.tag, 0)
+            seen[x.tag] = k + 1
+            self.node(x, y, f"{path}/{x.tag}[{k}]")
 
 
 def guard_truncation(events):

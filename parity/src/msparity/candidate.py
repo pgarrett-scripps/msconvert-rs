@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import config
-from .fixtures import Cell, ensure_local
+from .fixtures import Cell, ensure_local, input_sha256
 from .oracle import cell_key_hash, docker_argv, rmtree_any, run_container, wine_argv
 
 ORACLE_CANDIDATE = "docker-oracle"
@@ -61,16 +62,53 @@ def staging_dir(binary: str, cell: Cell) -> Path:
     )
 
 
+def _protected(path: Path) -> bool:
+    """Inputs outside the harness caches (the ~/Data drive) must never be reachable through a writable path."""
+    real = str(path.resolve())
+    return not real.startswith(str(config.CACHE_ROOT.resolve()) + os.sep)
+
+
+def readonly_input_dir(cell: Cell, path: Path) -> Path:
+    """Directory the candidate sees as `in/`. For inputs under the harness caches (pwiz corpus, extracted
+    tarballs) that is the input's own parent. For anything else (~/Data) it is a verified copy of just the
+    input under ~/.cache/msconvert-rs/parity/inputs/<sha256>/, with write permission removed, so the candidate
+    never gets a path into ~/Data."""
+    if not _protected(path):
+        return path.parent.resolve()
+    sha = cell.fixture.sha256 or input_sha256(path)
+    dest = config.CACHE_ROOT / "parity" / "inputs" / sha
+    if not (dest / ".complete").exists():
+        got = input_sha256(path)
+        if cell.fixture.sha256 and got != cell.fixture.sha256:
+            raise RuntimeError(f"{cell.fixture.id}: input sha256 {got} != manifest {cell.fixture.sha256}")
+        tmp = dest.with_name(sha + ".partial")
+        rmtree_any(tmp)
+        tmp.mkdir(parents=True)
+        if path.is_dir():
+            shutil.copytree(path, tmp / path.name)
+        else:
+            shutil.copy2(path, tmp / path.name)
+        if input_sha256(tmp / path.name) != got:
+            raise RuntimeError(f"{cell.fixture.id}: copy of {path} does not match its sha256")
+        (tmp / ".complete").write_text(str(path) + "\n")
+        for p in [tmp, *tmp.rglob("*")]:
+            p.chmod(p.stat().st_mode & ~0o222)
+        rmtree_any(dest)
+        tmp.rename(dest)
+    return dest
+
+
 def run_candidate(binary: str, cell: Cell, timeout: float = 3 * 3600, cpus: float = 1) -> CandidateResult:
     path = ensure_local(cell.fixture)
     staging = staging_dir(binary, cell)
     rmtree_any(staging)
     staging.mkdir(parents=True)
     (staging / "out").mkdir()
-    (staging / "in").symlink_to(path.parent.resolve(), target_is_directory=True)
+    in_dir = readonly_input_dir(cell, path)
+    (staging / "in").symlink_to(in_dir, target_is_directory=True)
     inner = wine_argv(path.name, cell.args)
     if binary == ORACLE_CANDIDATE:
-        argv = docker_argv(path.parent.resolve(), staging / "out", "msconvert", inner, cpus)
+        argv = docker_argv(in_dir, staging / "out", "msconvert", inner, cpus)
         cwd = None
     else:
         argv = [str(Path(binary).resolve()), *inner]
@@ -93,7 +131,7 @@ def run_candidate(binary: str, cell: Cell, timeout: float = 3 * 3600, cpus: floa
         exit_code=rc,
         duration_s=round(duration, 3),
         stdout=out.decode("utf-8", "replace")[-20000:],
-        stderr=err.decode("utf-8", "replace")[-20000:],
+        stderr=err.decode("utf-8", "replace"),
         outputs=outputs,
     )
 

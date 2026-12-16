@@ -1,10 +1,14 @@
-"""Comparator self-test: oracle vs oracle must reach tier C, and deliberately perturbed copies of oracle
-outputs must be caught (or, for within-tolerance / masked perturbations, must still pass tier A)."""
+"""Comparator self-test, entirely through compare_dirs: oracle vs oracle must reach tier C (E for error
+cells without output, A(truncated) for crashed writes), and deliberately perturbed copies of oracle outputs
+must be caught (or, for within-tolerance / masked probes, must still pass). Probes include metadata edits,
+tolerance edges, index corruption / presence, gz outputs, error-cell stderr and the staging-location mask."""
 
 from __future__ import annotations
 
 import base64
 import copy
+import gzip
+import hashlib
 import re
 import shutil
 import struct
@@ -209,9 +213,10 @@ def _move_location(root) -> bool:
 def _reorder_params(root) -> bool:
     for s in _spectra(root):
         ps = [c for c in s if local(c.tag) == "cvParam"]
-        if len(ps) >= 2:
-            ps[0].addnext(copy.deepcopy(ps[1]))
-            s.remove(ps[1])
+        if len(ps) >= 2 and ps[0].get("accession") != ps[1].get("accession"):
+            tail0, tail1 = ps[0].tail, ps[1].tail
+            ps[1].addnext(ps[0])  # move the first after the second
+            ps[1].tail, ps[0].tail = tail0, tail1
             return True
     return False
 
@@ -242,14 +247,86 @@ def _change_product_target(root) -> bool:
     return False
 
 
+def _param_setter(parent_tag: str, accession: str, fn):
+    def apply(root) -> bool:
+        for el in root.iter(_q(parent_tag)):
+            for p in el.iter(_q("cvParam")):
+                if p.get("accession") == accession:
+                    return fn(p) is not False
+        return False
+
+    return apply
+
+
+def _set_location(value_fn):
+    def apply(root) -> bool:
+        for sf in root.iter(_q("sourceFile")):
+            loc = sf.get("location", "")
+            if "Z:\\in" in loc:
+                rest = loc.split("Z:\\in", 1)[1].replace("\\", "/")
+                sf.set("location", value_fn() + rest)
+                return True
+        return False
+
+    return apply
+
+
+def _to_64bit(root) -> bool:
+    bda, arr = _bda_with(root, "MS:1000515", min_len=1)
+    if bda is None:
+        return False
+    accs = [p for p in bda.findall(_q("cvParam"))]
+    prec = next((p for p in accs if p.get("accession") in ("MS:1000521", "MS:1000523")), None)
+    if prec is None:
+        return False
+    if prec.get("accession") == "MS:1000521":
+        prec.set("accession", "MS:1000523")
+        prec.set("name", "64-bit float")
+    else:
+        prec.set("accession", "MS:1000521")
+        prec.set("name", "32-bit float")
+    _write_array(bda, arr)  # same values, other width
+    return True
+
+
+def _edit_attr(tag: str, attr: str, fn):
+    def apply(root) -> bool:
+        el = next(root.iter(_q(tag)), None)
+        if el is None or el.get(attr) is None:
+            return False
+        el.set(attr, fn(el.get(attr)))
+        return True
+
+    return apply
+
+
+def _drop_first_cv(tag: str):
+    def apply(root) -> bool:
+        el = next(root.iter(_q(tag)), None)
+        if el is None:
+            return False
+        p = next(el.iter(_q("cvParam")), None)
+        if p is None:
+            return False
+        p.getparent().remove(p)
+        return True
+
+    return apply
+
+
 def mzml_perturbations(precision: float) -> list[Perturbation]:
+    """(name, expect tier A pass, apply). Metadata is held to 1e-6 relative; arrays to the fixture tolerance."""
     return [
+        Perturbation("re-serialised, unchanged", True, lambda root: True),
         Perturbation("m/z beyond tolerance (x(1+100p))", False, _scale_array("MS:1000514", 1 + 100 * precision)),
         Perturbation("m/z within tolerance (x(1+0.1p))", True, _scale_array("MS:1000514", 1 + 0.1 * precision)),
         Perturbation("intensity beyond tolerance", False, _scale_array("MS:1000515", 1 + 100 * precision)),
+        Perturbation("intensity array 32<->64-bit term", False, _to_64bit),
         Perturbation("missing cvParam (ms level)", False, _remove_cv("MS:1000511")),
         Perturbation("missing cvParam (scan start time)", False, _remove_cv("MS:1000016")),
-        Perturbation("scan start time value beyond tolerance", False, _scale_cv("MS:1000016", 1 + 1000 * precision)),
+        Perturbation("scan start time x(1+1.5e-6) (just past 1e-6)", False, _scale_cv("MS:1000016", 1 + 1.5e-6)),
+        Perturbation("scan start time x(1+0.5e-6) (within 1e-6)", True, _scale_cv("MS:1000016", 1 + 0.5e-6)),
+        Perturbation("scan start time x1.07 (pwiz sigfig-equal at 1e-2)", False, _scale_cv("MS:1000016", 1.07)),
         Perturbation("scan start time unit changed", False, _change_unit),
         Perturbation("extra userParam", False, _extra_user),
         Perturbation("reordered spectra (indices kept)", False, _reorder),
@@ -258,12 +335,31 @@ def mzml_perturbations(precision: float) -> list[Perturbation]:
         Perturbation("selected ion m/z changed", False, _change_selected_ion(1 + 100 * precision)),
         Perturbation("source file SHA-1 changed", False, _change_sha1),
         Perturbation("software version changed", False, _change_software_version),
+        Perturbation("fileDescription: fileContent cvParam removed", False, _drop_first_cv("fileContent")),
+        Perturbation(
+            "instrumentConfiguration: first cvParam removed", False, _drop_first_cv("instrumentConfiguration")
+        ),
+        Perturbation(
+            "dataProcessing: processingMethod order changed",
+            False,
+            _edit_attr("processingMethod", "order", lambda v: str(int(v) + 7)),
+        ),
+        Perturbation("run attribute edited (id)", False, _edit_attr("run", "id", lambda v: v + "x")),
         Perturbation("chromatogram time beyond tolerance", False, _scale_array("MS:1000595", 1 + 100 * precision)),
         Perturbation("dropped last chromatogram", False, _drop_last_chromatogram),
         Perturbation("changed chromatogram ID", False, _change_chromatogram_id),
         Perturbation("product isolation target changed", False, _change_product_target),
-        Perturbation("input location moved (masked)", True, _move_location),
-        Perturbation("cvParam order swapped (pwiz Diff is order-insensitive)", True, _reorder_params),
+        Perturbation(
+            "input location: candidate staging path, POSIX form (masked)",
+            True,
+            _set_location(lambda: "file:///" + FAKE_IN),
+        ),
+        Perturbation(
+            "input location: a different non-staging path",
+            False,
+            _set_location(lambda: "file:////tmp/parity-elsewhere/in"),
+        ),
+        Perturbation("cvParam order swapped (strict: positional)", False, _reorder_params),
     ]
 
 
@@ -275,43 +371,122 @@ def _load_unindexed(path: Path):
     return copy.deepcopy(root)
 
 
-def _write(root, path: Path) -> None:
-    etree.ElementTree(root).write(str(path), xml_declaration=True, encoding="utf-8")
+_START_RE = re.compile(rb'^(\s*)<(spectrum|chromatogram) [^>]*?\bid="([^"]*)"', re.M)
 
 
-def selftest_mzml(path: Path, precision: float, workdir: Path, use_msdiff: bool = False) -> list[dict]:
+def emit_mzml(root, indexed: bool) -> bytes:
+    """Serialise an mzML element; when `indexed`, wrap it the way pwiz does with a correct index + checksum."""
+    body = etree.tostring(root, encoding="utf-8")
+    decl = b'<?xml version="1.0" encoding="utf-8"?>\n'
+    if not indexed:
+        return decl + body + b"\n"
+    doc = (
+        decl + b'<indexedmzML xmlns="http://psi.hupo.org/ms/mzml" '
+        b'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+        b'xsi:schemaLocation="http://psi.hupo.org/ms/mzml '
+        b'http://psidev.info/files/ms/mzML/xsd/mzML1.1.2_idx.xsd">\n  ' + body + b"\n"
+    )
+    found = [(m.start() + len(m.group(1)), m.group(2), m.group(3)) for m in _START_RE.finditer(doc)]
+    idx = [b'<indexList count="2">\n']
+    for kind in (b"spectrum", b"chromatogram"):
+        idx.append(b'    <index name="' + kind + b'">\n')
+        for pos, k, i in found:
+            if k == kind:
+                idx.append(b'      <offset idRef="' + i + b'">' + str(pos).encode() + b"</offset>\n")
+        idx.append(b"    </index>\n")
+    idx.append(b"  </indexList>\n")
+    doc += b"  "
+    ilo = len(doc)
+    doc += b"".join(idx) + b"  <indexListOffset>" + str(ilo).encode() + b"</indexListOffset>\n  <fileChecksum>"
+    return doc + hashlib.sha1(doc).hexdigest().encode() + b"</fileChecksum>\n</indexedmzML>\n"
+
+
+def _index_probes(data: bytes) -> list[tuple[str, bytes]]:
+    """Corruptions of a correct indexed document (all must fail)."""
+    out = []
+    m = re.search(rb'(<offset idRef="[^"]*">)(\d+)(</offset>)', data)
+    if m:
+        out.append(
+            ("index: one offset off by one", data[: m.start(2)] + str(int(m.group(2)) + 1).encode() + data[m.end(2) :])
+        )
+    offs = list(re.finditer(rb'      <offset idRef="[^"]*">\d+</offset>\n', data))
+    if len(offs) >= 2 and offs[0].end() == offs[1].start():
+        a, b = offs[0].group(0), offs[1].group(0)
+        out.append(("index: two entries swapped", data[: offs[0].start()] + b + a + data[offs[1].end() :]))
+    if offs:
+        o = offs[-1]
+        out.append(("index: last entry dropped", data[: o.start()] + data[o.end() :]))
+    m = re.search(rb"<fileChecksum>([0-9a-f]{40})", data)
+    if m:
+        bad = b"0" if data[m.start(1)] != ord("0") else b"1"
+        out.append(("index: wrong fileChecksum", data[: m.start(1)] + bad + data[m.start(1) + 1 :]))
+    return out
+
+
+def _compare_probe(orc, name: str, data: bytes, precision: float, norm, workdir: Path, i: int) -> dict:
+    cand = workdir / f"p{i:03d}"
+    cand.mkdir(parents=True, exist_ok=True)
+    (cand / name).write_bytes(gzip.compress(data, mtime=0) if name.endswith(".gz") else data)
+    stderr = (orc.dir / "stderr.txt").read_text(errors="replace") if (orc.dir / "stderr.txt").exists() else ""
+    res = compare_dirs(
+        orc.out_dir,
+        orc.exit_code,
+        cand,
+        orc.exit_code,
+        precision,
+        norm,
+        oracle_outputs=orc.outputs,
+        oracle_stderr=stderr,
+        candidate_stderr=stderr,
+        limit=5,
+    )
+    shutil.rmtree(cand, ignore_errors=True)
+    return res
+
+
+def selftest_mzml(orc, name: str, precision: float, workdir: Path, use_msdiff: bool = False) -> list[dict]:
+    from .compare import passed_tier
+    from .compare.mzml import is_indexed
     from .runner import msdiff_pair
 
+    path = orc.out_dir / name
+    indexed = is_indexed(path)
     base_root = _load_unindexed(path)
-    name = path.name.removesuffix(".gz")
-    base = workdir / "base" / name
-    base.parent.mkdir(parents=True, exist_ok=True)
-    _write(base_root, base)
     norm = Normaliser([FAKE_IN])
     out = []
-    for i, p in enumerate(mzml_perturbations(precision)):
+    probes: list[tuple[str, bool, bytes]] = []
+    for p in mzml_perturbations(precision):
         root = copy.deepcopy(base_root)
         _ROOT[0] = root
         if not p.apply(root):
             out.append({"perturbation": p.name, "applicable": False})
             continue
-        target = workdir / f"p{i:02d}" / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        _write(root, target)
-        rep = COMPARATORS["mzML"](base, target, precision, norm, limit=5)
-        passed = rep.ok
+        probes.append((p.name, p.expect_pass, emit_mzml(root, indexed)))
+    good = emit_mzml(copy.deepcopy(base_root), indexed)
+    probes.append(
+        ("index removed" if indexed else "index added", False, emit_mzml(copy.deepcopy(base_root), not indexed))
+    )
+    if indexed:
+        probes += [(n, False, d) for n, d in _index_probes(good)]
+    for i, (pname, expect, data) in enumerate(probes):
+        res = _compare_probe(orc, name, data, precision, norm, workdir, i)
+        ok_tier = passed_tier(res["tier"])
         row = {
-            "perturbation": p.name,
+            "perturbation": pname,
             "applicable": True,
-            "expect_pass": p.expect_pass,
-            "tier_a_pass": passed,
-            "ok": passed == p.expect_pass,
-            "first": rep.first(),
+            "expect_pass": expect,
+            "tier": res["tier"],
+            "tier_a_pass": ok_tier,
+            "ok": ok_tier == expect,
+            "first": res["first_difference"],
         }
-        if use_msdiff:
-            md = msdiff_pair(base, target, precision, norm)
+        if use_msdiff and not pname.startswith("index"):
+            target = workdir / "msdiff" / name.removesuffix(".gz")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            md = msdiff_pair(path, target, precision, norm)
             row["msdiff_equal"] = md["equal"]
-            row["msdiff_agrees"] = md["equal"] == passed
+            row["msdiff_agrees"] = md["equal"] == ok_tier
             if not row["msdiff_agrees"]:
                 row["msdiff_stdout"] = md["stdout"][:1500]
         out.append(row)
@@ -379,49 +554,157 @@ def _perturb_bytes(fmt: str, data: bytes, precision: float) -> list[tuple[str, b
     return res
 
 
-def _strip_xml_index(fmt: str, data: bytes) -> bytes:
-    if fmt == "mzXML":
-        cut = data.find(b"<index ")
-        if cut >= 0:
-            data = data[:cut] + b"</mzXML>\n"
-    return data
+def selftest_file(orc, name: str, precision: float, workdir: Path, use_msdiff: bool = False) -> list[dict]:
+    from .compare import passed_tier
 
-
-def selftest_file(path: Path, precision: float, workdir: Path, use_msdiff: bool = False) -> list[dict]:
-    fmt = format_of(path.name)
+    fmt = format_of(name)
     if fmt == "mzML":
-        return selftest_mzml(path, precision, workdir, use_msdiff)
-    if fmt not in COMPARATORS or path.name.endswith(".gz"):
+        return selftest_mzml(orc, name, precision, workdir, use_msdiff)
+    if fmt not in COMPARATORS:
         return []
-    data = _strip_xml_index(fmt, path.read_bytes())
-    base = workdir / "base" / path.name
-    base.parent.mkdir(parents=True, exist_ok=True)
-    base.write_bytes(data)
+    path = orc.out_dir / name
+    data = gzip.decompress(path.read_bytes()) if name.endswith(".gz") else path.read_bytes()
     out = []
-    for i, (name, expect_pass, bad) in enumerate(_perturb_bytes(fmt, data, precision)):
+    for i, (pname, expect_pass, bad) in enumerate(_perturb_bytes(fmt, data, precision)):
         if bad is None:
-            out.append({"perturbation": name, "applicable": False})
+            out.append({"perturbation": pname, "applicable": False})
             continue
-        target = workdir / f"p{i:02d}" / path.name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(bad)
-        rep = COMPARATORS[fmt](base, target, precision, Normaliser(), limit=5)
+        res = _compare_probe(orc, name, bad, precision, Normaliser(), workdir, i)
+        ok_tier = passed_tier(res["tier"])
         out.append(
             {
-                "perturbation": name,
+                "perturbation": pname,
                 "applicable": True,
                 "expect_pass": expect_pass,
-                "tier_a_pass": rep.ok,
-                "ok": rep.ok == expect_pass,
-                "first": rep.first(),
+                "tier": res["tier"],
+                "tier_a_pass": ok_tier,
+                "ok": ok_tier == expect_pass,
+                "first": res["first_difference"],
             }
         )
     return out
 
 
-def oracle_vs_oracle(out_dir: Path, exit_code: int, outputs: dict, precision: float) -> dict:
-    """The cached oracle output compared with itself must be tier C."""
-    return compare_dirs(out_dir, exit_code, out_dir, exit_code, precision, Normaliser(), oracle_outputs=outputs)
+def oracle_vs_oracle(orc, precision: float) -> dict:
+    """The cached oracle output compared with itself through compare_dirs (stderr included)."""
+    stderr = (orc.dir / "stderr.txt").read_text(errors="replace") if (orc.dir / "stderr.txt").exists() else ""
+    return compare_dirs(
+        orc.out_dir,
+        orc.exit_code,
+        orc.out_dir,
+        orc.exit_code,
+        precision,
+        Normaliser(),
+        oracle_outputs=orc.outputs,
+        oracle_stderr=stderr,
+        candidate_stderr=stderr,
+    )
+
+
+def error_cell_probes(orc, precision: float, workdir: Path) -> list[dict]:
+    """For an oracle cell that failed (exit != 0): matching stderr -> E (or A(truncated)); a different message,
+    a different exit code, or an extra output file -> fail."""
+    from .compare import passed_tier
+
+    stderr = (orc.dir / "stderr.txt").read_text(errors="replace")
+    cand = workdir / "err"
+    if cand.exists():
+        shutil.rmtree(cand)
+    shutil.copytree(orc.out_dir, cand)
+    rows = []
+
+    def probe(name, expect, cexit, cerr, extra=False):
+        if extra:
+            (cand / "extra.mzML").write_text("<mzML/>")
+        res = compare_dirs(
+            orc.out_dir,
+            orc.exit_code,
+            cand,
+            cexit,
+            precision,
+            Normaliser(),
+            oracle_outputs=orc.outputs,
+            oracle_stderr=stderr,
+            candidate_stderr=cerr,
+        )
+        if extra:
+            (cand / "extra.mzML").unlink()
+        ok_tier = passed_tier(res["tier"])
+        rows.append(
+            {
+                "perturbation": name,
+                "applicable": True,
+                "expect_pass": expect,
+                "tier": res["tier"],
+                "tier_a_pass": ok_tier,
+                "ok": ok_tier == expect,
+                "first": res["first_difference"],
+            }
+        )
+
+    probe("error cell: same exit code and stderr", True, orc.exit_code, stderr)
+    probe(
+        "error cell: same exit code, Wine-style path spelling in stderr", True, orc.exit_code, stderr.replace("/", "\\")
+    )
+    probe(
+        "error cell: same exit code, different stderr message",
+        False,
+        orc.exit_code,
+        stderr + "\n[candidate] some other error\n",
+    )
+    probe("error cell: different exit code", False, orc.exit_code + 1, stderr)
+    probe("error cell: candidate writes an extra output", False, orc.exit_code, stderr, extra=True)
+    if not orc.outputs:
+        res = compare_dirs(
+            orc.out_dir,
+            orc.exit_code,
+            cand,
+            orc.exit_code,
+            precision,
+            Normaliser(),
+            oracle_outputs=orc.outputs,
+            oracle_stderr=stderr,
+            candidate_stderr=stderr,
+        )
+        rows.append(
+            {
+                "perturbation": "error cell without output is tier E, never C",
+                "applicable": True,
+                "expect_pass": True,
+                "tier": res["tier"],
+                "tier_a_pass": res["tier"] == "E",
+                "ok": res["tier"] == "E",
+                "first": res["first_difference"],
+            }
+        )
+    for name in orc.outputs:  # truncated partial outputs: one byte shorter must fail
+        f = cand / name
+        f.write_bytes(f.read_bytes()[:-1])
+        res = compare_dirs(
+            orc.out_dir,
+            orc.exit_code,
+            cand,
+            orc.exit_code,
+            precision,
+            Normaliser(),
+            oracle_outputs=orc.outputs,
+            oracle_stderr=stderr,
+            candidate_stderr=stderr,
+        )
+        rows.append(
+            {
+                "perturbation": "error cell: partial output one byte shorter",
+                "applicable": True,
+                "expect_pass": False,
+                "tier": res["tier"],
+                "tier_a_pass": passed_tier(res["tier"]),
+                "ok": not passed_tier(res["tier"]),
+                "first": res["first_difference"],
+            }
+        )
+        shutil.copy(orc.out_dir / name, f)
+    shutil.rmtree(cand, ignore_errors=True)
+    return rows
 
 
 def run_selftest(cells, use_msdiff: bool = False, perturb: str | None = None, log=print) -> dict:
@@ -431,22 +714,32 @@ def run_selftest(cells, use_msdiff: bool = False, perturb: str | None = None, lo
     from . import oracle
 
     results = {"oracle_vs_oracle": {}, "perturbations": {}}
+    error_probes_done = 0
     with tempfile.TemporaryDirectory(prefix="msparity-", dir=config.CACHE_ROOT) as tmp:
         for cell in cells:
             orc = oracle.cached(cell)
             if orc is None:
                 continue
             prec = cell.fixture.diff_precision
-            r = oracle_vs_oracle(orc.out_dir, orc.exit_code, orc.outputs, prec)
+            r = oracle_vs_oracle(orc, prec)
             results["oracle_vs_oracle"][cell.key] = r["tier"]
+            wd = Path(tmp) / cell.fixture.id / cell.flags_hash
+            if orc.exit_code != 0 and (not perturb or error_probes_done < 6):
+                error_probes_done += 1
+                rows = error_cell_probes(orc, prec, wd)
+                results["perturbations"][f"{cell.key}/<error cell>"] = rows
+                bad = [x for x in rows if not x["ok"]]
+                log(
+                    f"{'ok ' if not bad else 'BAD'} {cell.key}/<error cell>: {len(rows)} probes"
+                    + (f"; unexpected: {[b['perturbation'] for b in bad]}" if bad else "")
+                )
             if perturb and not any(fnmatch.fnmatchcase(cell.cell_id, p) for p in perturb.split(",")):
                 continue
             for name in orc.outputs:
                 f = orc.out_dir / name
                 if f.stat().st_size > 50 * 1024 * 1024:
                     continue
-                wd = Path(tmp) / cell.fixture.id / cell.flags_hash
-                rows = selftest_file(f, prec, wd, use_msdiff=use_msdiff)
+                rows = selftest_file(orc, name, prec, wd, use_msdiff=use_msdiff)
                 shutil.rmtree(wd, ignore_errors=True)
                 if rows:
                     results["perturbations"][f"{cell.key}/{name}"] = rows

@@ -1,20 +1,17 @@
-"""Shared comparison primitives, matching pwiz::data::Diff (pwiz/data/common/diff_std.{hpp,cpp},
-pwiz/data/msdata/Diff.cpp and pwiz/utility/math/round.hpp at ed8dc8a).
+"""Shared comparison primitives.
 
-Value semantics (CVParam values, attribute values, text tokens), from diff_std.cpp diff(CVParam):
-  * identical strings are equal;
-  * if neither string contains any of ".eE", both are parsed as int (32-bit); equal ints are equal unless
-    one contains a non-digit (then string compare);
-  * else if both consist only of "0123456789.e-", both are parsed as double and compared after rounding to
-    sigFigs = max(1, int(abs(log10(precision)))) significant figures (pwiz::math::sigfig), with an
-    epsilon(double) slack;
-  * anything else is a string compare.
+Tier A uses the msc-diff strict semantics (crates/diff, DiffConfig::strict), not pwiz's lenient Diff:
+  * numbers: |a-b| / max(|a|,|b|) <= tolerance, with a 1e-12 absolute floor; NaN only equals NaN;
+  * integers (full-string ints on both sides) must be equal; other strings must be identical;
+  * metadata (cvParams, userParams, attributes, peak-list fields) use METADATA_PRECISION = 1e-6;
+  * only binary arrays / peaks use the fixture tolerance (Thermo 1e-2, Waters 1e-5, else 1e-6). pwiz's own
+    msdiff precision on arrays is also relative (Diff.cpp maxdiff_and_index: |a-b|/min(a,b));
+  * params and child elements are compared by position (reordering is a difference).
+When oracle arrays are 32-bit float, candidate values are rounded to float32 first.
 
-Array semantics, from Diff.cpp maxdiff_and_index: relative difference |a-b| / min(a,b) (denominator 1 when
-min is 0) must not exceed precision + epsilon. pwiz uses the signed min(a,b), which can never flag a
-negative pair; we use min(|a|,|b|), which is never laxer. When the oracle array is 32-bit float, the
-candidate values are rounded to float32 before comparing (pwiz decodes both to double; a candidate that
-wrote 64-bit where the oracle wrote 32-bit fails on the precision cvParam anyway).
+pwiz's sigfig-rounding verdict (diff_std.cpp diff(CVParam), pwiz::math::sigfig) is kept as
+pwiz_values_equal for a diagnostic column only: at precision 1e-2 it rounds to 2 significant figures, so
+12.5 and 13.4 would compare equal.
 """
 
 from __future__ import annotations
@@ -163,8 +160,8 @@ def _lexical_double(s: str):
         return None
 
 
-def values_equal(a: str, b: str, precision: float) -> bool:
-    """pwiz diff(CVParam) value semantics (see module docstring)."""
+def pwiz_values_equal(a: str, b: str, precision: float) -> bool:
+    """pwiz diff(CVParam) value semantics (sigfig rounding). DIAGNOSTIC ONLY: never decides a tier."""
     if a == b:
         return True
     if not any(c in a for c in ".eE") and not any(c in b for c in ".eE"):
@@ -183,7 +180,39 @@ def values_equal(a: str, b: str, precision: float) -> bool:
     return False
 
 
-def tokens_equal(a: str, b: str, precision: float) -> bool:
+STRICT_ABS_FLOOR = 1e-12
+METADATA_PRECISION = 1e-6
+_STRICT_INT = re.compile(r"[+-]?\d+")
+_STRICT_FLOAT = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?|[+-]?(nan|NaN|inf|Inf|infinity|Infinity)")
+
+
+def strict_measure(a: float, b: float, abs_floor: float = STRICT_ABS_FLOOR) -> float:
+    """msc-diff strict mode (crates/diff DiffConfig::strict): |a-b| / max(|a|,|b|); 0 when |a-b| <= floor or
+    both NaN; inf for NaN against a number or a non-finite ratio."""
+    if math.isnan(a) or math.isnan(b):
+        return 0.0 if (math.isnan(a) and math.isnan(b)) else math.inf
+    if a == b:
+        return 0.0
+    d = abs(a - b)
+    if d <= abs_floor:
+        return 0.0
+    m = d / max(abs(a), abs(b))
+    return m if math.isfinite(m) else math.inf
+
+
+def values_equal(a: str, b: str, precision: float = METADATA_PRECISION) -> bool:
+    """Tier A value equality (strict): identical strings; else two integers must be equal; else two full-string
+    floats must satisfy strict_measure <= precision; anything else is a string compare."""
+    if a == b:
+        return True
+    if _STRICT_INT.fullmatch(a) and _STRICT_INT.fullmatch(b):
+        return int(a) == int(b)
+    if _STRICT_FLOAT.fullmatch(a) and _STRICT_FLOAT.fullmatch(b):
+        return strict_measure(float(a), float(b)) <= precision
+    return False
+
+
+def tokens_equal(a: str, b: str, precision: float = METADATA_PRECISION) -> bool:
     """Whitespace-split both strings and compare token-wise with values_equal."""
     ta, tb = a.split(), b.split()
     return len(ta) == len(tb) and all(values_equal(x, y, precision) for x, y in zip(ta, tb))
@@ -216,15 +245,14 @@ def compare_arrays(
     b = candidate.astype(np.float64, copy=False)
     if oracle_float32:
         b = b.astype(np.float32).astype(np.float64)
+    # strict measure (see strict_measure), vectorised
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-        denom = np.minimum(np.abs(a), np.abs(b))
-        denom = np.where(denom == 0, 1.0, denom)
-        rel = np.abs(a - b) / denom
+        d = np.abs(a - b)
+        rel = d / np.maximum(np.abs(a), np.abs(b))
     both_nan = np.isnan(a) & np.isnan(b)
-    same_inf = np.isinf(a) & (a == b)
-    rel = np.where(both_nan | same_inf, 0.0, rel)
     rel = np.where(np.isnan(rel), np.inf, rel)
-    bad = np.nonzero(rel > precision + DBL_EPS)[0]
+    rel = np.where((a == b) | both_nan | (d <= STRICT_ABS_FLOOR), 0.0, rel)
+    bad = np.nonzero(rel > precision)[0]
     if bad.size == 0:
         return None
     i = int(bad[0])
@@ -254,13 +282,14 @@ class Normaliser:
     """
 
     # pwiz writes file:///Z:\in for files but file://Z:\in\<name>.d for vendor directories (Bruker, Waters)
-    WINE_PREFIXES = ("file:///Z:\\in", "file:///Z:/in", "file://Z:\\in", "file://Z:/in", "Z:\\in", "file:///in")
+    WINE_PREFIXES = ("file:///Z:\\in", "file:///Z:/in", "file://Z:\\in", "file://Z:/in", "Z:\\in")
 
     def __init__(self, prefixes=()):
         ps = set(self.WINE_PREFIXES)
-        for p in prefixes:
+        for p in prefixes:  # exact staging `in` paths only
             p = str(p).rstrip("/")
             ps.add("file://" + p)
+            ps.add("file:///" + p)  # POSIX pwiz form: "file:///" + absolute path -> file:////home/...
             ps.add(p)
         self.prefixes = sorted(ps, key=len, reverse=True)
 

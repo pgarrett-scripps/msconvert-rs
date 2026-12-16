@@ -7,7 +7,6 @@ when the oracle has an index."""
 from __future__ import annotations
 
 import base64
-import hashlib
 import re
 import zlib
 from itertools import zip_longest
@@ -126,47 +125,26 @@ def is_indexed(path: Path) -> bool:
 
 
 def validate_index(path: Path) -> list[str]:
-    if str(path).endswith(".gz"):
-        return []
-    problems = []
-    data = Path(path).read_bytes()
-    m = re.search(rb"<indexOffset>(\d+)</indexOffset>", data)
-    if not m:
-        return ["no <indexOffset>"]
-    io = int(m.group(1))
-    if not data[io:].startswith(b"<index"):
-        problems.append(f"indexOffset {io} does not point at <index")
-    for mo in re.finditer(rb'<offset id="(\d+)"\s*>(\d+)</offset>', data[io:]):
-        pos = int(mo.group(2))
-        head = data[pos : pos + 64]
-        if not re.match(rb'<scan num="' + mo.group(1) + rb'"', head):
-            problems.append(f"offset {pos} for scan {mo.group(1).decode()} does not point at that <scan")
-            if len(problems) > 10:
-                break
-    ms = re.search(rb"<sha1>([0-9a-f]{40})</sha1>", data)
-    if not ms:
-        problems.append("no <sha1>")
-    else:
-        h = hashlib.sha1(data[: ms.start() + len(b"<sha1>")]).hexdigest()
-        if h != ms.group(1).decode():
-            problems.append(f"sha1 {ms.group(1).decode()} != computed {h}")
-    return problems
+    from .index import validate_mzxml
+
+    return validate_mzxml(path)
 
 
 _FILENAME_RE = re.compile(rb'(<parentFile fileName=")([^"]*)(")')
+_NUMBER_MASKS = (
+    (re.compile(rb'(<offset id="\d+"\s*>)\d+(</offset>)'), rb"\1*\2"),
+    (re.compile(rb"(<indexOffset>)\d+(</indexOffset>)"), rb"\1*\2"),
+    (re.compile(rb"(<sha1>)[0-9a-f]+(</sha1>)"), rb"\1*\2"),
+)
 
 
 def canonical_lines(path: Path, normaliser: Normaliser):
     with open_stream(path) as fh:
         for line in fh:
-            s = line.lstrip()
-            if s.startswith(b"<index ") or s.startswith(b"<indexOffset") or s.startswith(b"<sha1>"):
-                # the index block is strictly at the end; stop at its first line
-                if s.startswith(b"<index "):
-                    break
-                continue
             line = _FILENAME_RE.sub(
                 lambda m: m.group(1) + normaliser.location(m.group(2).decode("latin-1")).encode("latin-1") + m.group(3),
                 line,
             )
+            for rx, rep in _NUMBER_MASKS:
+                line = rx.sub(rep, line)
             yield line

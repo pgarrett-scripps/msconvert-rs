@@ -47,7 +47,7 @@ def _kill_running(signum=None, frame=None) -> None:
         raise SystemExit(128 + signum)
 
 
-def _install_handlers() -> None:
+def install_signal_handlers() -> None:
     global _HANDLERS_INSTALLED
     if _HANDLERS_INSTALLED or threading.current_thread() is not threading.main_thread():
         return
@@ -74,7 +74,20 @@ def run_container(argv: list[str], timeout: float) -> subprocess.CompletedProces
 
 def rmtree_any(path: Path) -> None:
     """Remove a tree that may contain root-owned files left by a killed container."""
-    shutil.rmtree(path, ignore_errors=True)
+
+    def _writable(func, p, _exc):
+        try:
+            os.chmod(os.path.dirname(p), 0o700)
+            if os.path.isdir(p) and not os.path.islink(p):
+                os.chmod(p, 0o700)
+            func(p)
+        except OSError:
+            pass
+
+    if Path(path).is_symlink():
+        Path(path).unlink()
+        return
+    shutil.rmtree(path, onexc=_writable) if Path(path).exists() else None
     if Path(path).exists():
         subprocess.run(
             [
@@ -97,9 +110,13 @@ class OracleInfraError(RuntimeError):
     """Docker itself failed (image missing, daemon down); never cached."""
 
 
-def cell_key_hash(input_name: str, args) -> str:
-    payload = json.dumps({"input": input_name, "args": list(args)}, sort_keys=True)
-    return hashlib.sha256(payload.encode()).hexdigest()[:16]
+def cell_key_hash(input_name: str, args, image: str | None = None) -> str:
+    """Cache key of one conversion. New entries include the oracle image; entries written before the image was
+    part of the key (image=None) are still found when their meta.json names the same image."""
+    payload = {"input": input_name, "args": list(args)}
+    if image is not None:
+        payload["image"] = image
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
 @dataclass
@@ -121,17 +138,35 @@ class OracleResult:
 
 
 def cache_dir_for(input_sha: str, input_name: str, args) -> Path:
+    return config.ORACLE_CACHE / input_sha / cell_key_hash(input_name, args, config.ORACLE_IMAGE)
+
+
+def _legacy_dir_for(input_sha: str, input_name: str, args) -> Path:
     return config.ORACLE_CACHE / input_sha / cell_key_hash(input_name, args)
+
+
+def lookup(input_sha: str, input_name: str, args) -> OracleResult | None:
+    for d in (cache_dir_for(input_sha, input_name, args), _legacy_dir_for(input_sha, input_name, args)):
+        meta = d / "meta.json"
+        if meta.exists():
+            m = json.loads(meta.read_text())
+            if m.get("image") == config.ORACLE_IMAGE:
+                return OracleResult(d, m)
+    return None
 
 
 def cached(cell: Cell) -> OracleResult | None:
     if not cell.fixture.sha256:
         return None
-    d = cache_dir_for(cell.fixture.sha256, cell.fixture.local_path.name, cell.args)
-    meta = d / "meta.json"
-    if meta.exists():
-        return OracleResult(d, json.loads(meta.read_text()))
-    return None
+    return lookup(cell.fixture.sha256, cell.fixture.local_path.name, cell.args)
+
+
+def verify_input(cell: Cell, path: Path) -> None:
+    """Inputs outside the harness caches (~/Data) can change under us: re-check their SHA-256 (stat-cached)."""
+    if cell.fixture.sha256 and not str(path.resolve()).startswith(str(config.CACHE_ROOT)):
+        got = input_sha256(path)
+        if got != cell.fixture.sha256:
+            raise OracleInfraError(f"{cell.fixture.id}: input sha256 {got} != manifest {cell.fixture.sha256}")
 
 
 def wine_argv(input_name: str, args) -> list[str]:
@@ -170,8 +205,11 @@ def run_oracle(cell: Cell, cpus: float = 1, force: bool = False, timeout: float 
     path = ensure_local(fx)
     sha = fx.sha256 or input_sha256(path)
     final = cache_dir_for(sha, path.name, cell.args)
-    if not force and (final / "meta.json").exists():
-        return OracleResult(final, json.loads((final / "meta.json").read_text()))
+    if not force:
+        hit = lookup(sha, path.name, cell.args)
+        if hit is not None:
+            return hit
+    verify_input(cell, path)
 
     final.parent.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=final.name + ".", dir=final.parent))
@@ -179,7 +217,7 @@ def run_oracle(cell: Cell, cpus: float = 1, force: bool = False, timeout: float 
     out.mkdir()
     inner = wine_argv(path.name, cell.args)
     argv = docker_argv(path.parent.resolve(), out, "msconvert", inner, cpus)
-    _install_handlers()
+    install_signal_handlers()
     t0 = time.time()
     try:
         proc = run_container(argv, timeout)

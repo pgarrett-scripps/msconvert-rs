@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .common import METADATA_PRECISION as META
 from .common import Normaliser, Report, TooManyDifferences, compare_arrays, tokens_equal, values_equal
 from .xmlnode import open_stream
 
@@ -101,7 +102,7 @@ def compare_mgf(oracle: Path, candidate: Path, precision: float, normaliser: Nor
             if ka != kb:
                 rep.add(path, "field keys differ", ka, kb)
             for (k, va), (_, vb) in zip(a["fields"], b["fields"]):
-                if va != vb and not tokens_equal(va, vb, precision):
+                if va != vb and not tokens_equal(va, vb, META):
                     rep.add(f"{path}/{k}", "field value differs", va, vb)
             _peaks_compare(rep, path, a["peaks"], b["peaks"], precision)
     except TooManyDifferences:
@@ -161,7 +162,7 @@ def compare_msn(oracle: Path, candidate: Path, precision: float, normaliser: Nor
             for xa, xb in zip(la, lb):
                 if xa == xb:
                     continue
-                if len(xa) != len(xb) or not all(values_equal(p, q, precision) for p, q in zip(xa, xb)):
+                if len(xa) != len(xb) or not all(values_equal(p, q, META) for p, q in zip(xa, xb)):
                     rep.add(
                         f"{path}/{xa[0]}" + (f" {xa[1]}" if xa[0] == "I" and len(xa) > 1 else ""),
                         "line differs",
@@ -259,7 +260,7 @@ def compare_cms(oracle: Path, candidate: Path, precision: float, normaliser: Nor
                 else:
                     if f in _FLOAT32_FIELDS:
                         y = float(np.float32(y))
-                    ok = compare_arrays(np.array([x]), np.array([y]), precision) is None
+                    ok = compare_arrays(np.array([x]), np.array([y]), META) is None
                 if not ok:
                     rep.add(f"{path}/{f}", "field differs", x, y)
             for name in ("charges", "ez"):
@@ -267,7 +268,7 @@ def compare_cms(oracle: Path, candidate: Path, precision: float, normaliser: Nor
                     rep.add(f"{path}/{name}", "count differs", len(a[name]), len(b[name]))
                     continue
                 for k, (x, y) in enumerate(zip(a[name], b[name])):
-                    if x[0] != y[0] or compare_arrays(np.array(x[1:], float), np.array(y[1:], float), precision):
+                    if x[0] != y[0] or compare_arrays(np.array(x[1:], float), np.array(y[1:], float), META):
                         rep.add(f"{path}/{name}[{k}]", "differs", x, y)
             for name, f32 in (("mz", False), ("intensity", True)):
                 res = compare_arrays(a[name], b[name], precision, oracle_float32=f32)
@@ -322,7 +323,7 @@ def compare_text(oracle: Path, candidate: Path, precision: float, normaliser: No
             sb = re.split(r"[,\s]+", b.strip())
             ia = len(a) - len(a.lstrip())
             ib = len(b) - len(b.lstrip())
-            if ia != ib or len(sa) != len(sb) or not all(values_equal(x, y, precision) for x, y in zip(sa, sb)):
+            if ia != ib or len(sa) != len(sb) or not all(values_equal(x, y, META) for x, y in zip(sa, sb)):
                 rep.add(f"/line[{i + 1}]", "line differs", a, b)
     except TooManyDifferences:
         pass
