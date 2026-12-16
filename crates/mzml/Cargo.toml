@@ -10,7 +10,12 @@ msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
 msc-numcodec = { path = "../numcodec" }
 msc-io = { path = "../io" }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+tempfile = "3"
 sha1 = "0.11"
 
 [dev-dependencies]
+quick-xml = "0.41"
+base64 = "0.22"
 roxmltree = "0.21"
+msc-diff = { path = "../diff" }
