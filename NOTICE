@@ -25,3 +25,9 @@ repository, commit and SPDX licence.
   microsoft/STL (https://github.com/microsoft/STL) commit 7581ffdf333eb8d85f5daf254687a0cc332f9336,
   stl/inc/algorithm and stl/inc/__msvc_heap_algorithms.hpp, Copyright (c) Microsoft Corporation,
   Apache-2.0 WITH LLVM-exception
+- crates/filters/src/spectrum/demultiplex/nnls.rs: Eigen NNLS (unsupported/Eigen/NNLS), Copyright (C) 2013 Hannes Matuschek,
+  MPL-2.0, as carried in ProteoWizard libraries/Eigen/nnls.h at ed8dc8a. This file remains under MPL-2.0
+  (https://mozilla.org/MPL/2.0/); its source is this file.
+- crates/filters/src/spectrum/demultiplex/spline.rs: cubic spline from ProteoWizard libraries/CSpline at ed8dc8a,
+  Copyright James Bremner, modified BSD licence with attribution.
+- crates/filters/src/spectrum/msvc_sort.rs: microsoft/STL std::sort algorithm (Apache-2.0 WITH LLVM-exception)
