@@ -8,8 +8,12 @@
 //! rebuilt by scanning the file and the read is retried once. Unlike pwiz (whose
 //! `recreate()` re-reads the same `<indexList>` and so repeats a bad offset), the
 //! rebuilt index is always a scan, and the identity check also compares the
-//! native id. The scanned index replaces the original for every later call;
-//! identities handed out before stay valid (both indexes are kept).
+//! native id. As in pwiz, the `index` attribute must match the position only
+//! when the offsets come from `<indexList>`; with a scanned index (unindexed
+//! files, or after a rescan) the native id alone is checked, and the returned
+//! identity always carries the list position. The scanned index replaces the
+//! original for every later call; identities handed out before stay valid (both
+//! indexes are kept).
 
 use crate::read::handlers::{BinaryDataFlag, HChromatogram, HSpectrum, resolve_spectrum};
 use crate::read::index::Index;
@@ -113,7 +117,9 @@ impl Shared {
                 Error::runtime("[SpectrumList_mzML::spectrum()] Index out of bounds.")
             })?;
             self.read_spectrum(identity, flag).and_then(|s| {
-                if s.identity.index != index || s.identity.id != identity.id {
+                if (s.identity.index != index && idx.from_index_list)
+                    || s.identity.id != identity.id
+                {
                     Err(Error::runtime(
                         "[SpectrumList_mzML::spectrum()] Index entry points to the wrong spectrum.",
                     ))
@@ -142,6 +148,8 @@ impl Shared {
                 s
             }
         };
+        // the list position is the index (the attribute may be 1-based or have gaps)
+        s.identity.index = index;
         resolve_spectrum(&mut s, &self.referents)?;
         Ok(s)
     }
@@ -155,7 +163,9 @@ impl Shared {
                 Error::runtime("[ChromatogramList_mzML::chromatogram()] Index out of bounds.")
             })?;
             self.read_chromatogram(identity, flag).and_then(|c| {
-                if c.identity.index != index || c.identity.id != identity.id {
+                if (c.identity.index != index && idx.from_index_list)
+                    || c.identity.id != identity.id
+                {
                     Err(Error::runtime(
                         "[ChromatogramList_mzML::chromatogram()] Index entry points to the wrong chromatogram.",
                     ))
@@ -183,6 +193,7 @@ impl Shared {
                 c
             }
         };
+        c.identity.index = index;
         c.resolve(&self.referents)?;
         Ok(c)
     }

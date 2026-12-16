@@ -5,7 +5,8 @@
 //! for arrays an independent decoder can read (32/64-bit floats and integers,
 //! uncompressed or zlib, no numpress or prediction).
 //!
-//! Corpus locations (missing ones are skipped; the test fails only if none exist):
+//! Corpus locations (missing ones are skipped; the test fails if none exist unless
+//! `MSC_MZML_CORPUS_OPTIONAL` is set). A gzip copy of the first file is checked too:
 //! - `~/.cache/msconvert-rs/pwiz/pwiz/data/vendor_readers/*/Reader_*_Test.data/**/*.mzML`
 //! - `~/.cache/msconvert-rs/fixtures/**/*.mzML` (tarballs extracted by the parity agent
 //!   and to `fixtures/pwiz-corpus/`)
@@ -62,7 +63,13 @@ fn attr(e: &BytesStart, name: &str) -> Option<String> {
 
 /// Independent parse of the whole document.
 fn parse_independently(path: &Path) -> XDoc {
-    let mut r = quick_xml::Reader::from_file(path).expect("open");
+    let f = std::fs::File::open(path).expect("open");
+    let inner: Box<dyn Read> = if path.to_string_lossy().ends_with(".gz") {
+        Box::new(flate2::read::MultiGzDecoder::new(f))
+    } else {
+        Box::new(f)
+    };
+    let mut r = quick_xml::Reader::from_reader(std::io::BufReader::new(inner));
     let mut doc = XDoc::default();
     let mut stack: Vec<String> = Vec::new();
     let mut buf = Vec::new();
@@ -354,11 +361,7 @@ fn check_file(path: &Path) -> std::result::Result<String, String> {
     let msd = reader
         .read(p, &head, 0, &msc_io::ReaderConfig::default())
         .map_err(|e| format!("open: {e}"))?;
-    let x = if p.ends_with(".gz") {
-        return Ok("gz (counts only)".into());
-    } else {
-        parse_independently(path)
-    };
+    let x = parse_independently(path);
 
     if msd.file_description.source_file_ptrs.len() != x.source_files + 1 {
         return Err(format!(
@@ -465,9 +468,34 @@ fn read_pwiz_corpus() {
         collect(&root, &mut files, false);
     }
     if files.is_empty() {
-        eprintln!("no corpus found under {:?}; skipping", corpus_roots());
+        assert!(
+            std::env::var_os("MSC_MZML_CORPUS_OPTIONAL").is_some(),
+            "no corpus found under {:?}; extract it (see the module docs) or set MSC_MZML_CORPUS_OPTIONAL=1",
+            corpus_roots()
+        );
+        eprintln!("no corpus found; skipped (MSC_MZML_CORPUS_OPTIONAL)");
         return;
     }
+    // a gzip copy of the first corpus file, checked against the plain parse
+    let gz_dir = std::env::temp_dir().join(format!("msc-mzml-corpus-gz-{}", std::process::id()));
+    std::fs::create_dir_all(&gz_dir).unwrap();
+    let first = files
+        .iter()
+        .find(|f| !f.to_string_lossy().ends_with(".gz"))
+        .unwrap();
+    let gz = gz_dir.join(format!(
+        "{}.gz",
+        first.file_name().unwrap().to_string_lossy()
+    ));
+    {
+        let mut e = flate2::write::GzEncoder::new(
+            std::fs::File::create(&gz).unwrap(),
+            flate2::Compression::fast(),
+        );
+        std::io::copy(&mut std::fs::File::open(first).unwrap(), &mut e).unwrap();
+        e.finish().unwrap();
+    }
+    files.push(gz.clone());
     let mut failures = Vec::new();
     for f in &files {
         match check_file(f) {
@@ -483,5 +511,6 @@ fn read_pwiz_corpus() {
         files.len() - failures.len(),
         failures.len()
     );
+    std::fs::remove_dir_all(&gz_dir).ok();
     assert!(failures.is_empty(), "{failures:#?}");
 }

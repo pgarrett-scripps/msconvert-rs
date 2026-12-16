@@ -270,6 +270,9 @@ pub(crate) struct XmlReader<R: BufRead> {
     buf: Vec<u8>,
     /// Offset of a `<` already consumed whose tag is still to be read.
     pending_tag: Option<u64>,
+    /// Whether the current handler wants character data; when false, text is
+    /// skipped without being copied (most of an mzML file is base64 text).
+    want_text: bool,
 }
 
 impl<R: BufRead> XmlReader<R> {
@@ -280,6 +283,7 @@ impl<R: BufRead> XmlReader<R> {
             pos: start,
             buf: Vec::with_capacity(1 << 12),
             pending_tag: None,
+            want_text: true,
         }
     }
 
@@ -311,6 +315,13 @@ impl<R: BufRead> XmlReader<R> {
                 }
                 continue;
             }
+            if !self.want_text {
+                if !self.skip_until_lt()? {
+                    return Ok(Event::Eof);
+                }
+                self.pending_tag = Some(self.pos - 1);
+                continue;
+            }
             // text up to the next tag
             let text_start = self.pos;
             let mut text = std::mem::take(&mut self.buf);
@@ -334,6 +345,27 @@ impl<R: BufRead> XmlReader<R> {
             self.buf = text;
             if let Some(e) = event {
                 return Ok(e);
+            }
+        }
+    }
+
+    /// Consumes input through the next `<` without copying; false at end of input.
+    fn skip_until_lt(&mut self) -> Result<bool> {
+        loop {
+            let (found, n) = {
+                let b = self.r.fill_buf().map_err(io_err)?;
+                if b.is_empty() {
+                    return Ok(false);
+                }
+                match b.iter().position(|&c| c == b'<') {
+                    Some(i) => (true, i + 1),
+                    None => (false, b.len()),
+                }
+            };
+            self.r.consume(n);
+            self.pos += n as u64;
+            if found {
+                return Ok(true);
             }
         }
     }
@@ -562,6 +594,7 @@ fn run<R: BufRead, H: Handler<R>>(
     let mut owned;
     let mut next_tag = first;
     loop {
+        x.want_text = h.parse_characters();
         let tag: &Tag = match next_tag.take() {
             Some(t) => t,
             None => match x.next()? {

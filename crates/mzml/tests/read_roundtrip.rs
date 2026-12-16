@@ -118,7 +118,11 @@ fn corpus_files() -> Vec<PathBuf> {
 fn corpus_read_write_read() {
     let files = corpus_files();
     if files.is_empty() {
-        eprintln!("no corpus; skipping");
+        assert!(
+            std::env::var_os("MSC_MZML_CORPUS_OPTIONAL").is_some(),
+            "no corpus found; extract it or set MSC_MZML_CORPUS_OPTIONAL=1"
+        );
+        eprintln!("no corpus found; skipped (MSC_MZML_CORPUS_OPTIONAL)");
         return;
     }
     let mut failures = Vec::new();

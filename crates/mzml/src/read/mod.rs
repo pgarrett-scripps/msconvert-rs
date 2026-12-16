@@ -29,19 +29,17 @@ mod source;
 pub use lists::{ChromatogramListMzML, SpectrumListMzML};
 pub use sax::xml_root_element;
 
+use crate::write::{PWIZ_VERSION, get_software_pwiz};
 use handlers::{HIndexedMzML, HMSData};
 use index::Index;
 use lists::Shared;
 use msc_io::{Error as IoError, Reader, ReaderConfig, Result as IoResult};
-use msc_model::cv::{MS_Conversion_to_mzML, MS_pwiz};
+use msc_model::cv::MS_Conversion_to_mzML;
 use msc_model::*;
 use sax::{XmlReader, parse};
 use source::{GZIP_MAGIC, Source, decompressed_head};
 use std::path::Path;
 use std::sync::Arc;
-
-/// ProteoWizard version reported by the clone (pwiz `Version::str()`).
-pub const PWIZ_VERSION: &str = "3.0.26121";
 
 /// Maps the model's runtime errors (pwiz `runtime_error`) to malformed-input errors.
 fn io_error(e: Error) -> IoError {
@@ -166,42 +164,32 @@ fn open(path: &Path, common_metadata: bool) -> Result<MSData> {
     Ok(msd)
 }
 
-/// pwiz `getSoftwarePwiz`: the existing pwiz software of this version, or a new
-/// `pwiz_<version>` entry appended to `software_ptrs`.
-pub fn software_pwiz(software_ptrs: &mut Vec<SoftwarePtr>) -> SoftwarePtr {
-    if let Some(s) = software_ptrs
-        .iter()
-        .find(|s| s.params.has_cv_param(MS_pwiz) && s.version == PWIZ_VERSION)
-    {
-        return s.clone();
-    }
-    let mut sp = Software::new(format!("pwiz_{PWIZ_VERSION}"));
-    sp.params.set_cv(MS_pwiz);
-    sp.version = PWIZ_VERSION.to_string();
-    let sp = Arc::new(sp);
-    software_ptrs.push(sp.clone());
-    sp
-}
-
 /// pwiz `fillInCommonMetadata` (DefaultReaderList.cpp): appends the input file as a
 /// source file, resets the CV list, adds the pwiz software and fills empty ids.
 /// Returns the `pwiz_Reader_conversion` data processing, which pwiz hands to the
 /// spectrum and chromatogram lists (`setDataProcessingPtr`); readers attach it
 /// when building their lists.
 ///
-/// The source file location is `"file:///"` + the absolute parent directory, as
-/// pwiz's POSIX build writes it (the Windows oracle writes `file:///C:\...`).
+/// The source file location is `"file:///"` + the parent directory made absolute
+/// without normalisation, as pwiz's POSIX build writes it (the Windows oracle writes
+/// `file:///C:\...`); for a bare file name the working directory is used.
 pub fn fill_in_common_metadata(filename: &str, msd: &mut MSData) -> DataProcessingPtr {
     let p = Path::new(filename);
     let name = p
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
+    // BFS_COMPLETE: an absolute parent as is, else cwd joined with it, without
+    // normalisation ("./a.mzML" gives "<cwd>/."). For a bare file name pwiz's POSIX
+    // build writes "file:///"; the clone writes the working directory instead.
     let parent = p.parent().unwrap_or(Path::new(""));
-    let complete = if parent.as_os_str().is_empty() {
-        std::env::current_dir().unwrap_or_default()
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let complete = if parent.is_absolute() {
+        parent.to_path_buf()
+    } else if parent.as_os_str().is_empty() {
+        cwd
     } else {
-        std::path::absolute(parent).unwrap_or_else(|_| parent.to_path_buf())
+        cwd.join(parent)
     };
     let source_file = SourceFile::new(
         name.clone(),
@@ -212,7 +200,7 @@ pub fn fill_in_common_metadata(filename: &str, msd: &mut MSData) -> DataProcessi
         .source_file_ptrs
         .push(Arc::new(source_file));
     msd.cvs = default_cv_list();
-    let software = software_pwiz(&mut msd.software_ptrs);
+    let software = get_software_pwiz(&mut msd.software_ptrs, PWIZ_VERSION);
 
     let mut dp = DataProcessing::new("pwiz_Reader_conversion");
     let mut pm = ProcessingMethod {

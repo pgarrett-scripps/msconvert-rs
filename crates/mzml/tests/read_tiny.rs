@@ -8,7 +8,7 @@
 
 use msc_io::Reader;
 use msc_model::*;
-use msc_mzml::read::{ReaderMzML, read_mzml};
+use msc_mzml::read::{ReaderMzML, fill_in_common_metadata, read_mzml};
 use msc_numcodec::{Compression, Config, Numpress, Precision, accession, encode};
 use std::io::Write;
 use std::path::PathBuf;
@@ -406,8 +406,13 @@ fn offsets(doc: &str, tag: &str) -> Vec<(usize, String)> {
 }
 
 fn tiny(indexed: bool) -> String {
+    tiny_with(indexed, |b| b)
+}
+
+/// tiny with `edit` applied to the `<mzML>` body before the index is computed.
+fn tiny_with(indexed: bool, edit: impl Fn(String) -> String) -> String {
     let header = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n";
-    let body = tiny_body();
+    let body = edit(tiny_body());
     if !indexed {
         return format!("{header}{body}\n");
     }
@@ -1177,4 +1182,80 @@ fn xml_syntax() {
     let path = write_file("syntax.mzML", doc.as_bytes());
     let msd = read_mzml(&path).unwrap();
     assert_eq!(msd.run.params.cv_params[0].value, "a>b \"q\" 's' A");
+}
+
+/// Rewrites every `<spectrum index="N"` / `<chromatogram index="N"` with `f(N)`.
+fn renumber(body: String, f: fn(usize) -> usize) -> String {
+    let mut out = String::new();
+    let mut rest = body.as_str();
+    loop {
+        let next = ["<spectrum index=\"", "<chromatogram index=\""]
+            .iter()
+            .filter_map(|t| rest.find(t).map(|i| (i, t.len())))
+            .min();
+        let Some((i, len)) = next else {
+            out.push_str(rest);
+            return out;
+        };
+        out.push_str(&rest[..i + len]);
+        rest = &rest[i + len..];
+        let end = rest.find('"').unwrap();
+        out.push_str(&f(rest[..end].parse().unwrap()).to_string());
+        rest = &rest[end..];
+    }
+}
+
+/// pwiz accepts `index` attributes that are not the position (1-based, gaps) when
+/// it reads through a scanned index; identities carry the list position.
+#[test]
+fn index_attributes_not_positions() {
+    let one_based: fn(usize) -> usize = |n| n + 1;
+    let gapped: fn(usize) -> usize = |n| 10 * n + 3;
+    for (name, f) in [("one-based", one_based), ("gapped", gapped)] {
+        for indexed in [true, false] {
+            let doc = tiny_with(indexed, |b| renumber(b, f));
+            assert!(doc.contains(&format!("<spectrum index=\"{}\"", f(0))));
+            let path = write_file(&format!("renumbered-{name}-{indexed}.mzML"), doc.as_bytes());
+            let msd = read_mzml(&path).unwrap();
+            let sl = msd.run.spectrum_list_ptr.clone().unwrap();
+            assert_eq!(sl.size(), 5);
+            // twice: before and after any rescan
+            for _ in 0..2 {
+                for i in 0..5 {
+                    for bin in [false, true] {
+                        let s = sl.spectrum(i, bin).unwrap();
+                        assert_eq!(s.identity.index, i, "{name} indexed={indexed}");
+                        assert_eq!(s.identity.id, sl.spectrum_identity(i).unwrap().id);
+                        assert_eq!(sl.spectrum_identity(i).unwrap().index, i);
+                    }
+                }
+            }
+            assert_eq!(sl.spectrum(1, true).unwrap().identity.id, "scan=20");
+            assert_eq!(sl.find("scan=21"), 2);
+            let cl = msd.run.chromatogram_list_ptr.clone().unwrap();
+            for i in 0..2 {
+                let c = cl.chromatogram(i, true).unwrap();
+                assert_eq!(c.identity.index, i);
+                assert_eq!(c.identity.id, cl.chromatogram_identity(i).unwrap().id);
+            }
+        }
+    }
+}
+
+/// Source file location for relative inputs: cwd joined with the parent, not normalised.
+#[test]
+fn source_file_location_relative() {
+    let cwd = std::env::current_dir().unwrap();
+    for (input, dir) in [
+        ("foo.mzML", cwd.clone()),
+        ("./foo.mzML", cwd.join(".")),
+        ("../x/foo.mzML", cwd.join("../x")),
+        ("/abs/dir/foo.mzML", PathBuf::from("/abs/dir")),
+    ] {
+        let mut msd = MSData::new();
+        fill_in_common_metadata(input, &mut msd);
+        let sf = msd.file_description.source_file_ptrs.last().unwrap();
+        assert_eq!(sf.name, "foo.mzML");
+        assert_eq!(sf.location, format!("file:///{}", dir.display()), "{input}");
+    }
 }

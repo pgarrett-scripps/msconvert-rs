@@ -7,8 +7,12 @@
 //! reads `.gz` content with a seekable gzip decoder so the index offsets (which
 //! refer to the uncompressed text) can be followed. Here a gzip input is
 //! decompressed once into an anonymous temporary file in the system temp
-//! directory (`std::env::temp_dir()`, removed automatically when the reader is
-//! dropped), and all offsets refer to that file. Reads use positioned I/O
+//! directory (`$TMPDIR` if set, else `std::env::temp_dir()`; the file is unlinked
+//! at creation, so it disappears when the reader is dropped), and all offsets refer
+//! to that file. The whole file is decompressed at open even for a header-only
+//! read: the index (`<indexList>` sits at the end of the file, and the fallback
+//! scan covers all of it) is built at open, as pwiz does, and the lazy lists need
+//! random access afterwards. Reads use positioned I/O
 //! (`pread`), so the file can be shared between threads without a lock.
 
 use crate::read::sax::io_err;
@@ -16,6 +20,15 @@ use msc_model::{Error, Result};
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
+
+/// Directory for the decompressed copy of a gzip input: `$TMPDIR` if set, else
+/// `std::env::temp_dir()`.
+fn temp_dir() -> std::path::PathBuf {
+    match std::env::var_os("TMPDIR") {
+        Some(d) if !d.is_empty() => d.into(),
+        _ => std::env::temp_dir(),
+    }
+}
 
 /// gzip magic bytes.
 pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
@@ -41,7 +54,7 @@ impl Source {
         let file = if n == 2 && magic == GZIP_MAGIC {
             let src = File::open(path).map_err(io_err)?;
             let mut decoder = flate2::read::MultiGzDecoder::new(BufReader::new(src));
-            let mut tmp = tempfile::tempfile().map_err(|e| {
+            let mut tmp = tempfile::tempfile_in(temp_dir()).map_err(|e| {
                 Error::Runtime(format!(
                     "[Reader_mzML::read] cannot create temporary file for gzip input: {e}"
                 ))
