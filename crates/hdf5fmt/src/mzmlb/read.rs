@@ -23,8 +23,8 @@ use crate::h5::HDF5_SIGNATURE;
 use msc_io::{Error as IoError, Reader, ReaderConfig, Result as IoResult};
 use msc_model::cv::{
     CVID, MS_binary_data_compression_type, MS_binary_data_type, MS_external_HDF5_dataset,
-    MS_external_array_length, MS_external_offset, MS_intensity_array, MS_m_z_array,
-    MS_time_array, MS_wavelength_array, cv_is_a, cv_term_info_by_id,
+    MS_external_array_length, MS_external_offset, MS_intensity_array, MS_m_z_array, MS_time_array,
+    MS_wavelength_array, cv_is_a, cv_term_info_by_id,
 };
 use msc_model::*;
 use msc_numcodec::{ArrayKind, Format, Numpress, TermClass};
@@ -110,21 +110,29 @@ impl ArrayXml {
 
 /// Parses the `<binaryDataArray>` elements of the spectrum or chromatogram element starting
 /// at `offset` in the XML.
-fn parse_arrays(xml: &std::fs::File, offset: u64, element: &[u8]) -> msc_model::Result<Vec<ArrayXml>> {
+fn parse_arrays(
+    xml: &std::fs::File,
+    offset: u64,
+    element: &[u8],
+) -> msc_model::Result<Vec<ArrayXml>> {
     use quick_xml::events::Event;
     let mut f = xml.try_clone().map_err(|e| rt(e.to_string()))?;
-    f.seek(SeekFrom::Start(offset)).map_err(|e| rt(e.to_string()))?;
+    f.seek(SeekFrom::Start(offset))
+        .map_err(|e| rt(e.to_string()))?;
     let mut r = quick_xml::Reader::from_reader(BufReader::with_capacity(1 << 16, f));
     let mut buf = Vec::new();
     let mut arrays = Vec::new();
     let mut current: Option<ArrayXml> = None;
     let mut depth = 0usize;
     let attr = |e: &quick_xml::events::BytesStart, name: &[u8]| -> Option<String> {
-        e.attributes().flatten().find(|a| a.key.as_ref() == name).map(|a| {
-            a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
-                .map(|v| v.into_owned())
-                .unwrap_or_else(|_| String::from_utf8_lossy(&a.value).into_owned())
-        })
+        e.attributes()
+            .flatten()
+            .find(|a| a.key.as_ref() == name)
+            .map(|a| {
+                a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                    .map(|v| v.into_owned())
+                    .unwrap_or_else(|_| String::from_utf8_lossy(&a.value).into_owned())
+            })
     };
     loop {
         let ev = r
@@ -220,8 +228,10 @@ impl Shared {
             for r in &ax.group_refs {
                 if let Some(g) = self.groups.iter().find(|g| g.id == *r) {
                     for p in &g.params.cv_params {
-                        ax.terms
-                            .push((msc_model::cv::cv_term_info(p.cvid).id.to_string(), p.value.clone()));
+                        ax.terms.push((
+                            msc_model::cv::cv_term_info(p.cvid).id.to_string(),
+                            p.value.clone(),
+                        ));
                     }
                 }
             }
@@ -234,11 +244,17 @@ impl Shared {
             let dataset = ax.value(MS_external_HDF5_dataset).map(str::to_string);
             let length = ax
                 .value(MS_external_array_length)
-                .map(|v| v.parse::<usize>().map_err(|_| rt(format!("[mzMLb] bad external array length \"{v}\""))))
+                .map(|v| {
+                    v.parse::<usize>()
+                        .map_err(|_| rt(format!("[mzMLb] bad external array length \"{v}\"")))
+                })
                 .transpose()?;
             let ext_offset = ax
                 .value(MS_external_offset)
-                .map(|v| v.parse::<u64>().map_err(|_| rt(format!("[mzMLb] bad external offset \"{v}\""))))
+                .map(|v| {
+                    v.parse::<u64>()
+                        .map_err(|_| rt(format!("[mzMLb] bad external offset \"{v}\"")))
+                })
                 .transpose()?
                 .unwrap_or(0);
             let (pc, data) = match kind {
@@ -273,9 +289,12 @@ impl Shared {
             match data {
                 Data::Float(v) => {
                     if config.numpress != Numpress::None {
-                        let bytes = conn
-                            .read_opaque(&dataset, ax.encoded_length)
-                            .map_err(io_to_model)?;
+                        let bytes = if ax.encoded_length > 0 {
+                            conn.read_opaque(&dataset, ax.encoded_length)
+                                .map_err(io_to_model)?
+                        } else {
+                            Vec::new()
+                        };
                         let mut cfg = config.clone();
                         cfg.format = Format::MzMLb;
                         *v = if bytes.is_empty() {
@@ -285,8 +304,10 @@ impl Shared {
                                 .decode(&bytes, None)
                                 .map_err(|e| rt(e.to_string()))?
                         };
-                    } else {
+                    } else if array_length > 0 {
                         *v = conn.read_f64(&dataset, array_length).map_err(io_to_model)?;
+                    } else {
+                        v.clear();
                     }
                     msc_numcodec::mzmlb::unpredict(v, config.precision, config.prediction);
                 }
@@ -297,11 +318,13 @@ impl Shared {
                         ));
                     }
                     if config.numpress != Numpress::None {
-                        return Err(rt(
-                            "[mzMLb] numpress on an integer array is not supported",
-                        ));
+                        return Err(rt("[mzMLb] numpress on an integer array is not supported"));
                     }
-                    *v = conn.read_i64(&dataset, array_length).map_err(io_to_model)?;
+                    *v = if array_length > 0 {
+                        conn.read_i64(&dataset, array_length).map_err(io_to_model)?
+                    } else {
+                        Vec::new()
+                    };
                 }
             }
         }
@@ -385,7 +408,10 @@ impl ChromatogramList for ChromatogramListMzMLb {
         _get_binary_data: bool,
     ) -> msc_model::Result<ChromatogramPtr> {
         let mut c = (*self.inner.chromatogram(index, true)?).clone();
-        let offset = self.inner.chromatogram_identity(index)?.source_file_position;
+        let offset = self
+            .inner
+            .chromatogram_identity(index)?
+            .source_file_position;
         self.shared.fill(
             offset,
             b"chromatogram",
@@ -467,11 +493,7 @@ pub fn read_mzmlb(path: &Path, common_metadata: bool) -> IoResult<MSData> {
     }
     if let Some(inner) = msd.run.chromatogram_list_ptr.take() {
         let dp = dp.or_else(|| inner.data_processing_ptr());
-        msd.run.chromatogram_list_ptr = Some(Arc::new(ChromatogramListMzMLb {
-            inner,
-            shared,
-            dp,
-        }));
+        msd.run.chromatogram_list_ptr = Some(Arc::new(ChromatogramListMzMLb { inner, shared, dp }));
     }
     Ok(msd)
 }

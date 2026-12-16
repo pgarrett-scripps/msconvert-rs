@@ -161,7 +161,11 @@ impl ConnectionMzMLb {
 
     /// pwiz `size(id)`: number of elements of dataset `id`.
     pub fn size(&mut self, id: &str) -> Result<u64> {
-        Ok(self.open_stream(id)?.dataset.as_ref().map_or(0, |d| d.size()))
+        Ok(self
+            .open_stream(id)?
+            .dataset
+            .as_ref()
+            .map_or(0, |d| d.size()))
     }
 
     /// pwiz `seek(id, 0, cur)` as the writer uses it: the current element position of a
@@ -178,9 +182,9 @@ impl ConnectionMzMLb {
     fn open_stream(&mut self, id: &str) -> Result<&mut Stream> {
         let s = self.binary.entry(id.to_string()).or_default();
         if s.dataset.is_none() {
-            s.dataset = Some(self.file.open_dataset(id, true).map_err(|_| {
+            s.dataset = Some(self.file.open_dataset(id, true).map_err(|e| {
                 Error::Malformed(format!(
-                    "[Connection_mzMLb::read()] Could not open dataset {id} for reading."
+                    "[Connection_mzMLb::read()] Could not open dataset {id} for reading. ({e})"
                 ))
             })?);
         }
@@ -225,7 +229,14 @@ impl ConnectionMzMLb {
 
     /// pwiz `write(path, buf, n, native_format, format, bytes)`: append to stream `id`,
     /// creating the dataset on first use.
-    fn write_typed(&mut self, id: &str, t: hid_t, bytes: u64, buf: *const c_void, n: u64) -> Result<()> {
+    fn write_typed(
+        &mut self,
+        id: &str,
+        t: hid_t,
+        bytes: u64,
+        buf: *const c_void,
+        n: u64,
+    ) -> Result<()> {
         let (chunk_size, level) = (self.chunk_size, self.compression_level);
         let stream = self.binary.entry(id.to_string()).or_default();
         match stream.dataset.as_mut() {
@@ -258,19 +269,43 @@ impl ConnectionMzMLb {
 
     /// pwiz `write(id, const float*, n)`.
     pub fn write_f32(&mut self, id: &str, v: &[f32]) -> Result<()> {
-        self.write_typed(id, h5::t_float(), 4, v.as_ptr() as *const c_void, v.len() as u64)
+        self.write_typed(
+            id,
+            h5::t_float(),
+            4,
+            v.as_ptr() as *const c_void,
+            v.len() as u64,
+        )
     }
     /// pwiz `write(id, const double*, n)`.
     pub fn write_f64(&mut self, id: &str, v: &[f64]) -> Result<()> {
-        self.write_typed(id, h5::t_double(), 8, v.as_ptr() as *const c_void, v.len() as u64)
+        self.write_typed(
+            id,
+            h5::t_double(),
+            8,
+            v.as_ptr() as *const c_void,
+            v.len() as u64,
+        )
     }
     /// pwiz `write(id, const long long*, n)`.
     pub fn write_i64(&mut self, id: &str, v: &[i64]) -> Result<()> {
-        self.write_typed(id, h5::t_llong(), 8, v.as_ptr() as *const c_void, v.len() as u64)
+        self.write_typed(
+            id,
+            h5::t_llong(),
+            8,
+            v.as_ptr() as *const c_void,
+            v.len() as u64,
+        )
     }
     /// pwiz `write(id, const char*, n)`.
     pub fn write_chars(&mut self, id: &str, v: &[u8]) -> Result<()> {
-        self.write_typed(id, h5::t_schar(), 1, v.as_ptr() as *const c_void, v.len() as u64)
+        self.write_typed(
+            id,
+            h5::t_schar(),
+            1,
+            v.as_ptr() as *const c_void,
+            v.len() as u64,
+        )
     }
     /// pwiz `write_opaque(id, buf, n)`.
     pub fn write_opaque(&mut self, id: &str, v: &[u8]) -> Result<()> {

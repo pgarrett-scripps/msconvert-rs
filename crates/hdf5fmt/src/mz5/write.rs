@@ -66,7 +66,10 @@ fn cv_ref(cvid: CVID, arena: &mut Arena) -> CVRefMZ5 {
     let accession = match acc {
         Some(a) => {
             let digits: String = a.chars().take_while(|c| c.is_ascii_digit()).collect();
-            digits.parse::<u64>().map(|v| v as u32).unwrap_or(NO_REF - 1)
+            digits
+                .parse::<u64>()
+                .map(|v| v as u32)
+                .unwrap_or(NO_REF - 1)
         }
         None => NO_REF - 1,
     };
@@ -333,7 +336,11 @@ impl<'a> RefWrite<'a> {
             })
             .collect();
         let source_file_ids = self.arena.list(refs);
-        let targets: Vec<ParamListMZ5> = ss.targets.iter().map(|t| self.param_list(&t.params)).collect();
+        let targets: Vec<ParamListMZ5> = ss
+            .targets
+            .iter()
+            .map(|t| self.param_list(&t.params))
+            .collect();
         let targets = self.arena.list(targets);
         let v = ScanSettingMZ5 {
             id: self.arena.s(&ss.id),
@@ -576,8 +583,11 @@ impl<'a> RefWrite<'a> {
             .iter()
             .map(|scan| {
                 let params = self.param_list(&scan.params);
-                let wins: Vec<ParamListMZ5> =
-                    scan.scan_windows.iter().map(|w| self.param_list(&w.params)).collect();
+                let wins: Vec<ParamListMZ5> = scan
+                    .scan_windows
+                    .iter()
+                    .map(|w| self.param_list(&w.params))
+                    .collect();
                 let scan_windows = self.arena.list(wins);
                 let instrument_configuration_ref_id = RefMZ5 {
                     ref_id: match &scan.instrument_configuration_ptr {
@@ -598,7 +608,8 @@ impl<'a> RefWrite<'a> {
             })
             .collect();
         let scans = self.arena.list(scans);
-        let precursors: Vec<PrecursorMZ5> = s.precursors.iter().map(|p| self.precursor(p)).collect();
+        let precursors: Vec<PrecursorMZ5> =
+            s.precursors.iter().map(|p| self.precursor(p)).collect();
         let precursors = self.arena.list(precursors);
         let products: Vec<ParamListMZ5> = s
             .products
@@ -661,7 +672,13 @@ fn write_chromatograms(
     continue_on_error: bool,
     log: &mut dyn FnMut(&str),
 ) -> Result<bool> {
-    let Some(cl) = w.msd.run.chromatogram_list_ptr.as_ref().filter(|l| l.size() > 0) else {
+    let Some(cl) = w
+        .msd
+        .run
+        .chromatogram_list_ptr
+        .as_ref()
+        .filter(|l| l.size() > 0)
+    else {
         return Ok(true);
     };
     let mut meta = Vec::new();
@@ -849,7 +866,11 @@ pub fn write_mz5_with_log(
             };
         }
         unsafe {
-            put!(DataSet::ControlledVocabulary, t.cont_vocab.id(), w.cont_vocab);
+            put!(
+                DataSet::ControlledVocabulary,
+                t.cont_vocab.id(),
+                w.cont_vocab
+            );
             put!(DataSet::FileContent, t.param_list.id(), w.file_content);
             put!(DataSet::Contact, t.param_list.id(), w.contacts);
             put!(DataSet::Run, t.run.id(), w.runs);
@@ -862,7 +883,11 @@ pub fn write_mz5_with_log(
                 t.instrument_configuration.id(),
                 w.instruments
             );
-            put!(DataSet::DataProcessing, t.data_processing.id(), w.data_processing);
+            put!(
+                DataSet::DataProcessing,
+                t.data_processing.id(),
+                w.data_processing
+            );
             put!(DataSet::CVReference, t.cv_ref.id(), w.cvrefs);
             put!(DataSet::ParamGroups, t.param_group.id(), w.param_groups);
             put!(DataSet::CVParam, t.cv_param.id(), w.cv_params);

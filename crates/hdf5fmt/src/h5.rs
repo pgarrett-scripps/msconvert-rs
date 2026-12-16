@@ -33,9 +33,50 @@ pub(crate) fn lock() -> parking_lot::ReentrantMutexGuard<'static, ()> {
     g
 }
 
+/// The innermost message of the current HDF5 error stack.
+fn error_stack_message() -> String {
+    use hdf5_sys::h5e::{H5E_direction_t, H5E_error2_t, H5Ewalk2};
+    unsafe extern "C" fn walk(
+        n: std::ffi::c_uint,
+        err: *const H5E_error2_t,
+        data: *mut c_void,
+    ) -> herr_t {
+        if n == 0 && !err.is_null() {
+            let out = unsafe { &mut *(data as *mut String) };
+            let e = unsafe { &*err };
+            let text = |p: *const std::ffi::c_char| {
+                if p.is_null() {
+                    String::new()
+                } else {
+                    unsafe { std::ffi::CStr::from_ptr(p) }
+                        .to_string_lossy()
+                        .into_owned()
+                }
+            };
+            *out = format!("{}: {}", text(e.func_name), text(e.desc));
+        }
+        0
+    }
+    let mut msg = String::new();
+    unsafe {
+        H5Ewalk2(
+            H5E_DEFAULT,
+            H5E_direction_t::H5E_WALK_UPWARD,
+            Some(walk),
+            &mut msg as *mut String as *mut c_void,
+        )
+    };
+    msg
+}
+
 fn fail(what: &str) -> Error {
+    let detail = error_stack_message();
     unsafe { H5Eclear2(H5E_DEFAULT) };
-    Error::Malformed(format!("[HDF5] {what} failed"))
+    if detail.is_empty() {
+        Error::Malformed(format!("[HDF5] {what} failed"))
+    } else {
+        Error::Malformed(format!("[HDF5] {what} failed ({detail})"))
+    }
 }
 
 fn check(r: herr_t, what: &str) -> Result<()> {
@@ -73,23 +114,23 @@ pub(crate) fn native(t: &'static hid_t) -> hid_t {
 }
 
 pub(crate) fn t_schar() -> hid_t {
-    native(&H5T_NATIVE_SCHAR)
+    native(H5T_NATIVE_SCHAR)
 }
 pub(crate) fn t_float() -> hid_t {
-    native(&H5T_NATIVE_FLOAT)
+    native(H5T_NATIVE_FLOAT)
 }
 pub(crate) fn t_double() -> hid_t {
-    native(&H5T_NATIVE_DOUBLE)
+    native(H5T_NATIVE_DOUBLE)
 }
 pub(crate) fn t_llong() -> hid_t {
-    native(&H5T_NATIVE_LLONG)
+    native(H5T_NATIVE_LLONG)
 }
 pub(crate) fn t_ushort() -> hid_t {
-    native(&H5T_NATIVE_USHORT)
+    native(H5T_NATIVE_USHORT)
 }
 /// `unsigned long` of the reference build (Windows, LLP64): 32 bits.
 pub(crate) fn t_ulong() -> hid_t {
-    native(&H5T_NATIVE_UINT)
+    native(H5T_NATIVE_UINT)
 }
 
 /// `H5Tcreate(H5T_OPAQUE, 1)`.
@@ -219,10 +260,12 @@ impl File {
         if chunk_cache {
             let probe = Hid::new(
                 unsafe { H5Dopen2(self.0.0, n.as_ptr(), H5P_DEFAULT) },
-                "H5Dopen",
-            )
-            .map_err(|_| Error::Malformed(format!("could not open dataset {name}")))?;
-            let dcpl = Hid::new(unsafe { H5Dget_create_plist(probe.0) }, "H5Dget_create_plist")?;
+                "H5Dopen(probe)",
+            )?;
+            let dcpl = Hid::new(
+                unsafe { H5Dget_create_plist(probe.0) },
+                "H5Dget_create_plist",
+            )?;
             let mut chunk: hsize_t = 0;
             unsafe { H5Pget_chunk(dcpl.0, 1, &mut chunk) };
             unsafe { H5Eclear2(H5E_DEFAULT) };
@@ -237,8 +280,7 @@ impl File {
                 "H5Pset_chunk_cache",
             )?;
         }
-        let d = Hid::new(unsafe { H5Dopen2(self.0.0, n.as_ptr(), dapl.0) }, "H5Dopen")
-            .map_err(|_| Error::Malformed(format!("could not open dataset {name}")))?;
+        let d = Hid::new(unsafe { H5Dopen2(self.0.0, n.as_ptr(), dapl.0) }, "H5Dopen")?;
         Dataset::from_hid(d)
     }
 
@@ -316,7 +358,10 @@ impl DatasetCreate {
         let pl = Hid::new(unsafe { H5Pcreate(*H5P_CLS_DATASET_CREATE) }, "H5Pcreate")?;
         if let Some(c) = self.chunk {
             let dims = [c];
-            check(unsafe { H5Pset_chunk(pl.0, 1, dims.as_ptr()) }, "H5Pset_chunk")?;
+            check(
+                unsafe { H5Pset_chunk(pl.0, 1, dims.as_ptr()) },
+                "H5Pset_chunk",
+            )?;
         }
         if self.shuffle {
             check(unsafe { H5Pset_shuffle(pl.0) }, "H5Pset_shuffle")?;
@@ -373,7 +418,13 @@ impl Dataset {
     ///
     /// # Safety
     /// `buf` must point to `count` valid elements of memory type `t`.
-    pub unsafe fn write_raw(&self, t: hid_t, pos: u64, count: u64, buf: *const c_void) -> Result<()> {
+    pub unsafe fn write_raw(
+        &self,
+        t: hid_t,
+        pos: u64,
+        count: u64,
+        buf: *const c_void,
+    ) -> Result<()> {
         if count == 0 {
             return Ok(());
         }
@@ -475,10 +526,7 @@ impl Dataset {
     pub fn write_string_attribute(&self, name: &str, value: &str, size: usize) -> Result<()> {
         let _g = lock();
         let n = cstr(name)?;
-        let space = Hid::new(
-            unsafe { H5Screate(H5S_class_t::H5S_SCALAR) },
-            "H5Screate",
-        )?;
+        let space = Hid::new(unsafe { H5Screate(H5S_class_t::H5S_SCALAR) }, "H5Screate")?;
         let t = Hid::new(unsafe { H5Tcopy(*H5T_C_S1) }, "H5Tcopy")?;
         check(unsafe { H5Tset_size(t.0, size) }, "H5Tset_size")?;
         check(
@@ -487,7 +535,14 @@ impl Dataset {
         )?;
         let a = Hid::new(
             unsafe {
-                hdf5_sys::h5a::H5Acreate2(self.id.0, n.as_ptr(), t.0, space.0, H5P_DEFAULT, H5P_DEFAULT)
+                hdf5_sys::h5a::H5Acreate2(
+                    self.id.0,
+                    n.as_ptr(),
+                    t.0,
+                    space.0,
+                    H5P_DEFAULT,
+                    H5P_DEFAULT,
+                )
             },
             "H5Acreate",
         )?;
@@ -601,7 +656,10 @@ mod tests {
     fn deflate_shuffle_fletcher_are_available() {
         let _g = lock();
         for f in [1, 2, 3] {
-            assert!(unsafe { hdf5_sys::h5z::H5Zfilter_avail(f) } > 0, "filter {f}");
+            assert!(
+                unsafe { hdf5_sys::h5z::H5Zfilter_avail(f) } > 0,
+                "filter {f}"
+            );
         }
     }
 }

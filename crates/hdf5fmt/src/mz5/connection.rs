@@ -181,7 +181,9 @@ impl Configuration {
         match v {
             DataSet::SpectrumMZ | DataSet::SpectrumIntensity => SPECTRUM_CHUNK,
             DataSet::ChomatogramTime | DataSet::ChromatogramIntensity => CHROMATOGRAM_CHUNK,
-            DataSet::SpectrumMetaData | DataSet::SpectrumBinaryMetaData | DataSet::SpectrumIndex
+            DataSet::SpectrumMetaData
+            | DataSet::SpectrumBinaryMetaData
+            | DataSet::SpectrumIndex
                 if self.deflate_level > 0 =>
             {
                 SPECTRUM_META_CHUNK
@@ -214,7 +216,11 @@ impl Configuration {
             DataSet::ChomatogramTime => self.time_double,
             _ => true,
         };
-        if double { h5::t_double() } else { h5::t_float() }
+        if double {
+            h5::t_double()
+        } else {
+            h5::t_float()
+        }
     }
 }
 
@@ -306,7 +312,13 @@ impl Connection {
         Ok(c)
     }
 
-    fn create_dataset(&self, v: DataSet, t: hdf5_sys::h5i::hid_t, size: u64, max: Option<u64>) -> Result<Dataset> {
+    fn create_dataset(
+        &self,
+        v: DataSet,
+        t: hdf5_sys::h5i::hid_t,
+        size: u64,
+        max: Option<u64>,
+    ) -> Result<Dataset> {
         let chunk = self.config.chunk_size(v);
         let dcpl = if chunk != 0 {
             DatasetCreate {
@@ -325,7 +337,13 @@ impl Connection {
     ///
     /// # Safety
     /// `data` must point to `n` elements of memory type `t`.
-    pub unsafe fn create_and_write(&self, v: DataSet, t: hdf5_sys::h5i::hid_t, n: usize, data: *const c_void) -> Result<()> {
+    pub unsafe fn create_and_write(
+        &self,
+        v: DataSet,
+        t: hdf5_sys::h5i::hid_t,
+        n: usize,
+        data: *const c_void,
+    ) -> Result<()> {
         if n == 0 {
             return Ok(());
         }

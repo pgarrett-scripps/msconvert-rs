@@ -167,9 +167,20 @@ fn readers_identify_by_content() {
     let msd = tiny();
     let a = scratch("ident.mzMLb");
     let b = scratch("ident.mz5");
-    mzmlb::write_mzmlb(&msd, a.to_str().unwrap(), &WriteConfig::default(), &mut NoProgress)
-        .unwrap();
-    mz5::write_mz5(&msd, b.to_str().unwrap(), &WriteConfig::default(), &mut NoProgress).unwrap();
+    mzmlb::write_mzmlb(
+        &msd,
+        a.to_str().unwrap(),
+        &WriteConfig::default(),
+        &mut NoProgress,
+    )
+    .unwrap();
+    mz5::write_mz5(
+        &msd,
+        b.to_str().unwrap(),
+        &WriteConfig::default(),
+        &mut NoProgress,
+    )
+    .unwrap();
     let (ha, hb) = (
         msc_io::read_head(a.to_str().unwrap(), 512).unwrap(),
         msc_io::read_head(b.to_str().unwrap(), 512).unwrap(),

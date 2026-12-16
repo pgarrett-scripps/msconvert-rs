@@ -2194,6 +2194,8 @@ version = "0.1.0"
 dependencies = [
  "hdf5-metno-sys",
  "libc",
+ "msc-cli",
+ "msc-convert",
  "msc-cv",
  "msc-diff",
  "msc-io",
@@ -2325,6 +2327,7 @@ dependencies = [
  "msc-cli",
  "msc-convert",
  "msc-filters",
+ "msc-hdf5fmt",
  "msc-io",
  "msc-mgf",
  "msc-model",

@@ -21,3 +21,5 @@ quick-xml = "0.41"
 
 [dev-dependencies]
 msc-diff = { path = "../diff" }
+msc-cli = { path = "../cli-msconvert" }
+msc-convert = { path = "../convert" }

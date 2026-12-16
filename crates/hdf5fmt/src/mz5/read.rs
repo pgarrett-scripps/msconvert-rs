@@ -175,7 +175,10 @@ impl RefRead {
         if r.ref_id == NO_REF {
             return String::new();
         }
-        self.spectrum_ids.get(&r.ref_id).cloned().unwrap_or_default()
+        self.spectrum_ids
+            .get(&r.ref_id)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// pwiz `PrecursorMZ5::fillPrecursor`.
@@ -359,8 +362,14 @@ impl SpectrumList for SpectrumListMz5 {
             let b = &self.bins[index];
             let x = s.get_mz_array().expect("set above");
             let y = s.get_intensity_array().expect("set above");
-            let xi = s.binary_data_array_ptrs.iter().position(|a| Arc::ptr_eq(a, &x));
-            let yi = s.binary_data_array_ptrs.iter().position(|a| Arc::ptr_eq(a, &y));
+            let xi = s
+                .binary_data_array_ptrs
+                .iter()
+                .position(|a| Arc::ptr_eq(a, &x));
+            let yi = s
+                .binary_data_array_ptrs
+                .iter()
+                .position(|a| Arc::ptr_eq(a, &y));
             drop((x, y));
             if let Some(xi) = xi {
                 let a = Arc::make_mut(&mut s.binary_data_array_ptrs[xi]);
@@ -504,19 +513,37 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
     let mut msd = MSData::new();
     let t = &conn.types;
 
-    msd.cvs = read_all(&conn, DataSet::ControlledVocabulary, t.cont_vocab.id(), |c: &ContVocabMZ5| unsafe {
-        Ok(CV {
-            id: from_c(c.id),
-            uri: from_c(c.uri),
-            full_name: from_c(c.fullname),
-            version: from_c(c.version),
-        })
-    })?;
-    let cvrefs = read_all(&conn, DataSet::CVReference, t.cv_ref.id(), |c: &CVRefMZ5| unsafe {
-        Ok((from_c(c.prefix), c.accession))
-    })?;
-    let cv_params = read_all(&conn, DataSet::CVParam, t.cv_param.id(), |c: &CVParamMZ5| Ok(*c))?;
-    let usr_params = read_all(&conn, DataSet::UserParam, t.user_param.id(), |c: &UserParamMZ5| Ok(*c))?;
+    msd.cvs = read_all(
+        &conn,
+        DataSet::ControlledVocabulary,
+        t.cont_vocab.id(),
+        |c: &ContVocabMZ5| unsafe {
+            Ok(CV {
+                id: from_c(c.id),
+                uri: from_c(c.uri),
+                full_name: from_c(c.fullname),
+                version: from_c(c.version),
+            })
+        },
+    )?;
+    let cvrefs = read_all(
+        &conn,
+        DataSet::CVReference,
+        t.cv_ref.id(),
+        |c: &CVRefMZ5| unsafe { Ok((from_c(c.prefix), c.accession)) },
+    )?;
+    let cv_params = read_all(
+        &conn,
+        DataSet::CVParam,
+        t.cv_param.id(),
+        |c: &CVParamMZ5| Ok(*c),
+    )?;
+    let usr_params = read_all(
+        &conn,
+        DataSet::UserParam,
+        t.user_param.id(),
+        |c: &UserParamMZ5| Ok(*c),
+    )?;
     let ref_params = read_all(&conn, DataSet::RefParam, t.ref_.id(), |c: &RefMZ5| Ok(*c))?;
 
     let mut r = RefRead {
@@ -536,9 +563,12 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
         minor_version: conn.file_info.minor_version,
     };
 
-    let pgs = read_all(&conn, DataSet::ParamGroups, t.param_group.id(), |g: &ParamGroupMZ5| unsafe {
-        Ok((from_c(g.id), g.params))
-    })?;
+    let pgs = read_all(
+        &conn,
+        DataSet::ParamGroups,
+        t.param_group.id(),
+        |g: &ParamGroupMZ5| unsafe { Ok((from_c(g.id), g.params)) },
+    )?;
     for (id, pl) in pgs {
         let mut g = ParamGroup::new(id);
         r.fill(&mut g.params, &pl).map_err(err)?;
@@ -547,7 +577,12 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
     msd.param_group_ptrs = r.param_groups.clone();
 
     // pwiz reads the Contact dataset twice
-    let contacts = read_all(&conn, DataSet::Contact, t.param_list.id(), |p: &ParamListMZ5| Ok(*p))?;
+    let contacts = read_all(
+        &conn,
+        DataSet::Contact,
+        t.param_list.id(),
+        |p: &ParamListMZ5| Ok(*p),
+    )?;
     for _ in 0..2 {
         for pl in &contacts {
             msd.file_description.contacts.push(Contact {
@@ -555,15 +590,25 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
             });
         }
     }
-    let fc = read_all(&conn, DataSet::FileContent, t.param_list.id(), |p: &ParamListMZ5| Ok(*p))?;
+    let fc = read_all(
+        &conn,
+        DataSet::FileContent,
+        t.param_list.id(),
+        |p: &ParamListMZ5| Ok(*p),
+    )?;
     if let Some(pl) = fc.first() {
         r.fill(&mut msd.file_description.file_content.params, pl)
             .map_err(err)?;
     }
 
-    let sfs = read_all(&conn, DataSet::SourceFiles, t.source_file.id(), |s: &SourceFileMZ5| unsafe {
-        Ok((from_c(s.id), from_c(s.location), from_c(s.name), s.params))
-    })?;
+    let sfs = read_all(
+        &conn,
+        DataSet::SourceFiles,
+        t.source_file.id(),
+        |s: &SourceFileMZ5| unsafe {
+            Ok((from_c(s.id), from_c(s.location), from_c(s.name), s.params))
+        },
+    )?;
     for (id, location, name, pl) in sfs {
         let mut sf = SourceFile::new(id, name, location);
         r.fill(&mut sf.params, &pl).map_err(err)?;
@@ -571,9 +616,12 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
     }
     msd.file_description.source_file_ptrs = r.source_files.clone();
 
-    let sws = read_all(&conn, DataSet::Software, t.software.id(), |s: &SoftwareMZ5| unsafe {
-        Ok((from_c(s.id), from_c(s.version), s.params))
-    })?;
+    let sws = read_all(
+        &conn,
+        DataSet::Software,
+        t.software.id(),
+        |s: &SoftwareMZ5| unsafe { Ok((from_c(s.id), from_c(s.version), s.params)) },
+    )?;
     for (id, version, pl) in sws {
         let mut sw = Software::new(id);
         sw.version = version;
@@ -582,9 +630,17 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
     }
     msd.software_ptrs = r.software.clone();
 
-    let dps = read_all(&conn, DataSet::DataProcessing, t.data_processing.id(), |d: &DataProcessingMZ5| unsafe {
-        Ok((from_c(d.id), d.methods.slice::<ProcessingMethodMZ5>().to_vec()))
-    })?;
+    let dps = read_all(
+        &conn,
+        DataSet::DataProcessing,
+        t.data_processing.id(),
+        |d: &DataProcessingMZ5| unsafe {
+            Ok((
+                from_c(d.id),
+                d.methods.slice::<ProcessingMethodMZ5>().to_vec(),
+            ))
+        },
+    )?;
     for (id, methods) in dps {
         let mut dp = DataProcessing::new(id);
         for m in methods {
@@ -600,9 +656,12 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
     }
     msd.data_processing_ptrs = r.data_processing.clone();
 
-    let samples = read_all(&conn, DataSet::Samples, t.sample.id(), |s: &SampleMZ5| unsafe {
-        Ok((from_c(s.id), from_c(s.name), s.params))
-    })?;
+    let samples = read_all(
+        &conn,
+        DataSet::Samples,
+        t.sample.id(),
+        |s: &SampleMZ5| unsafe { Ok((from_c(s.id), from_c(s.name), s.params)) },
+    )?;
     for (id, name, pl) in samples {
         let mut s = Sample::new(id, name);
         r.fill(&mut s.params, &pl).map_err(err)?;
@@ -610,24 +669,32 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
     }
     msd.sample_ptrs = r.samples.clone();
 
-    let sss = read_all(&conn, DataSet::ScanSetting, t.scan_setting.id(), |s: &ScanSettingMZ5| unsafe {
-        Ok((
-            from_c(s.id),
-            s.source_file_ids.slice::<RefMZ5>().to_vec(),
-            s.targets.slice::<ParamListMZ5>().to_vec(),
-        ))
-    })?;
+    let sss = read_all(
+        &conn,
+        DataSet::ScanSetting,
+        t.scan_setting.id(),
+        |s: &ScanSettingMZ5| unsafe {
+            Ok((
+                from_c(s.id),
+                s.source_file_ids.slice::<RefMZ5>().to_vec(),
+                s.targets.slice::<ParamListMZ5>().to_vec(),
+            ))
+        },
+    )?;
     for (id, sf_refs, targets) in sss {
         let mut ss = ScanSettings::new(id);
         for sr in sf_refs {
-            ss.source_file_ptrs.push(
-                r.source_files
-                    .get(sr.ref_id as usize)
-                    .cloned()
-                    .ok_or_else(|| {
-                        IoError::Malformed("ReferenceRead_mz5::getSourceFilePtr: out of range".into())
-                    })?,
-            );
+            ss.source_file_ptrs
+                .push(
+                    r.source_files
+                        .get(sr.ref_id as usize)
+                        .cloned()
+                        .ok_or_else(|| {
+                            IoError::Malformed(
+                                "ReferenceRead_mz5::getSourceFilePtr: out of range".into(),
+                            )
+                        })?,
+                );
         }
         for tl in targets {
             ss.targets.push(Target {
@@ -682,24 +749,29 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
     let mut default_spectrum_dp = NO_REF;
     let mut default_chromatogram_dp = NO_REF;
     type Run5 = (String, String, String, String, ParamListMZ5, [RefMZ5; 5]);
-    let runs = read_all(&conn, DataSet::Run, t.run.id(), |x: &RunMZ5| -> IoResult<Run5> {
-        unsafe {
-            Ok((
-                from_c(x.id),
-                from_c(x.start_time_stamp),
-                from_c(x.fid),
-                from_c(x.facc),
-                x.params,
-                [
-                    x.default_spectrum_dp,
-                    x.default_chromatogram_dp,
-                    x.default_instrument,
-                    x.source_file,
-                    x.sample,
-                ],
-            ))
-        }
-    })?;
+    let runs = read_all(
+        &conn,
+        DataSet::Run,
+        t.run.id(),
+        |x: &RunMZ5| -> IoResult<Run5> {
+            unsafe {
+                Ok((
+                    from_c(x.id),
+                    from_c(x.start_time_stamp),
+                    from_c(x.fid),
+                    from_c(x.facc),
+                    x.params,
+                    [
+                        x.default_spectrum_dp,
+                        x.default_chromatogram_dp,
+                        x.default_instrument,
+                        x.source_file,
+                        x.sample,
+                    ],
+                ))
+            }
+        },
+    )?;
     if let Some((id, start, fid, facc, pl, refs)) = runs.into_iter().next() {
         if !id.is_empty() {
             msd.run.id = id;
@@ -716,54 +788,76 @@ pub fn read_mz5(path: &Path) -> IoResult<MSData> {
     }
 
     // spectrum metadata (pwiz: read once for the index pairs, again by the list)
-    let spectra = read_all(&conn, DataSet::SpectrumMetaData, t.spectrum.id(), |s: &SpectrumMZ5| unsafe {
-        let scans = s
-            .scan_list
-            .scans
-            .slice::<ScanMZ5>()
-            .iter()
-            .map(|sc| Scan5 {
-                external_spectrum_id: from_c(sc.external_spectrum_id),
-                params: sc.params,
-                windows: sc.scan_windows.slice::<ParamListMZ5>().to_vec(),
-                instrument: sc.instrument_configuration_ref_id,
-                source_file: sc.source_file_ref_id,
-                spectrum: sc.spectrum_ref_id,
-            })
-            .collect();
-        Ok(Spectrum5 {
-            id: from_c(s.id),
-            spot_id: from_c(s.spot_id),
-            params: s.params,
-            scan_list_params: s.scan_list.params,
-            scans,
-            precursors: s
-                .precursors
-                .slice::<PrecursorMZ5>()
+    let spectra = read_all(
+        &conn,
+        DataSet::SpectrumMetaData,
+        t.spectrum.id(),
+        |s: &SpectrumMZ5| unsafe {
+            let scans = s
+                .scan_list
+                .scans
+                .slice::<ScanMZ5>()
                 .iter()
-                .map(|p| Precursor5::from(p))
-                .collect(),
-            products: s.products.slice::<ParamListMZ5>().to_vec(),
-            dp: s.data_processing_ref_id,
-            source_file: s.source_file_ref_id,
-            index: s.index,
-        })
-    })?;
+                .map(|sc| Scan5 {
+                    external_spectrum_id: from_c(sc.external_spectrum_id),
+                    params: sc.params,
+                    windows: sc.scan_windows.slice::<ParamListMZ5>().to_vec(),
+                    instrument: sc.instrument_configuration_ref_id,
+                    source_file: sc.source_file_ref_id,
+                    spectrum: sc.spectrum_ref_id,
+                })
+                .collect();
+            Ok(Spectrum5 {
+                id: from_c(s.id),
+                spot_id: from_c(s.spot_id),
+                params: s.params,
+                scan_list_params: s.scan_list.params,
+                scans,
+                precursors: s
+                    .precursors
+                    .slice::<PrecursorMZ5>()
+                    .iter()
+                    .map(|p| Precursor5::from(p))
+                    .collect(),
+                products: s.products.slice::<ParamListMZ5>().to_vec(),
+                dp: s.data_processing_ref_id,
+                source_file: s.source_file_ref_id,
+                index: s.index,
+            })
+        },
+    )?;
     for s in &spectra {
-        r.spectrum_ids.entry(s.index).or_insert_with(|| s.id.clone());
+        r.spectrum_ids
+            .entry(s.index)
+            .or_insert_with(|| s.id.clone());
     }
-    let spectrum_bins = read_all(&conn, DataSet::SpectrumBinaryMetaData, t.binary_data.id(), |b: &BinaryDataMZ5| Ok(*b))?;
-    let chromatograms = read_all(&conn, DataSet::ChromatogramMetaData, t.chromatogram.id(), |c: &ChromatogramMZ5| unsafe {
-        Ok(Chromatogram5 {
-            id: from_c(c.id),
-            params: c.params,
-            precursor: Precursor5::from(&c.precursor),
-            product_isolation_window: c.product_isolation_window,
-            dp: c.data_processing_ref_id,
-            index: c.index,
-        })
-    })?;
-    let chromatogram_bins = read_all(&conn, DataSet::ChromatogramBinaryMetaData, t.binary_data.id(), |b: &BinaryDataMZ5| Ok(*b))?;
+    let spectrum_bins = read_all(
+        &conn,
+        DataSet::SpectrumBinaryMetaData,
+        t.binary_data.id(),
+        |b: &BinaryDataMZ5| Ok(*b),
+    )?;
+    let chromatograms = read_all(
+        &conn,
+        DataSet::ChromatogramMetaData,
+        t.chromatogram.id(),
+        |c: &ChromatogramMZ5| unsafe {
+            Ok(Chromatogram5 {
+                id: from_c(c.id),
+                params: c.params,
+                precursor: Precursor5::from(&c.precursor),
+                product_isolation_window: c.product_isolation_window,
+                dp: c.data_processing_ref_id,
+                index: c.index,
+            })
+        },
+    )?;
+    let chromatogram_bins = read_all(
+        &conn,
+        DataSet::ChromatogramBinaryMetaData,
+        t.binary_data.id(),
+        |b: &BinaryDataMZ5| Ok(*b),
+    )?;
     let ulong = crate::h5::t_ulong();
     let spectrum_index: Vec<u32> = if conn.fields.contains_key(&DataSet::SpectrumIndex) {
         conn.read_dataset(DataSet::SpectrumIndex, ulong)?

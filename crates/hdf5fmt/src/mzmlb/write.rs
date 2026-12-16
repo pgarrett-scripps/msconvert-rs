@@ -11,7 +11,7 @@
 //! no `<indexedmzML>` wrapper, index, or checksum; each `<binaryDataArray>` points into an
 //! HDF5 dataset (MS:1002841 external HDF5 dataset, MS:1002843 external array length,
 //! MS:1002842 external offset) with an empty `<binary/>`; non-primary arrays get
-//! `arrayLength="0"`; and the spectrum and chromatogram offsets (plus one trailing entry, the
+//! `arrayLength="0"`; chromatograms get `defaultArrayLength="0"`; and the spectrum and chromatogram offsets (plus one trailing entry, the
 //! position of the list's end tag minus 2) go to `mzML_spectrumIndex` and
 //! `mzML_chromatogramIndex`, with the ids NUL-separated in `..._idRef`.
 
@@ -188,7 +188,10 @@ fn write_binary_data_array(
         w,
         &CVParam::with_value(MS_external_array_length, len.to_string()),
     )?;
-    mio::write_cv_param(w, &CVParam::with_value(MS_external_offset, offset.to_string()))?;
+    mio::write_cv_param(
+        w,
+        &CVParam::with_value(MS_external_offset, offset.to_string()),
+    )?;
     mio::write_param_container(w, pc)?;
     w.start_element("binary", &Attributes::new(), EMPTY)?;
     w.end_element()?;
@@ -301,7 +304,8 @@ fn write_chromatogram(
     let mut a = Attributes::new();
     a.add("index", index);
     a.add("id", &c.identity.id); // not an XML:ID
-    a.add("defaultArrayLength", c.default_array_length);
+    // pwiz writes 0 for chromatograms in mzMLb; readers take it from the external length
+    a.add("defaultArrayLength", 0);
     if let Some(dp) = &c.data_processing_ptr {
         a.add("dataProcessingRef", id(&dp.id)?);
     }

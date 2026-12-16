@@ -344,11 +344,27 @@ impl Types {
         let s = vs.id();
 
         let file_information = Compound::new(size_of::<FileInformationMZ5>())?
-            .member("majorVersion", offset_of!(FileInformationMZ5, major_version), ushort)?
-            .member("minorVersion", offset_of!(FileInformationMZ5, minor_version), ushort)?
-            .member("didFiltering", offset_of!(FileInformationMZ5, did_filtering), ushort)?
+            .member(
+                "majorVersion",
+                offset_of!(FileInformationMZ5, major_version),
+                ushort,
+            )?
+            .member(
+                "minorVersion",
+                offset_of!(FileInformationMZ5, minor_version),
+                ushort,
+            )?
+            .member(
+                "didFiltering",
+                offset_of!(FileInformationMZ5, did_filtering),
+                ushort,
+            )?
             .member("deltaMZ", offset_of!(FileInformationMZ5, delta_mz), ushort)?
-            .member("translateInten", offset_of!(FileInformationMZ5, translate_inten), ushort)?
+            .member(
+                "translateInten",
+                offset_of!(FileInformationMZ5, translate_inten),
+                ushort,
+            )?
             .build();
         let cont_vocab = Compound::new(size_of::<ContVocabMZ5>())?
             .member("uri", offset_of!(ContVocabMZ5, uri), s)?
@@ -417,8 +433,16 @@ impl Types {
         let scan_setting = Compound::new(size_of::<ScanSettingMZ5>())?
             .member("id", offset_of!(ScanSettingMZ5, id), s)?
             .member("params", offset_of!(ScanSettingMZ5, params), pl)?
-            .member("refSourceFiles", offset_of!(ScanSettingMZ5, source_file_ids), ref_list.id())?
-            .member("targets", offset_of!(ScanSettingMZ5, targets), param_lists.id())?
+            .member(
+                "refSourceFiles",
+                offset_of!(ScanSettingMZ5, source_file_ids),
+                ref_list.id(),
+            )?
+            .member(
+                "targets",
+                offset_of!(ScanSettingMZ5, targets),
+                param_lists.id(),
+            )?
             .build();
         let component = Compound::new(size_of::<ComponentMZ5>())?
             .member("paramList", offset_of!(ComponentMZ5, params), pl)?
@@ -452,40 +476,80 @@ impl Types {
             .build();
         let processing_method = Compound::new(size_of::<ProcessingMethodMZ5>())?
             .member("params", offset_of!(ProcessingMethodMZ5, params), pl)?
-            .member("refSoftware", offset_of!(ProcessingMethodMZ5, software_ref_id), r)?
+            .member(
+                "refSoftware",
+                offset_of!(ProcessingMethodMZ5, software_ref_id),
+                r,
+            )?
             .member("order", offset_of!(ProcessingMethodMZ5, order), ulong)?
             .build();
         let pm_list = h5::vlen_type(processing_method.id())?;
         let data_processing = Compound::new(size_of::<DataProcessingMZ5>())?
             .member("id", offset_of!(DataProcessingMZ5, id), s)?
-            .member("method", offset_of!(DataProcessingMZ5, methods), pm_list.id())?
+            .member(
+                "method",
+                offset_of!(DataProcessingMZ5, methods),
+                pm_list.id(),
+            )?
             .build();
         let precursor = Compound::new(size_of::<PrecursorMZ5>())?
-            .member("externalSpectrumId", offset_of!(PrecursorMZ5, external_spectrum_id), s)?
+            .member(
+                "externalSpectrumId",
+                offset_of!(PrecursorMZ5, external_spectrum_id),
+                s,
+            )?
             .member("params", offset_of!(PrecursorMZ5, params), pl)?
             .member("activation", offset_of!(PrecursorMZ5, activation), pl)?
-            .member("isolationWindow", offset_of!(PrecursorMZ5, isolation_window), pl)?
-            .member("selectedIonList", offset_of!(PrecursorMZ5, selected_ions), param_lists.id())?
+            .member(
+                "isolationWindow",
+                offset_of!(PrecursorMZ5, isolation_window),
+                pl,
+            )?
+            .member(
+                "selectedIonList",
+                offset_of!(PrecursorMZ5, selected_ions),
+                param_lists.id(),
+            )?
             .member("refSpectrum", offset_of!(PrecursorMZ5, spectrum_ref_id), r)?
-            .member("refSourceFile", offset_of!(PrecursorMZ5, source_file_ref_id), r)?
+            .member(
+                "refSourceFile",
+                offset_of!(PrecursorMZ5, source_file_ref_id),
+                r,
+            )?
             .build();
         let precursor_list = h5::vlen_type(precursor.id())?;
         let chromatogram = Compound::new(size_of::<ChromatogramMZ5>())?
             .member("id", offset_of!(ChromatogramMZ5, id), s)?
             .member("params", offset_of!(ChromatogramMZ5, params), pl)?
-            .member("precursor", offset_of!(ChromatogramMZ5, precursor), precursor.id())?
+            .member(
+                "precursor",
+                offset_of!(ChromatogramMZ5, precursor),
+                precursor.id(),
+            )?
             .member(
                 "productIsolationWindow",
                 offset_of!(ChromatogramMZ5, product_isolation_window),
                 pl,
             )?
-            .member("refDataProcessing", offset_of!(ChromatogramMZ5, data_processing_ref_id), r)?
+            .member(
+                "refDataProcessing",
+                offset_of!(ChromatogramMZ5, data_processing_ref_id),
+                r,
+            )?
             .member("index", offset_of!(ChromatogramMZ5, index), ulong)?
             .build();
         let scan = Compound::new(size_of::<ScanMZ5>())?
-            .member("externalSpectrumID", offset_of!(ScanMZ5, external_spectrum_id), s)?
+            .member(
+                "externalSpectrumID",
+                offset_of!(ScanMZ5, external_spectrum_id),
+                s,
+            )?
             .member("params", offset_of!(ScanMZ5, params), pl)?
-            .member("scanWindowList", offset_of!(ScanMZ5, scan_windows), param_lists.id())?
+            .member(
+                "scanWindowList",
+                offset_of!(ScanMZ5, scan_windows),
+                param_lists.id(),
+            )?
             .member(
                 "refInstrumentConfiguration",
                 offset_of!(ScanMZ5, instrument_configuration_ref_id),
@@ -504,10 +568,26 @@ impl Types {
             .member("spotID", offset_of!(SpectrumMZ5, spot_id), s)?
             .member("params", offset_of!(SpectrumMZ5, params), pl)?
             .member("scanList", offset_of!(SpectrumMZ5, scan_list), scans.id())?
-            .member("precursors", offset_of!(SpectrumMZ5, precursors), precursor_list.id())?
-            .member("products", offset_of!(SpectrumMZ5, products), param_lists.id())?
-            .member("refDataProcessing", offset_of!(SpectrumMZ5, data_processing_ref_id), r)?
-            .member("refSourceFile", offset_of!(SpectrumMZ5, source_file_ref_id), r)?
+            .member(
+                "precursors",
+                offset_of!(SpectrumMZ5, precursors),
+                precursor_list.id(),
+            )?
+            .member(
+                "products",
+                offset_of!(SpectrumMZ5, products),
+                param_lists.id(),
+            )?
+            .member(
+                "refDataProcessing",
+                offset_of!(SpectrumMZ5, data_processing_ref_id),
+                r,
+            )?
+            .member(
+                "refSourceFile",
+                offset_of!(SpectrumMZ5, source_file_ref_id),
+                r,
+            )?
             .member("index", offset_of!(SpectrumMZ5, index), ulong)?
             .build();
         let run = Compound::new(size_of::<RunMZ5>())?
@@ -517,8 +597,16 @@ impl Types {
             .member("facc", offset_of!(RunMZ5, facc), s)?
             .member("params", offset_of!(RunMZ5, params), pl)?
             .member("refSpectrumDP", offset_of!(RunMZ5, default_spectrum_dp), r)?
-            .member("refChromatogramDP", offset_of!(RunMZ5, default_chromatogram_dp), r)?
-            .member("refDefaultInstrument", offset_of!(RunMZ5, default_instrument), r)?
+            .member(
+                "refChromatogramDP",
+                offset_of!(RunMZ5, default_chromatogram_dp),
+                r,
+            )?
+            .member(
+                "refDefaultInstrument",
+                offset_of!(RunMZ5, default_instrument),
+                r,
+            )?
             .member("refSourceFile", offset_of!(RunMZ5, source_file), r)?
             .member("refSample", offset_of!(RunMZ5, sample), r)?
             .build();
