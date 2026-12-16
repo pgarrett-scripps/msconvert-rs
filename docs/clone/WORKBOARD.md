@@ -19,5 +19,5 @@ Queued after S0. See docs/CLONE-PLAN.md section 6.
 
 ## Follow-ups (coordinator tracked)
 
-- diff: crates/diff/src/text_writer.rs duplicates crates/text; switch to MSVC tie rounding (`format_g_msvc`) and share one writer.
-- model/lexical: the Windows oracle's CRT rounds exact decimal ties away from zero in %g/%.Ng output; Rust rounds to even. msc-text and msc-mgf each carry a local `format_g_msvc`. Move one MSVC-compatible formatter into msc-model `lexical` (and use it in `format_g` paths that pwiz routes through the CRT), then switch text, mgf and diff to it.
+- DONE (F-lexical): diff text writer deduped onto msc-text.
+- DONE (F-lexical): MSVC tie rounding consolidated in msc-model lexical.
