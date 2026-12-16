@@ -46,3 +46,9 @@ repository, commit and SPDX licence.
   Tsou; C++ port Copyright 2020 Matt Chambers; Apache-2.0); isotope_pattern_range.rs is the table of
   IsotopePatternRange.ipp (from DIA-Umpire IsotopicPatternRange.csv). The chi-squared CDF is written from the
   textbook incomplete gamma definitions, not ported from boost.
+- crates/reader-bruker-baf: depends on openreadout-bruker-tims 0.4.0 and openreadout-core 0.4.0
+  (https://github.com/openreadout/openreadout, MIT OR Apache-2.0); BAF string-table and scan-range handling written
+  from its docs/formats/bruker-baf.md
+- crates/reader-sciex: depends on openreadout-sciex 0.4.0 and openreadout-core 0.4.0
+  (https://github.com/openreadout/openreadout, MIT OR Apache-2.0) for SCIEX WIFF stream layouts and the compound-file
+  reader; openreadout-core depends on xxhash-rust (BSL-1.0)
