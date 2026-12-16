@@ -18,18 +18,20 @@ for the pwiz corpus, with the image's `msdiff` (equal on every tier-A cell).
 | pwiz-thermo-it-hcd-sps | 1 | tier A, both cells (SPS MS3 precursors) |
 | pwiz-thermo-isolation-offset | 1 | tier A, both cells |
 | pwiz-thermo-source-cid | 3 | fails closed: source CID energy not readable (below) |
-| pwiz-thermo-ltqvelos | 85 | fails closed: SIM scans do not decode (below). With the SIM chromatogram data left empty, all 85 spectra and the TIC match. |
+| pwiz-thermo-ltqvelos | 85 | fails closed: SIM scans do not decode (below). With the SIM chromatogram data left empty (test build), all 85 spectra and the TIC match; the TIC with `globalChromatogramsAreMs1Only` matches pwiz's reference file. |
 | local-thermo-velos-dda | 6363 | tier A, both cells |
-| local-thermo-hcdot-phospho | 7465 | every spectrum and the TIC match; differences: none besides the masked input location |
-| local-thermo-lumos-dia | 61061 | every spectrum and the TIC match (`32-zlib-noindex` tier A) |
-| local-thermo-qehf-dda | 3252 | every spectrum and the TIC match; 2 pump pressure chromatograms missing |
-| local-thermo-lumos-dda | 1053 | every spectrum and the TIC match; 2 pump pressure chromatograms missing |
+| local-thermo-hcdot-phospho | 7465 | tier A, both cells |
+| local-thermo-lumos-dia | 61061 | tier A, both cells |
+| local-thermo-qehf-dda | 3252 | fail: every spectrum and the TIC match; 2 pump pressure chromatograms missing |
+| local-thermo-lumos-dda | 1053 | fail: every spectrum and the TIC match; 2 pump pressure chromatograms missing |
 
 `peakPicking vendor`: `SpectrumListThermo::spectrum_centroided` reproduces the arrays of pwiz's
 own `*-centroid.mzML` references (made with `peakPicking true 1-`) for every FT spectrum of
 BSA-FT-HCD, BSA-FT-ETD, FT-HCD-MSX and IsolationMzOffset. `SpectrumList_PeakPicker` (crates/filters)
 does not call it yet: it has to downcast its inner list to `SpectrumListThermo`, as pwiz does with
 `dynamic_cast<SpectrumList_Thermo*>`.
+
+Not run: local-thermo-astral-dia (no cached oracle output).
 
 ## Differences and gaps
 
