@@ -37,7 +37,7 @@ through `ajs` (cpu 2, memory from input size) and wait, unless they are already 
 | `run --candidate BIN` | run the candidate for every selected cell, compare with the oracle, write the matrix. `--candidate docker-oracle` runs the oracle image itself (self-test) |
 | `compare A B` | tier A/B/C compare of two files or two output directories |
 | `msdiff A B` | the image's `msdiff` on two files (index removed and input location masked on both) |
-| `selftest` | oracle vs oracle (must be tier C) and perturbed copies of cached oracle outputs (must be caught) |
+| `selftest` | everything through `compare_dirs`: oracle vs oracle (C; E for error cells; A(truncated) for crashed writes) and probes on cached outputs: metadata edits, tolerance edges, index corruption/presence, gz, error-cell stderr, staging vs foreign location |
 | `cache` | oracle cache size |
 
 Selection flags on every command: `--fixtures GLOB[,GLOB]`, `--cells GLOB[,GLOB]` (alias `--filter-cells`;
@@ -70,13 +70,19 @@ To add cells for your unit, add a `[cellset.*]` or extend a fixture's `cellsets`
 
 ## Oracle cache
 
-`~/.cache/msconvert-rs/oracle/<input-sha256>/<hash of input name + args>/` holds `out/` (exactly what
-msconvert wrote), `stdout.txt`, `stderr.txt` and `meta.json` (docker argv, wine argv, exit code, duration,
-output SHA-1/SHA-256). The input's parent directory is mounted read-only at `/in`, the output at `/out`, the
-container runs in `/` and msconvert gets `in/<name> -o out <args>`. So `sourceFile/@location` is always
-`file:///Z:\in`. (Bind-mounting a `.d` directory directly fails in Wine with "Specified path is not a
-directory", hence the parent mount.) The candidate is run identically from a staging directory whose `in` is a
-symlink to the same parent, so the `MS:1001885` command line is identical on both sides.
+`~/.cache/msconvert-rs/oracle/<input-sha256>/<hash of input name + args + oracle image>/` holds `out/` (exactly
+what msconvert wrote), `stdout.txt`, `stderr.txt` and `meta.json` (docker argv, wine argv, exit code, duration,
+output SHA-1/SHA-256, image). Entries written before the image joined the key are still found when their
+meta.json names the same image. The input's parent directory is mounted read-only at `/in`, the output at
+`/out`, the container runs in `/` and msconvert gets `in/<name> -o out <args>`, so `sourceFile/@location` is
+`file:///Z:\in` (`file://Z:\in\<name>.d` for vendor directories). Bind-mounting a `.d` directory directly
+fails in Wine ("Specified path is not a directory"), hence the parent mount. Inputs outside the harness caches
+(`~/Data`) have their SHA-256 re-checked (stat-cached) before every oracle run.
+
+The candidate runs the same way from a staging directory (`cwd`) whose `in` points at the input directory, so
+the `MS:1001885` command line is identical on both sides. For inputs under `~/Data`, `in` points at a verified,
+write-protected copy under `~/.cache/msconvert-rs/parity/inputs/<sha256>/`, never into `~/Data`. Only that
+exact staging path is masked in locations (also in the POSIX form `file:////home/...`).
 
 ## Tiers
 
@@ -84,27 +90,36 @@ symlink to the same parent, so the `MS:1001885` command line is identical on bot
   - mzML: mzML root attributes, every metadata list (cvList, fileDescription with sourceFiles and SHA-1,
     referenceableParamGroupList, samples, software, scanSettings, instrumentConfiguration, dataProcessing),
     run, spectrumList/chromatogramList attributes, and every spectrum and chromatogram in order: all attributes
-    except `encodedLength`, all cvParams and userParams (paramGroup refs expanded), scanList/scan/scanWindow,
-    precursor/isolationWindow/selectedIon/activation, product, and decoded arrays. Indexed oracle output
-    requires a candidate index whose offsets and `fileChecksum` are correct. Streaming, so multi-GB files work.
-  - mzXML: msRun, parentFile, msInstrument, dataProcessing, every scan attribute, precursorMz, decoded peaks;
-    index offsets and sha1.
+    except `encodedLength`, all cvParams and userParams by position (paramGroup refs expanded),
+    scanList/scan/scanWindow, precursor/isolationWindow/selectedIon/activation, product, and decoded arrays.
+    Streaming, so multi-GB files work.
+  - Indexed iff the oracle is indexed. The index is checked exactly, also inside `.gz` outputs: one entry per
+    spectrum and chromatogram, in document order, with the element's id and the byte position of its `<`;
+    indexListOffset and fileChecksum (mzXML: offsets per scan, indexOffset, sha1).
+  - mzXML: msRun, parentFile, msInstrument, dataProcessing, every scan attribute, precursorMz, decoded peaks.
   - MGF, MS1/MS2: every record field in order and every peak. CMS1/CMS2: every binary header field, charge and
     EZ entries, and the zlib peak arrays. `--text`: line by line, `binary:` lines as arrays.
+  - When the oracle exit code is non-zero, or neither side wrote output, stderr must match too (only the Wine
+    path spelling is normalised: backslashes, `Z:`).
   - Masked: the input directory in `sourceFile/@location` (and mzXML `parentFile/@fileName`), and the
     MS1/MS2/CMS `CreationDate` header.
-- **B, canonical text.** Identical bytes after removing the mzML/mzXML index and checksum, masking the input
-  location, software versions and CreationDate.
+- **E, error matches.** No output on either side; exit code and stderr match. Passes, never C.
+- **A(truncated).** msconvert crashed mid-write; both files have the same length and last 4 KB and agree up to
+  the cut. Passes.
+- **B, canonical text.** Identical bytes after masking the input location, index offsets, indexListOffset,
+  fileChecksum / sha1, and CreationDate.
 - **C, byte-exact.** Identical SHA-1.
+- **UB.** Cells listed in `[[oracle_ub]]` in the manifest (the oracle crashes or writes heap garbage). Reported
+  with the reason and whether the candidate failed cleanly; never pass or fail, and never fail a run.
 
-Value semantics follow `pwiz::data::Diff` (`diff_std.cpp`, `Diff.cpp`): params are compared as multisets
-(order-insensitive; order is a tier-B matter); a value is equal if the strings match, or both parse as ints and
-match, or both are numeric and agree to `max(1, |log10(precision)|)` significant figures via
-`pwiz::math::sigfig`. Arrays: `|a-b| / min(|a|,|b|)` (1 when 0) must not exceed `precision + eps`. When the
-oracle array is 32-bit, candidate values are rounded to float32 first. Precision: 1e-6 by default; vendor
-input from Thermo 1e-2 and Waters 1e-5 (pwiz's `diffPrecision`); override per fixture with `precision`.
-Deliberate deviations from pwiz Diff, all stricter: we use `min(|a|,|b|)` where pwiz uses signed `min(a,b)`
-(which can never flag a negative pair), and we also compare cvParam names and unit names.
+Values follow the msc-diff strict mode (`crates/diff`, `DiffConfig::strict`), not pwiz's lenient Diff: numbers
+are equal when `|a-b| / max(|a|,|b|)` is within tolerance or `|a-b| <= 1e-12`; NaN only equals NaN; integers
+must be equal; other strings must be identical. Metadata (cvParams, userParams, attributes, peak-list fields)
+uses 1e-6. Only binary arrays and peaks use the fixture tolerance: 1e-6 by default, vendor input from Thermo
+1e-2 and Waters 1e-5 (pwiz's `diffPrecision`, which in pwiz's own msdiff is also a relative array measure);
+override per fixture with `precision`. 32-bit oracle arrays: candidate values are rounded to float32 first.
+pwiz's sig-fig verdict (at 1e-2 it treats 12.5 and 13.4 as equal) is shown only as a diagnostic note on a
+difference, never used for the tier.
 
 Sanity check of the comparator against an independent observation: comparing pwiz's committed reference
 `BSA-FT-HCD.mzML` (written by pwiz 3.0.23188) with the oracle's `--32 --zlib --noindex` conversion of
@@ -130,5 +145,7 @@ counts as "different". Agreement is recorded per file in the matrix.
   truncated files compare equal up to the cut and the cell notes it; the exit code must still match.
 - `local-thermo-astral-dia` (332 MB) is in the manifest but not seeded; local timsTOF fixtures are seeded only
   through the bounded `vendor-tims-local` cells (see above).
+- Heavy `run`/`oracle` invocations outside ajs are split into ajs chunks (cpu = max(2, --jobs)) and the
+  partial matrices are merged.
 - `parity cache --orphans` / `--prune` list or delete cache entries no manifest cell refers to (for example after
   changing a cell's arguments).
