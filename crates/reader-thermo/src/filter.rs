@@ -72,6 +72,7 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
         Some(A::TOFMS) => "TOFMS",
         Some(A::FTMS) => "FTMS",
         Some(A::Sector) => "SECTOR",
+        None if crate::raw::is_astral_code(p) => "ASTMS",
         None => {
             return Err(Error::Unsupported(format!(
                 "[Reader_Thermo] scan {}: unknown mass analyzer code {} in the scan event",

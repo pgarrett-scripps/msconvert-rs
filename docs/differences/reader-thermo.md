@@ -98,3 +98,14 @@ Principle: anything not verified against an oracle fixture fails closed with a p
   local creation time marked `Z`, which is what the oracle writes on its UTC host.
 - **`ignoreZeroIntensityPoints`** is not used by pwiz's Thermo reader and has no effect here
   either.
+
+## Orbitrap Astral analyzer (E2E-1, 2026-12-16)
+
+- **Analyzer code 7 is read as the Astral analyzer.** sage-plus-raw 0.2.0 has no `Analyzer`
+  variant for preamble byte 40 = 7, so the reader used to fail closed (`unknown mass analyzer
+  code 7`). Black-box against the oracle on `local-thermo-astral-dia` (Orbitrap Astral, FAIMS,
+  DIA, 36030 spectra): every scan with code 7 has an oracle filter string starting `ASTMS` and
+  refers to the instrument configuration with `asymmetric track lossless time-of-flight
+  analyzer` (MS:1003379) and `electron multiplier`. The reader now renders `ASTMS` and maps the
+  scan to `MassAnalyzerType::Astral` (pwiz `MassAnalyzerType_Astral`). Measured: `default` and
+  `32-zlib-noindex` tier A at 1e-2. Other unknown analyzer codes still fail closed.
