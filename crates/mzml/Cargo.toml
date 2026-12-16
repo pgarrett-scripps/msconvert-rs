@@ -1,0 +1,12 @@
+[package]
+name = "msc-mzml"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }
+msc-numcodec = { path = "../numcodec" }
+msc-io = { path = "../io" }

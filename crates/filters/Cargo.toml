@@ -1,0 +1,10 @@
+[package]
+name = "msc-filters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }

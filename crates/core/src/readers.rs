@@ -381,7 +381,16 @@ impl Reader {
                 let arrays =
                     sage_plus_raw::try_extract_spectrum_arrays(raw, input, *index, *profile)
                         .context("Cannot decode validated RAW spectrum")?;
-                let record = arrays.metadata;
+                // sage-plus-raw drops invalid peaks (non-finite or nonpositive
+                // m/z, non-finite or f32-overflowing intensity) and counts them.
+                // The previous reader failed the scan; keep failing closed.
+                ensure!(
+                    arrays.dropped_peaks == 0,
+                    "{} invalid peaks in RAW scan {}. Refusing a spectrum with silently removed peaks",
+                    arrays.dropped_peaks,
+                    arrays.metadata.scan_number
+                );
+                let mut record = arrays.metadata;
                 let mz = arrays.mz;
                 let intensity = arrays.intensity;
                 let mode = arrays.scan_mode.context("Unknown emitted RAW scan mode")?;
@@ -391,10 +400,15 @@ impl Reader {
                     record.scan_number
                 );
                 let first = raw.run_header.sample_info.first_scan_number;
-                if let Some(master) = thermo_scan_params(raw, record.scan_number)?
+                let trailer_master = thermo_scan_params(raw, record.scan_number)?
                     .and_then(|p| p.master_scan_number())
-                    && master > 0
-                {
+                    .filter(|&master| master > 0);
+                // sage-plus-raw infers a parent scan when the trailer has none.
+                // Only the recorded trailer reference is verified and exported.
+                if let Some(precursor) = record.precursor.as_mut() {
+                    precursor.master_scan_number = trailer_master.map(|master| master as u32);
+                }
+                if let Some(master) = trailer_master {
                     ensure!(
                         master < record.scan_number as i32,
                         "Invalid RAW precursor reference"
@@ -648,7 +662,7 @@ fn thermo_spectrum(
                 sage_plus_raw::Activation::ECD => (1000250, "electron capture dissociation"),
                 other => {
                     out.activation.params.push(Param::new_key_value(
-                        "OpenTFRaw activation",
+                        "sage-plus-raw activation",
                         format!("{other:?}"),
                     ));
                     (1000044, "dissociation method")

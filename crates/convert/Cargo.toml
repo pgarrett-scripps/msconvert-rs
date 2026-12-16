@@ -1,0 +1,11 @@
+[package]
+name = "msc-convert"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+msc-model = { path = "../model" }
+msc-io = { path = "../io" }
+msc-filters = { path = "../filters" }

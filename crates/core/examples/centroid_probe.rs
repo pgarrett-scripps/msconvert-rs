@@ -72,7 +72,7 @@ fn main() -> Result<()> {
             "input": path,
         "input_sha256": input_sha256,
         "tool_version": env!("CARGO_PKG_VERSION"),
-        "upstream_reader": "opentfraw 1.6.0",
+        "upstream_reader": "sage-plus-raw 0.2.0",
             "qualification": "experimental, descriptive comparison only",
             "comparison_policy": "nearest stored m/z, no one-to-one matching and no equivalence claim",
             "profile_policy": "observed samples without reconstructed zeros",
