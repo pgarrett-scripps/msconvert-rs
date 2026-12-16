@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import tarfile
+import threading
 import tomllib
 import urllib.request
 from dataclasses import dataclass, field, replace
@@ -175,9 +176,9 @@ def _load_hash_cache() -> dict:
 
 def _save_hash_cache(cache: dict) -> None:
     config.HASH_CACHE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = config.HASH_CACHE.with_suffix(".tmp")
+    tmp = config.HASH_CACHE.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(cache, indent=0, sort_keys=True))
-    tmp.replace(config.HASH_CACHE)
+    tmp.replace(config.HASH_CACHE)  # atomic; concurrent writers may drop each other's entries (only a cache)
 
 
 def file_sha256(path: Path) -> str:

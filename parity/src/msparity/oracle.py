@@ -76,6 +76,9 @@ def rmtree_any(path: Path) -> None:
     """Remove a tree that may contain root-owned files left by a killed container."""
 
     def _writable(func, p, _exc):
+        # read-only copies: make the parent (and a directory itself) writable, then retry the removal only
+        if func not in (os.rmdir, os.unlink, os.remove):
+            return  # e.g. os.open / os.scandir failures: nothing to retry; the parent rmdir reports it
         try:
             os.chmod(os.path.dirname(p), 0o700)
             if os.path.isdir(p) and not os.path.islink(p):

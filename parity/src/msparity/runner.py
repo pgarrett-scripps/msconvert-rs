@@ -371,7 +371,16 @@ def passed(entry: dict) -> bool:
     return entry.get("tier") == "UB" or passed_tier(entry.get("tier", "error"))
 
 
+def resolve_out(out: Path) -> Path:
+    """--out may be a file (matrix.json-like) or a directory (matrix.json + summary.md written inside)."""
+    out = Path(out)
+    if out.is_dir() or str(out).endswith(os.sep) or not out.suffix:
+        return out / "matrix.json"
+    return out
+
+
 def write_results(matrix: dict, out: Path) -> Path:
+    out = resolve_out(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(matrix, indent=1, default=str) + "\n")
     md = (

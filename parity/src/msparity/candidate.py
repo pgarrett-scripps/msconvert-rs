@@ -11,10 +11,12 @@ directory. It is the harness self-test: oracle vs oracle must reach tiers A, B a
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -77,32 +79,40 @@ def readonly_input_dir(cell: Cell, path: Path) -> Path:
         return path.parent.resolve()
     sha = cell.fixture.sha256 or input_sha256(path)
     dest = config.CACHE_ROOT / "parity" / "inputs" / sha
-    if not (dest / ".complete").exists():
+    if (dest / ".complete").exists():
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    # one process copies, the others wait on the lock and then see .complete (race-free across processes)
+    with open(dest.parent / f"{sha}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (dest / ".complete").exists():
+            return dest
         got = input_sha256(path)
         if cell.fixture.sha256 and got != cell.fixture.sha256:
             raise RuntimeError(f"{cell.fixture.id}: input sha256 {got} != manifest {cell.fixture.sha256}")
-        tmp = dest.with_name(sha + ".partial")
-        rmtree_any(tmp)
-        tmp.mkdir(parents=True)
+        tmp = Path(tempfile.mkdtemp(prefix=f"{sha}.partial.", dir=dest.parent))
         if path.is_dir():
             shutil.copytree(path, tmp / path.name)
         else:
             shutil.copy2(path, tmp / path.name)
         if input_sha256(tmp / path.name) != got:
+            rmtree_any(tmp)
             raise RuntimeError(f"{cell.fixture.id}: copy of {path} does not match its sha256")
         (tmp / ".complete").write_text(str(path) + "\n")
-        for p in [tmp, *tmp.rglob("*")]:
+        for p in [*tmp.rglob("*"), tmp]:
             p.chmod(p.stat().st_mode & ~0o222)
-        rmtree_any(dest)
-        tmp.rename(dest)
+        if dest.exists():  # an incomplete leftover from a killed run
+            rmtree_any(dest)
+        os.rename(tmp, dest)
     return dest
 
 
 def run_candidate(binary: str, cell: Cell, timeout: float = 3 * 3600, cpus: float = 1) -> CandidateResult:
     path = ensure_local(cell.fixture)
-    staging = staging_dir(binary, cell)
-    rmtree_any(staging)
-    staging.mkdir(parents=True)
+    # unique per run, so concurrent runs of the same cell (other agents, ajs chunks) never share a staging dir
+    base = staging_dir(binary, cell)
+    base.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f"{os.getpid()}-", dir=base))
     (staging / "out").mkdir()
     in_dir = readonly_input_dir(cell, path)
     (staging / "in").symlink_to(in_dir, target_is_directory=True)

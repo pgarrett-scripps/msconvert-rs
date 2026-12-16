@@ -153,7 +153,7 @@ def cmd_run(args) -> int:
         cells, args.candidate, jobs=args.jobs, keep=args.keep, use_msdiff=args.msdiff, limit=args.limit
     )
     md = runner.write_results(matrix, args.out)
-    print(f"[parity] {matrix['summary']} -> {args.out} and {md}", file=sys.stderr)
+    print(f"[parity] {matrix['summary']} -> {runner.resolve_out(args.out)} and {md}", file=sys.stderr)
     return 0 if all(runner.passed(e) for e in matrix["cells"].values()) else 1
 
 
@@ -250,7 +250,12 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--msdiff", action="store_true", help="also cross-check mzML outputs with the image's msdiff")
     r.add_argument("--keep", action="store_true", help="keep candidate outputs of passing cells")
     r.add_argument("--limit", type=int, default=25, help="max differences reported per file")
-    r.add_argument("--out", type=Path, default=config.RESULTS_DIR / "matrix.json")
+    r.add_argument(
+        "--out",
+        type=Path,
+        default=config.RESULTS_DIR,
+        help="matrix file, or a directory to hold matrix.json + summary.md (default: outside the source tree)",
+    )
     r.add_argument("--no-ajs", action="store_true")
     r.set_defaults(fn=cmd_run)
 

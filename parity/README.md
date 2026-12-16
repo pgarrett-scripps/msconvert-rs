@@ -15,7 +15,7 @@ parity/parity cells --fixtures pwiz-mzml-thermo-ltqvelos        # list cells and
 parity/parity compare ORACLE_FILE CANDIDATE_FILE [--precision 1e-6]   # one-off file or directory compare
 ```
 
-`run` writes `parity/results/matrix.json` and `parity/results/summary.md` (gitignored) and exits non-zero if
+`run` writes `matrix.json` and `summary.md` to `~/.cache/msconvert-rs/parity/results/<checkout name>/` (never inside a source tree; `--out FILE` or `--out DIR`, or `$MSPARITY_RESULTS`) and exits non-zero if
 any selected cell is below tier A. A failing cell's first difference names the element path, native ID, array
 index and both values, for example
 `/spectrum[0 id='controllerType=0 controllerNumber=1 scan=1']/binaryDataArrayList[0]/binaryDataArray[0] [MS:1000514 m/z array][0]: array value beyond tolerance`.
