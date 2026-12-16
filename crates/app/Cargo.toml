@@ -11,6 +11,9 @@ name = "msconvert"
 path = "src/main.rs"
 
 [dependencies]
+# pwiz links C zlib; enabling flate2's C backend here (feature unification) makes every crate's
+# zlib streams byte-identical to the oracle's. Do not remove: see docs/differences/numcodec.md.
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
 msc-cli = { path = "../cli-msconvert" }
 msc-convert = { path = "../convert" }
 msc-filters = { path = "../filters" }

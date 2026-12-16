@@ -2638,6 +2638,7 @@ dependencies = [
 name = "msconvert"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "msc-cli",
  "msc-convert",
  "msc-diff",
