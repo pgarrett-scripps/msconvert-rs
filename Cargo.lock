@@ -2191,10 +2191,15 @@ dependencies = [
 name = "msc-ms12"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "flate2",
  "msc-cv",
+ "msc-diff",
  "msc-io",
  "msc-model",
+ "msc-mzml",
  "msc-numcodec",
+ "serde_json",
 ]
 
 [[package]]
