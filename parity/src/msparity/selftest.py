@@ -721,6 +721,9 @@ def run_selftest(cells, use_msdiff: bool = False, perturb: str | None = None, lo
             if orc is None:
                 continue
             prec = cell.fixture.diff_precision
+            if cell.ub_reason:
+                results["oracle_vs_oracle"][cell.key] = "UB"
+                continue
             r = oracle_vs_oracle(orc, prec)
             results["oracle_vs_oracle"][cell.key] = r["tier"]
             wd = Path(tmp) / cell.fixture.id / cell.flags_hash

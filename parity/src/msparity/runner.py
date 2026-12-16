@@ -323,6 +323,12 @@ def run_matrix(
                 candidate_stderr=cand.stderr,
             )
             entry.update(result)
+            if cell.ub_reason:
+                # the oracle is not a valid reference here: report UB, and whether the candidate failed cleanly
+                entry["comparison_tier"] = entry["tier"]
+                entry["tier"] = "UB"
+                entry["ub_reason"] = cell.ub_reason
+                entry["candidate_clean_failure"] = cand.exit_code != 0 and not cand.outputs
             if use_msdiff:
                 entry["msdiff"] = {}
                 for name, f in result["files"].items():
@@ -361,7 +367,8 @@ def run_matrix(
 
 
 def passed(entry: dict) -> bool:
-    return passed_tier(entry.get("tier", "error"))
+    """For the run's exit status: UB cells are neither pass nor fail and never fail the run."""
+    return entry.get("tier") == "UB" or passed_tier(entry.get("tier", "error"))
 
 
 def write_results(matrix: dict, out: Path) -> Path:
@@ -388,16 +395,21 @@ def summary_markdown(matrix: dict) -> str:
     by_fixture: dict = {}
     for e in cells.values():
         by_fixture.setdefault(e["fixture"], []).append((e["cell"], e))
-    tiers = ("C", "B", "A", "A(truncated)", "E", "fail", "error")
+    tiers = ("C", "B", "A", "A(truncated)", "E", "UB", "fail", "error")
     lines += ["| Fixture | Cells | " + " | ".join(tiers) + " |", "| --- " * (len(tiers) + 2) + "|"]
     for fx, items in sorted(by_fixture.items()):
         counts = [sum(1 for _, e in items if e["tier"] == t) for t in tiers]
         lines.append(f"| {fx} | {len(items)} | " + " | ".join(str(n) for n in counts) + " |")
     failing = [(k, e) for k, e in cells.items() if not passed(e)]
+    ub = [(k, e) for k, e in cells.items() if e.get("tier") == "UB"]
     if failing:
         lines += ["", "## Below tier A", ""]
         for k, e in sorted(failing)[:200]:
             lines.append(f"- `{k}` ({e['tier']}): {str(e.get('first_difference'))[:300]}")
+    if ub:
+        lines += ["", "## Oracle undefined behaviour (UB: not pass/fail; expected candidate = clean failure)", ""]
+        for k, e in sorted(ub):
+            lines.append(f"- `{k}`: {e.get('ub_reason')}; candidate clean failure: {e.get('candidate_clean_failure')}")
     md = [e for e in cells.values() if e.get("msdiff")]
     if md:
         agree = sum(1 for e in md for v in e["msdiff"].values() if v.get("agrees_with_tier_a"))

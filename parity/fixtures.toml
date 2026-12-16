@@ -30,7 +30,7 @@ vendor = "thermo"
 input_format = "mzML"
 mode = "FT HCD MS2, profile"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f1", "filters-s3f2", "filters-s3f4"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -42,7 +42,7 @@ vendor = "thermo"
 input_format = "mzML"
 mode = "FT ETD MS2"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f2", "filters-s3f4"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -54,7 +54,7 @@ vendor = "thermo"
 input_format = "mzML"
 mode = "LTQ Velos DDA, profile+centroid, chromatograms"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f1", "filters-s3f2"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -66,7 +66,7 @@ vendor = "thermo"
 input_format = "mzML"
 mode = "SPS MS3 (TMT)"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f4"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -78,7 +78,7 @@ vendor = "thermo"
 input_format = "mzML"
 mode = "MSX multiplexed DIA"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f4"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -90,7 +90,7 @@ vendor = "bruker"
 input_format = "mzML"
 mode = "timsTOF ddaPASEF, ion mobility per scan"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f1", "filters-s3f2"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -114,7 +114,7 @@ vendor = "waters"
 input_format = "mzML"
 mode = "MSe"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f1", "filters-s3f2"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -126,7 +126,7 @@ vendor = "waters"
 input_format = "mzML"
 mode = "DDA with isolation windows"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f4"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -150,7 +150,7 @@ vendor = "sciex"
 input_format = "mzML"
 mode = "QTRAP SRM chromatograms"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f4"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -162,7 +162,7 @@ vendor = "shimadzu"
 input_format = "mzML"
 mode = "Q-TOF DDA, negative"
 licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/vendors, provenance unstated; fetched/extracted locally, never committed"
-cellsets = ["open-formats", "filters"]
+cellsets = ["open-formats", "filters", "filters-s3f4"]
 tags = ["pwiz-corpus"]
 
 [[fixture]]
@@ -589,3 +589,84 @@ cells = [
   { id = "filter-lockmassRefiner", kind = "filter", args = ["--filter", "lockmassRefiner mz=445.120025"] },
   { id = "chromatogramFilter-index", kind = "filter", args = ["--chromatogramFilter", "index 0"] },
 ]
+
+# S3-F1 argument-form cells (threshold, mzWindow, mzShift, mzPresent); proposal in docs/differences/filters-f1.md.
+[cellset.filters-s3f1]
+cells = [
+  { id = "f1-mzPresent-bad-type", kind = "filter", args = ["--filter", "mzPresent [100] type=bogus"] },
+  { id = "f1-mzPresent-exclude", kind = "filter", args = ["--filter", "mzPresent [445.12,500] type=absolute threshold=100 mode=exclude"] },
+  { id = "f1-mzPresent-ticcut", kind = "filter", args = ["--filter", "mzPresent [200,300.5] mzTol=20 ppm type=tic-cutoff threshold=0.5 orientation=least-intense"] },
+  { id = "f1-mzShift-bad-units", kind = "filter", args = ["--filter", "mzShift 10furlongs"] },
+  { id = "f1-mzShift-da-ms2", kind = "filter", args = ["--filter", "mzShift -1Da msLevels=2"] },
+  { id = "f1-mzShift-ppm-ms1", kind = "filter", args = ["--filter", "mzShift 5 ppm msLevels=1"] },
+  { id = "f1-mzWindow-bad", kind = "filter", args = ["--filter", "mzWindow 400"] },
+  { id = "f1-mzWindow-narrow", kind = "filter", args = ["--filter", "mzWindow [400.5,401]"] },
+  { id = "f1-threshold-absolute", kind = "filter", args = ["--filter", "threshold absolute 1000 most-intense"] },
+  { id = "f1-threshold-bad-type", kind = "filter", args = ["--filter", "threshold bogus 5 most-intense"] },
+  { id = "f1-threshold-bpi", kind = "filter", args = ["--filter", "threshold bpi-relative 0.1 most-intense"] },
+  { id = "f1-threshold-cat-least", kind = "filter", args = ["--filter", "threshold count-after-ties 5 least-intense 2-"] },
+  { id = "f1-threshold-tic-least", kind = "filter", args = ["--filter", "threshold tic-relative 0.01 least-intense"] },
+  { id = "f1-threshold-ticcut-ms1", kind = "filter", args = ["--filter", "threshold tic-cutoff 0.9 most-intense 1"] },
+]
+
+# S3-F2 argument-form cells (titleMaker tokens, zeroSamples, ETDFilter, MS2Denoise); args recovered from the oracle cache meta.json.
+[cellset.filters-s3f2]
+cells = [
+  { id = "f2-ETDFilter-bad", kind = "filter", args = ["--filter", "ETDFilter 1 1 1 1 5 furlongs"] },
+  { id = "f2-ETDFilter-losses", kind = "filter", args = ["--filter", "ETDFilter true true true false 0.5 mz"] },
+  { id = "f2-ETDFilter-ppm", kind = "filter", args = ["--filter", "ETDFilter true false false false 20 ppm"] },
+  { id = "f2-MS2Denoise-bad", kind = "filter", args = ["--filter", "MS2Denoise six"] },
+  { id = "f2-MS2Denoise-relax", kind = "filter", args = ["--filter", "MS2Denoise 3 10 true"] },
+  { id = "f2-MS2Denoise-window0", kind = "filter", args = ["--filter", "MS2Denoise 4 0"] },
+  { id = "f2-titleMaker-all", kind = "filter", args = ["--filter", "titleMaker <RunId>|<Index>|<Id>|<SourcePath>|<ScanNumber>|<IonMobility>|<ActivationType>|<IsolationMz>|<PrecursorSpectrumId>|<SelectedIonMz>|<ChargeState>|<SpectrumType>|<ScanStartTimeInSeconds>|<ScanStartTimeInMinutes>|<BasePeakMz>|<BasePeakIntensity>|<TotalIonCurrent>|<MsLevel>"] },
+  { id = "f2-titleMaker-all-mgf", kind = "filter", args = ["--mgf", "--filter", "titleMaker <RunId>|<Index>|<Id>|<SourcePath>|<ScanNumber>|<IonMobility>|<ActivationType>|<IsolationMz>|<PrecursorSpectrumId>|<SelectedIonMz>|<ChargeState>|<SpectrumType>|<ScanStartTimeInSeconds>|<ScanStartTimeInMinutes>|<BasePeakMz>|<BasePeakIntensity>|<TotalIonCurrent>|<MsLevel>"] },
+  { id = "f2-titleMaker-runid-mgf", kind = "filter", args = ["--mgf", "--filter", "titleMaker <RunId>.<ScanNumber>.<ScanNumber>.<ChargeState>"] },
+  { id = "f2-zeroSamples-addMissing", kind = "filter", args = ["--filter", "zeroSamples addMissing"] },
+  { id = "f2-zeroSamples-addMissing-3", kind = "filter", args = ["--filter", "zeroSamples addMissing=3"] },
+  { id = "f2-zeroSamples-bad", kind = "filter", args = ["--filter", "zeroSamples removeExtra=2"] },
+  { id = "f2-zeroSamples-removeExtra-ms2", kind = "filter", args = ["--filter", "zeroSamples removeExtra 2"] },
+]
+
+# S3-F4 argument-form cells (MS2Deisotope, chargeStatePredictor, scanSumming); args recovered from the oracle cache meta.json.
+[cellset.filters-s3f4]
+cells = [
+  { id = "f4-MS2Deisotope-Poisson", kind = "filter", args = ["--filter", "MS2Deisotope Poisson"] },
+  { id = "f4-MS2Deisotope-Poisson-charges", kind = "filter", args = ["--filter", "MS2Deisotope Poisson minCharge=2 maxCharge=5"] },
+  { id = "f4-MS2Deisotope-err-charges", kind = "filter", args = ["--filter", "MS2Deisotope Poisson minCharge=4"] },
+  { id = "f4-MS2Deisotope-err-keyword", kind = "filter", args = ["--filter", "MS2Deisotope foo"] },
+  { id = "f4-MS2Deisotope-hires", kind = "filter", args = ["--filter", "MS2Deisotope hi_res"] },
+  { id = "f4-MS2Deisotope-hires-legacy", kind = "filter", args = ["--filter", "MS2Deisotope hi_res 0.01"] },
+  { id = "f4-MS2Deisotope-hires-mzTol", kind = "filter", args = ["--filter", "MS2Deisotope hi_res mzTol=0.01"] },
+  { id = "f4-chargeStatePredictor-err", kind = "filter", args = ["--filter", "chargeStatePredictor foo"] },
+  { id = "f4-chargeStatePredictor-makeMS2", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true makeMS2=true"] },
+  { id = "f4-chargeStatePredictor-maxKnown", kind = "filter", args = ["--filter", "chargeStatePredictor maxKnownCharge=1 maxMultipleCharge=4"] },
+  { id = "f4-chargeStatePredictor-override", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true"] },
+  { id = "f4-chargeStatePredictor-override-fixed", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true minMultipleCharge=3 maxMultipleCharge=3 singleChargeFractionTIC=0.5"] },
+  { id = "f4-scanSumming-err", kind = "filter", args = ["--filter", "scanSumming foo=1"] },
+  { id = "f4-scanSumming-sumMs1", kind = "filter", args = ["--filter", "scanSumming sumMs11"] },
+  { id = "f4-scanSumming-tols", kind = "filter", args = ["--filter", "scanSumming precursorTol=0.5 scanTimeTol=30 ionMobilityTol=0.05"] },
+  { id = "f4-scanSumming-wide", kind = "filter", args = ["--filter", "scanSumming precursorTol=2000 scanTimeTol=0 ionMobilityTol=0"] },
+]
+
+# Cells where the oracle exhibits undefined behaviour (crash mid-write, heap garbage in the output). They are
+# reported as tier "UB", never pass/fail; the expected candidate behaviour is a clean failure (non-zero exit,
+# no plausible-looking output). `cell` is a fixture::cell key (globs allowed).
+[[oracle_ub]]
+cell = "pwiz-mzml-bruker-pasef-6frames::filter-MS2Denoise"
+reason = "pwiz MS2Denoise crashes on this ion-mobility input (exit 1, truncated mzML)"
+
+[[oracle_ub]]
+cell = "pwiz-mzml-bruker-pasef-6frames::f2-MS2Denoise-relax"
+reason = "pwiz MS2Denoise crashes on this ion-mobility input (exit 1, truncated mzML)"
+
+[[oracle_ub]]
+cell = "pwiz-mzml-bruker-pasef-6frames::f2-MS2Denoise-window0"
+reason = "pwiz MS2Denoise crashes on this ion-mobility input (exit 1, truncated mzML)"
+
+[[oracle_ub]]
+cell = "pwiz-mzml-bruker-pasef-6frames::filter-zeroSamples-addMissing"
+reason = "pwiz zeroSamples addMissing=5 inserts ~+-2.5e60 m/z values read from uninitialised heap memory"
+
+[[oracle_ub]]
+cell = "pwiz-mzml-bruker-pasef-6frames::f2-zeroSamples-addMissing-3"
+reason = "pwiz zeroSamples addMissing=3 inserts ~+-2.5e60 m/z values read from uninitialised heap memory"

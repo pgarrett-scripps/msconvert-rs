@@ -10,7 +10,7 @@ import shutil
 import tarfile
 import tomllib
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import config
@@ -71,6 +71,7 @@ class Cell:
     args: tuple[str, ...]
     kind: str = "format"
     note: str = ""
+    ub_reason: str | None = None  # oracle undefined behaviour: reported as tier "UB", never pass/fail
 
     @property
     def key(self) -> str:
@@ -90,6 +91,13 @@ class Manifest:
     fixtures: list[Fixture]
     cellsets: dict[str, list[dict]]
     path: Path = field(default=config.MANIFEST)
+    oracle_ub: list[dict] = field(default_factory=list)
+
+    def ub_reason(self, key: str) -> str | None:
+        for entry in self.oracle_ub:
+            if fnmatch.fnmatchcase(key, entry["cell"]):
+                return entry["reason"]
+        return None
 
     def fixture(self, fixture_id: str) -> Fixture:
         for f in self.fixtures:
@@ -114,6 +122,9 @@ class Manifest:
                         kind=spec.get("kind", setname),
                         note=spec.get("note", ""),
                     )
+                    reason = self.ub_reason(cell.key)
+                    if reason:
+                        cell = replace(cell, ub_reason=reason)
                     if cells and not (_match_any(cell.key, cells) or _match_any(cell.cell_id, cells)):
                         continue
                     out.append(cell)
@@ -145,7 +156,11 @@ def load_manifest(path: Path | None = None) -> Manifest:
         ids.add(fx.id)
         fixtures.append(fx)
     cellsets = {name: list(body.get("cells", [])) for name, body in data.get("cellset", {}).items()}
-    return Manifest(fixtures=fixtures, cellsets=cellsets, path=path)
+    ub = list(data.get("oracle_ub", []))
+    for entry in ub:
+        if not entry.get("cell") or not entry.get("reason"):
+            raise ValueError(f"oracle_ub entry needs cell and reason: {entry}")
+    return Manifest(fixtures=fixtures, cellsets=cellsets, path=path, oracle_ub=ub)
 
 
 # ---------------------------------------------------------------- hashing
