@@ -2161,10 +2161,14 @@ dependencies = [
 name = "msc-mzml"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "flate2",
  "msc-cv",
  "msc-io",
  "msc-model",
  "msc-numcodec",
+ "quick-xml",
+ "tempfile",
 ]
 
 [[package]]
