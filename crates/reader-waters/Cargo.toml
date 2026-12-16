@@ -9,3 +9,9 @@ rust-version.workspace = true
 msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
 msc-io = { path = "../io" }
+msc-filters = { path = "../filters" }
+openreadout-waters = "=0.4.0"
+
+[dev-dependencies]
+msc-mzml = { path = "../mzml" }
+msc-diff = { path = "../diff" }
