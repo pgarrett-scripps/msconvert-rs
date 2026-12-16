@@ -1,5 +1,7 @@
 # Instrument qualification
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 The native readers remain qualified by fixture and representation, not by manufacturer name alone. No vendor SDK or .NET runtime is used.
 
 ## Expanded Thermo scope

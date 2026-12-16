@@ -1,3 +1,5 @@
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](docs/clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 Current implementation status is recorded in [the September 25 delivery report](docs/DELIVERY-2026-09-25.md). The original plan below is retained as design history.
 
 # MSConvert RS implementation plan

@@ -1,5 +1,7 @@
 # Calibration, recovery and scientific workflow improvements
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 All work remains local. The CLI and Spectarr backend integration were updated, with no public release, live container replacement or GUI changes.
 
 ## Delivered work

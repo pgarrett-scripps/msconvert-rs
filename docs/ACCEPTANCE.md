@@ -1,5 +1,7 @@
 # Local qualification, September 25, 2026
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 This is a Linux x86-64 local alpha qualification. It is not a platform-wide or manufacturer-wide support claim. Private acquisitions remain outside this repository.
 
 ## Passed

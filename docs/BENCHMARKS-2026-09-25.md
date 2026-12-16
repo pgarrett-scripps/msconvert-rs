@@ -1,5 +1,7 @@
 # Local lossless compression benchmark
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 Measured on September 25, 2026, using one existing 35.5 MB Thermo acquisition with 5,445 scans. Each configuration had one warmup and three measured runs with warm filesystem caches. No other conversion benchmark ran concurrently. Build and host details, binary hashes, source hashes and individual samples are recorded in the linked JSON reports.
 
 | Configuration | Median elapsed time | Maximum RSS, median | Output size |

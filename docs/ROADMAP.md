@@ -1,5 +1,7 @@
 # MSConvert RS improvement plan
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 September 25, 2026. This plan follows the [code review](REVIEW-2026-09-25.md) and the first local qualification. It records the original plan. The six requested work areas have now received implementations and tests. See [initial delivery status](DELIVERY-2026-09-25.md) and [subsequent six-area expansion](EXPANSION-2026-09-25.md) for completed work and remaining qualification gates.
 
 Build a CLI that reliably converts acquisitions into useful open formats, preserves scientific meaning, and makes its capabilities and losses understandable to both researchers and automation. Keep the common workflow short: input, output format, destination. Advanced processing should be explicit, reproducible and separately qualified.

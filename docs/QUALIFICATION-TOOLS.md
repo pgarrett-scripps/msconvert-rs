@@ -1,5 +1,7 @@
 # Reproducible corpus and comparison tools
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 The qualification tools use Python 3.10 or later and its standard library. The benchmark additionally requires Linux and GNU `time`. They are development tools, not a replacement for the converter's validation command or a full PSI semantic validator.
 
 ## Acquisition manifests

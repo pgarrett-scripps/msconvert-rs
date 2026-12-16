@@ -1,5 +1,7 @@
 # Conversion coverage and workflow expansion
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 September 25, 2026. Local implementation and qualification following the six-area expansion request. Nothing has been publicly released or deployed to the running Spectarr container.
 
 ## Delivered workflow changes

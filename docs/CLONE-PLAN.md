@@ -57,7 +57,7 @@ crates/
   filters/       one module per filter plus a one-line registry; pwiz SpectrumListWrapper semantics
   convert/       driver: open, select runs, filter chain, write; merge; output naming
   cli-msconvert/ binary `msconvert`: boost-compatible parser, verbatim help, exit codes
-  cli-extras/    binary `msconvert-rs`: worker isolation, reports, inspect/validate, --strict
+  (no extras binary: D3, single binary `msconvert`)
   parity/        oracle runner, fixture manifest, comparators (tiers A, B, C), matrix generator
 ```
 
@@ -204,7 +204,7 @@ The estimates are agent time with ajs queueing, and they are rough. Stages overl
 
 - **D1. Restructure.** Build the new crate layout inside this repo, port the reusable parts and retire the old crates. Recommended: yes.
 - **D2. No decompiling vendor DLLs.** Vendor formats come only from open readers and black-box study of data files plus oracle output. Recommended: yes. Decompiling is a contract breach under US law, and both open reader projects would refuse to accept code derived that way.
-- **D3. Binary names.** The drop-in binary is `msconvert`, so scripts can call it unchanged. The extras binary is `msconvert-rs`, which keeps reports, workers and `--strict`. Recommended: yes.
+- **D3. Binary names.** Single binary `msconvert`; msconvert-rs CLI retired 2026-12-16. The drop-in `msconvert` is the only product, so scripts call it unchanged. The prototype `msconvert-rs` CLI and its `msconvert-rs-core` library were removed with no shim or alias; dropped features are listed in docs/clone/RETIREMENT.md and return to `msconvert` only if needed. (Originally: a second extras binary `msconvert-rs` keeping reports, workers and `--strict`.)
 - **D4. Fidelity over coverage.** Where msconvert converts a mode we cannot qualify, we fail with a reason and record it in DIFFERENCES.md. Recommended: yes; this follows the brief.
 - **D5. Merge policy.** Either you approve every merge to main, or you pre-approve "green CI + tier gates met + coordinator review" for work branches. Recommended: pre-approve; otherwise 5 to 8 agents queue on you.
 - **D6. Third-party readers.** Depend on OpenMassSpec crates (OpenARaw, OpenWRaw) and port from OpenReadout for formats our sage-plus crates do not cover. Recommended: yes.

@@ -1,5 +1,7 @@
 # Additional public Thermo fixture review
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 The six small ProteoWizard RAW fixtures under the local public corpus were inspected against their independently supplied mzML references. None establishes a newly qualified Thermo acquisition mode. Two fixtures exposed silent metadata loss and now fail before conversion.
 
 | Fixture | Observation | Current behavior |

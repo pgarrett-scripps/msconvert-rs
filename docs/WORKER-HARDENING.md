@@ -1,5 +1,7 @@
 # Worker isolation and resource limits
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 Conversion, inspect and validation run in child processes. The parent supplies bounded requests through stdin, reads a structured JSONL protocol and publishes successful conversion outputs from a private staging directory.
 
 ## Enforced contracts

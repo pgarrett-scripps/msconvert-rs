@@ -1,5 +1,7 @@
 # Agilent MassHunter targeted-data qualification
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 The experimental native Agilent path now exports Q1/Q3 transition identities, polarity, collision energy and reconstructed per-transition chromatograms. It remains limited to single-point QQQ DynamicMRM records with stored peak format 3, scan-record stride 196, one acquisition-method time segment and one scan element per channel. It requires `--allow-experimental` and mzML output.
 
 `AcqData/acqmethod.xml` supplies explicit transition metadata. Its scan-segment index joins to the binary MRM channel identifier. Every scan must agree with its method Q1 target, Q3 target and collision energy in `MSScan.bin`. Missing, duplicate or contradictory metadata is rejected. Triggered MRM, multiple time segments, multiple elements per channel, QTOF and profile paths remain rejected. The parser has bounded XML size, depth and node counts and rejects DTD or entity references.

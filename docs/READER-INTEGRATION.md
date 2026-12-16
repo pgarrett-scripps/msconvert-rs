@@ -1,5 +1,7 @@
 # Native reader integration
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 Thermo input uses `sage-plus-raw` 0.2.0 from crates.io, the published successor of the strict `opentfraw-reader` revision used before 2026-12-15. MSConvert uses full-precision profile arrays and delegates the qualified v66 variable-length event stream parser to the library. Its redundant stream rewrite, isolation-target repair and disabled-FAIMS cleanup are removed after regression comparisons. Consumer acquisition policy gates remain.
 
 Bruker raw frame IO and metadata use `sage-plus-tdf` 0.2.4 from crates.io, the published successor of `timsrust-reader`. The consumer-owned `vendor/timsrust-tdf` adapter preserves the public upstream 0.6.6 processing algorithms, including DDA precursor merging, DIA windows, smoothing and centroiding. See its MIGRATION.md for source provenance and the narrow adapter changes. No private library source is vendored. Source calibration equations, approximation flags and Sage application denoising remain consumer policy. Sage aborts imports on frame decoding failures.

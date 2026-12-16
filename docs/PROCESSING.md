@@ -1,5 +1,7 @@
 # Filtering and experimental native centroiding
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 The filter registry is returned by `--help-filter all` and capabilities. Filters run in command order on each input spectrum before output indexing. Spectrum selection never substitutes input index for an unknown native scan number. Native identity is unchanged by `titleMaker`.
 
 ## Selection and threshold policies

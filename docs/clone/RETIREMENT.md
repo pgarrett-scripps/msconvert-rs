@@ -1,6 +1,34 @@
 # Legacy crate retirement (work unit S6-retire)
 
-**Outcome: nothing was removed, and nothing was migrated.** Every output-producing path of the `msconvert-rs` binary gives different output on the new stack (section 3), so moving any of them would silently change behaviour. That needs the user's decision (section 6). The legacy crates stay in the workspace, unchanged, until those questions are answered.
+**Outcome: retired per Ty 2026-12-16, one binary.** The drop-in `msconvert` (package `msconvert`, crates/app on the new crates) is the only product. The prototype CLI `msconvert-rs` and everything only it used were deleted on branch `clone/retire-legacy`, with no shims or aliases:
+
+- `crates/core` (package `msconvert-rs-core`, library) and `crates/cli` (package and binary `msconvert-rs`, plus hidden `__worker` mode)
+- `vendor/timsrust-tdf`, `vendor/filemanager`, `vendor/mzdata` and their `[patch.crates-io]` entries, plus vendor/PATCHES.md
+- legacy-only scripts and fixtures: `scripts/acceptance.py`, `scripts/benchmark.py`, `scripts/review_probes.py`, `scripts/search_acceptance.py`, `tests/corpus/benchmark-*.json`, `tests/fixtures/two.mgf`
+
+`fuzz/` was ported to the new crates (msc-filters filter strings, msc-mzml and msc-mgf readers). Decision D3 in docs/CLONE-PLAN.md now reads: single binary `msconvert`; msconvert-rs CLI retired 2026-12-16.
+
+Sections 1 to 6 below are the pre-retirement analysis (at `679cea5`), kept as the record of what the legacy binary did. Paths in them no longer exist.
+
+## Dropped legacy features: candidates for future msconvert extensions
+
+Re-added to `msconvert` only if needed. Section 1 has the full legacy behaviour of each.
+
+1. Isolated per-acquisition workers (`--jobs`, `--fail-fast`, `--timeout-seconds`, memory and temp-space limits).
+2. Reports (`--report`, `--json`, `--progress-jsonl`, `capabilities`, `doctor`, `inspect`, `validate`, `--dry-run`/`--preflight-full`, recipes).
+3. Checkpoints (`--checkpoint`, `--resume`).
+4. `--strict` and the loss policies (`--require-field`, `--forbid-loss`, `--require-retention-time`, `--require-mobility`).
+5. `--compression-level 0..9`.
+6. Thermo `--stored-centroids` (stored centroid arrays via sage-plus-raw).
+7. Agilent DynamicMRM (OpenARaw 0.1.7).
+8. Bruker `--mobility-collapse` and `--bruker-frames` (timsrust 0.6.6 processing).
+9. Aliases `--output-dir`, `--mzml`, `--no-zlib`, and the legacy filter grammar (seconds, fractional thresholds, `peakPicking native-local-max`).
+
+## Advisories after retirement
+
+Every RUSTSEC advisory in section 4 reached the workspace only through `msconvert-rs-core → timsrust 0.6.6` and `vendor/filemanager`. `cargo audit` on `clone/retire-legacy` (advisory DB of 2026-12-16): **0 vulnerabilities**. rusqlite/libsqlite3-sys (RUSTSEC-2026-0459), url (RUSTSEC-2026-0592), arrow-data and parquet (RUSTSEC-2026-0442, -0595) and humantime are gone from Cargo.lock. Remaining warnings: chrono unmaintained (RUSTSEC-2026-0543, via msc-ms12 and sage-plus-tdf's turso_core) and five yanked crates (pin-project-lite 0.2.17, serde/serde_core/serde_derive 1.0.229, yoke-derive 0.8.3), so the CI `cargo audit --deny warnings` job still fails on warnings until those are bumped.
+
+## Pre-retirement analysis (679cea5)
 
 Scope checked on `clone/integration` at `679cea5`:
 
@@ -9,7 +37,7 @@ Scope checked on `clone/integration` at `679cea5`:
 - `vendor/timsrust-tdf`, `vendor/filemanager`, `vendor/mzdata` (patched crates.io sources used only by the legacy stack)
 - `fuzz/` (fuzz targets for `msconvert-rs-core`)
 
-Decision D3 (docs/CLONE-PLAN.md): the drop-in binary is `msconvert` (crates/app on the new crates); the extras binary `msconvert-rs` keeps reports, workers and `--strict`. The hard constraint for this unit: no `msconvert-rs` flag may be removed or renamed, and its outputs must not silently change.
+Decision D3 as it stood then: the drop-in binary is `msconvert`; the extras binary `msconvert-rs` keeps reports, workers and `--strict`. The constraint for this unit at the time: no `msconvert-rs` flag may be removed or renamed, and its outputs must not silently change. The user lifted it on 2026-12-16.
 
 ## 1. Inventory of the `msconvert-rs` command line
 
@@ -137,7 +165,7 @@ Every one of these reaches the workspace only through `msconvert-rs-core → tim
   - `vendor/mzdata`: the legacy data model and mzML/MGF writers with the local corrections in vendor/PATCHES.md.
   - `fuzz/`: fuzzes the legacy filter parser and open-format readers.
 
-## 6. Questions for the user (not applied)
+## 6. Questions for the user (answered 2026-12-16: retire everything, one binary)
 
 1. **Bruker legacy representations.** Retire `--mobility-collapse` and `--bruker-frames` (timsrust processing) in favour of `msconvert`'s reader-bruker output? This removes vendor/timsrust-tdf, vendor/filemanager, rusqlite 0.35, and both RUSTSEC vulnerabilities plus the arrow/parquet advisories. The flags would have to fail with a pointer to `msconvert`, or map to a different representation; both change behaviour.
 2. **Output engine for `msconvert-rs`.** Should `msconvert-rs` conversions switch to the new writers (pwiz-style mzML, MGF, MS1, MS2) while keeping its worker, report, policy and checkpoint layer? Visible changes: nativeIDs for peak-list inputs, MGF/MS2 layout and precision, intensity precision default, generated chromatograms, and inputs the legacy stack rejects (negative chromatogram arrays, empty MS1 selection) would convert.
