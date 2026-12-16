@@ -16,3 +16,7 @@ Gate: model round-trips 20 pwiz corpus mzML files through the S1 reader stub or 
 ## S1 to S6
 
 Queued after S0. See docs/CLONE-PLAN.md section 6.
+
+## Follow-ups (coordinator tracked)
+
+- diff: crates/diff/src/text_writer.rs duplicates crates/text; switch to MSVC tie rounding (`format_g_msvc`) and share one writer.
