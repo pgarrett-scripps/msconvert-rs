@@ -168,7 +168,8 @@ impl IntegerSet {
         // eat our left neighbor if it's next to us
         if !v.is_empty() && insertion_point != 0 {
             let left = v[insertion_point - 1];
-            if left.end as i64 >= interval.begin as i64 - 1 {
+            // pwiz int arithmetic; MSVC wraps on overflow
+            if left.end >= interval.begin.wrapping_sub(1) {
                 interval.begin = left.begin;
                 v.remove(insertion_point - 1);
                 insertion_point -= 1;
@@ -178,7 +179,7 @@ impl IntegerSet {
         // eat our right neighbor if it's next to us
         if insertion_point < v.len() {
             let right = v[insertion_point];
-            if right.begin as i64 <= interval.end as i64 + 1 {
+            if right.begin <= interval.end.wrapping_add(1) {
                 interval.end = right.end;
                 v.remove(insertion_point);
             }
@@ -244,12 +245,12 @@ impl IntegerSet {
         self.intervals.len()
     }
 
-    /// Number of integers in the set. pwiz: `size()`.
+    /// Number of integers in the set. pwiz: `size()`, including its `int`
+    /// overflow (`end - begin + 1` wraps, then widens to `size_t`).
     pub fn size(&self) -> usize {
-        self.intervals
-            .iter()
-            .map(|i| (i.end as i64 - i.begin as i64 + 1) as usize)
-            .sum()
+        self.intervals.iter().fold(0usize, |acc, i| {
+            acc.wrapping_add(i.end.wrapping_sub(i.begin).wrapping_add(1) as isize as usize)
+        })
     }
 
     /// Iterates the members in increasing order. pwiz: `begin()`/`end()`.
@@ -327,6 +328,24 @@ mod tests {
         s.insert_range(-4, -1).unwrap();
         assert_eq!(intervals(&s), vec![(-10, 30)]);
         assert_eq!(s.size(), 41);
+    }
+
+    #[test]
+    fn int_overflow_like_pwiz() {
+        // end + 1 wraps for an interval ending at INT_MAX, so a right neighbour is not merged
+        let mut s = IntegerSet::new();
+        s.insert_interval(Interval { begin: 5, end: 3 }); // pwiz "[5,3]" is kept as given
+        s.insert_range(10, i32::MAX).unwrap();
+        assert_eq!(s.interval_count(), 2);
+        // begin - 1 wraps for INT_MIN: no left merge
+        let mut s = IntegerSet::new();
+        s.insert_range(i32::MIN, -10).unwrap();
+        s.insert_range(i32::MIN, i32::MIN).unwrap();
+        assert_eq!(intervals(&s), vec![(i32::MIN, -10)]);
+        // size() of [0,INT_MAX] overflows int like pwiz
+        let s = IntegerSet::range(0, i32::MAX).unwrap();
+        assert_eq!(s.size(), i32::MIN as isize as usize);
+        assert_eq!(IntegerSet::positive().size(), i32::MAX as usize);
     }
 
     #[test]

@@ -3,7 +3,9 @@
 
 use crate::error::FilterError;
 use crate::factory::*;
-use crate::registry::SPECTRUM_FILTERS;
+use crate::registry::{
+    CHROMATOGRAM_FILTER_INFO, CHROMATOGRAM_FILTERS, SPECTRUM_FILTER_INFO, SPECTRUM_FILTERS,
+};
 use msc_model::*;
 use std::sync::Arc;
 
@@ -132,26 +134,97 @@ fn wrap_all_collects_errors() {
     );
 }
 
-#[test]
-fn registry_is_consistent() {
-    let mut names: Vec<&str> = SPECTRUM_FILTERS.iter().map(|e| e.name).collect();
-    for n in &names {
-        assert!(
-            PWIZ_SPECTRUM_FILTER_ORDER.contains(n),
-            "{n} is not a pwiz 3.0.26121 filter"
-        );
-    }
-    names.sort();
-    let len = names.len();
-    names.dedup();
-    assert_eq!(names.len(), len, "duplicate registry line");
-    let ordered: Vec<&str> = spectrum_filters().iter().map(|e| e.name).collect();
-    let expected: Vec<&str> = PWIZ_SPECTRUM_FILTER_ORDER
+/// pwiz help text extracted by `tools/pwiz_usage.py --json` from ed8dc8a.
+const PWIZ_USAGE: &str = include_str!("../tests/fixtures/pwiz_usage.json");
+
+fn fixture(kind: &str) -> Vec<(String, String, String)> {
+    let v: serde_json::Value = serde_json::from_str(PWIZ_USAGE).unwrap();
+    v[kind]
+        .as_array()
+        .unwrap()
         .iter()
-        .copied()
-        .filter(|n| ordered.contains(n))
-        .collect();
-    assert_eq!(ordered, expected);
+        .map(|e| {
+            let s = |k: &str| e[k].as_str().unwrap().to_string();
+            (s("name"), s("usage"), s("details"))
+        })
+        .collect()
+}
+
+#[test]
+fn registry_matches_pwiz_jump_tables_and_help_text() {
+    for (kind, infos, entries) in [
+        (
+            "spectrum",
+            SPECTRUM_FILTER_INFO,
+            SPECTRUM_FILTERS
+                .iter()
+                .map(|e| e.map(|e| e.info))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "chromatogram",
+            CHROMATOGRAM_FILTER_INFO,
+            CHROMATOGRAM_FILTERS
+                .iter()
+                .map(|e| e.map(|e| e.info))
+                .collect::<Vec<_>>(),
+        ),
+    ] {
+        let expected = fixture(kind);
+        assert_eq!(infos.len(), expected.len(), "{kind}: filter count");
+        assert_eq!(entries.len(), expected.len(), "{kind}: registry lines");
+        for ((info, entry), (name, usage, details)) in infos.iter().zip(&entries).zip(&expected) {
+            assert_eq!(info.name, name, "{kind}: order");
+            assert_eq!(info.usage, usage, "{kind} {name}: usage differs from pwiz");
+            assert_eq!(
+                info.details, details,
+                "{kind} {name}: details differ from pwiz"
+            );
+            if let Some(entry_info) = entry {
+                assert_eq!(
+                    entry_info, info,
+                    "{kind} {name}: ENTRY must use the module's INFO"
+                );
+            }
+        }
+    }
+    assert_eq!(fixture("spectrum").len(), 39);
+    assert_eq!(fixture("chromatogram").len(), 2);
+}
+
+struct Recorder(std::sync::Mutex<Vec<(usize, usize, String)>>, usize);
+impl IterationListener for Recorder {
+    fn update(&self, index: usize, count: usize, message: &str) -> IterationStatus {
+        let mut v = self.0.lock().unwrap();
+        v.push((index, count, message.to_string()));
+        if v.len() >= self.1 {
+            IterationStatus::Cancel
+        } else {
+            IterationStatus::Ok
+        }
+    }
+}
+
+#[test]
+fn progress_listener() {
+    let rec = Arc::new(Recorder(Default::default(), usize::MAX));
+    let mut msd = tiny();
+    wrap_with(&mut msd, "msLevel 2", Some(rec.clone())).unwrap();
+    let calls = rec.0.lock().unwrap().clone();
+    assert_eq!(calls.len(), 5);
+    assert_eq!(
+        calls[4],
+        (4, 5, "filtering spectra (by set of MS levels)".to_string())
+    );
+    // like pwiz, index does not pass the listener on
+    let rec2 = Arc::new(Recorder(Default::default(), usize::MAX));
+    wrap_with(&mut msd, "index 0", Some(rec2.clone())).unwrap();
+    assert!(rec2.0.lock().unwrap().is_empty());
+    // cancel stops the scan after the spectra seen so far
+    let cancel = Arc::new(Recorder(Default::default(), 3));
+    let mut msd = tiny();
+    wrap_with(&mut msd, "msLevel 1-", Some(cancel)).unwrap();
+    assert_eq!(msd.run.spectrum_list_ptr.as_ref().unwrap().size(), 2);
 }
 
 #[test]

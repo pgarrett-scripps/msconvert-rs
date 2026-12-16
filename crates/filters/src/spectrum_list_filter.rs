@@ -13,6 +13,7 @@
 //! `0..n-1` with their ids unchanged. No processing method is recorded.
 
 use crate::error::{FilterError, Result};
+use crate::factory::{IterationListener, IterationStatus};
 use msc_model::{
     DetailLevel, Spectrum, SpectrumIdentity, SpectrumList, SpectrumListPtr, SpectrumListWrapper,
     SpectrumPtr,
@@ -62,9 +63,21 @@ pub struct SpectrumListFilter {
 }
 
 impl SpectrumListFilter {
-    /// Builds the sub-list, running `predicate` over every spectrum of `original`.
-    /// pwiz: `SpectrumList_Filter(original, predicate, ilr)`.
+    /// Builds the sub-list, running `predicate` over every spectrum of `original`
+    /// (no progress listener). pwiz: `SpectrumList_Filter(original, predicate)`.
     pub fn new(original: SpectrumListPtr, predicate: &mut dyn Predicate) -> Result<Self> {
+        Self::new_with_progress(original, predicate, None)
+    }
+
+    /// Like [`new`](Self::new), reporting `"filtering spectra (by <describe>)"`
+    /// per input spectrum; a [`IterationStatus::Cancel`] answer stops the scan
+    /// (the list keeps what was accepted so far).
+    /// pwiz: `SpectrumList_Filter(original, predicate, ilr)`.
+    pub fn new_with_progress(
+        original: SpectrumListPtr,
+        predicate: &mut dyn Predicate,
+        progress: Option<&dyn IterationListener>,
+    ) -> Result<Self> {
         let base = SpectrumListWrapper::new(original.clone());
         let mut spectrum_identities = Vec::new();
         let mut index_map = Vec::new();
@@ -78,6 +91,12 @@ impl SpectrumListFilter {
         };
 
         for i in 0..original.size() {
+            if let Some(listener) = progress {
+                let message = format!("filtering spectra (by {})", predicate.describe());
+                if listener.update(i, original.size(), &message) == IterationStatus::Cancel {
+                    break;
+                }
+            }
             if predicate.done() {
                 break;
             }
@@ -115,6 +134,19 @@ impl SpectrumListFilter {
         mut predicate: impl Predicate,
     ) -> Result<SpectrumListPtr> {
         Ok(Arc::new(Self::new(original, &mut predicate)?))
+    }
+
+    /// [`create`](Self::create) with a progress listener (pwiz passes `ilr`).
+    pub fn create_with_progress(
+        progress: Option<&dyn IterationListener>,
+        original: SpectrumListPtr,
+        mut predicate: impl Predicate,
+    ) -> Result<SpectrumListPtr> {
+        Ok(Arc::new(Self::new_with_progress(
+            original,
+            &mut predicate,
+            progress,
+        )?))
     }
 
     fn original_index(&self, index: usize) -> msc_model::Result<usize> {

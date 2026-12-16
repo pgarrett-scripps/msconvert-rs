@@ -7,13 +7,13 @@
 
 use crate::args::{FilterMode, parse_key_value_pair, parse_key_value_pair_n};
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::istream::IStream;
 use crate::mz_tolerance::{MzTolerance, MzUnits};
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool, ms_level};
 use msc_model::{
-    CVID_Unknown, LexicalCast, MS_isolation_window_target_m_z, MS_selected_ion_m_z, MSData,
-    Spectrum, SpectrumIdentity, SpectrumListPtr,
+    CVID_Unknown, LexicalCast, MS_isolation_window_target_m_z, MS_selected_ion_m_z, Spectrum,
+    SpectrumIdentity, SpectrumListPtr,
 };
 
 /// Which precursor m/z is compared. pwiz: `TargetMode`.
@@ -133,7 +133,7 @@ pub(crate) fn parse_bracket_list(arg: &str) -> (u8, u8, Vec<f64>) {
     (open, close, values)
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumListPtr> {
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumListPtr> {
     let mut arg = carg.to_string();
     let mz_tol =
         parse_key_value_pair_n(&mut arg, "mzTol=", MzTolerance::new(10.0, MzUnits::Ppm), 2)?;
@@ -156,19 +156,22 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumL
             "[SpectrumListFactory::filterCreator_mzPrecursors()] expected a list of m/z values formatted like \"[123.4,567.8,789.0]\"",
         ));
     }
-    SpectrumListFilter::create(
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
         inner,
         PrecursorMzSetPredicate::new(set_mz, mz_tol, mode, target),
     )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "mzPrecursors",
     usage: "<precursor_mz_list> [mzTol=<mzTol (10 ppm)>] [target=<selected|isolated> (selected)] [mode=<include|exclude (include)>]",
     details: "Filters spectra based on precursor m/z values found in the <precursor_mz_list>, with <mzTol> m/z tolerance. To retain only spectra with precursor m/z values of 123.4 and 567.8, use --filter \"mzPrecursors [123.4,567.8]\". Note that this filter will drop MS1 scans unless you include 0.0 in the list of precursor values.   <mzTol> is optional and must be specified as a number and units (PPM or MZ). For example, \"5 PPM\" or \"2.1 MZ\".\n   <target> is optional and must be either \"selected\" (the default) or \"isolated\". It determines whether the isolated m/z or the selected m/z is used for the \"precursor m/z\"\n   <mode> is optional and must be either \"include\" (the default) or \"exclude\".  If \"exclude\" is used, the filter drops spectra that match the various criteria instead of keeping them.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

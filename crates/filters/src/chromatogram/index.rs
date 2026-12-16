@@ -6,10 +6,10 @@
 
 use crate::chromatogram_list_filter::{ChromatogramListFilter, ChromatogramPredicate};
 use crate::error::Result;
-use crate::factory::ChromatogramFilterEntry;
+use crate::factory::{ChromatogramFilterEntry, FilterContext, FilterInfo};
 use crate::integer_set::IntegerSet;
 use crate::spectrum_list_filter::Tribool;
-use msc_model::{ChromatogramIdentity, ChromatogramListPtr, MSData};
+use msc_model::{ChromatogramIdentity, ChromatogramListPtr};
 use std::sync::Arc;
 
 /// pwiz `ChromatogramList_FilterPredicate_IndexSet`.
@@ -44,18 +44,25 @@ impl ChromatogramPredicate for ChromatogramIndexSetPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: ChromatogramListPtr, arg: &str) -> Result<ChromatogramListPtr> {
+fn create(
+    _ctx: &FilterContext,
+    inner: ChromatogramListPtr,
+    arg: &str,
+) -> Result<ChromatogramListPtr> {
     let mut p = ChromatogramIndexSetPredicate::new(IntegerSet::parsed(arg)?);
     Ok(Arc::new(ChromatogramListFilter::new(inner, &mut p)?))
 }
 
-/// Registry entry.
-pub const ENTRY: ChromatogramFilterEntry = ChromatogramFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "index",
     usage: "<index_value_set>",
     details: "Selects chromatograms by index - an index value 0-based numerical order in which the chromatogram appears in the input.\n  <index_value_set> is an int_set of indexes.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<ChromatogramFilterEntry> =
+    Some(ChromatogramFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {
@@ -85,7 +92,7 @@ mod tests {
         );
         // unknown chromatogram filters are ignored, not errors
         assert!(
-            wrap_chromatogram_list(cl, "bogus 1", &msd)
+            wrap_chromatogram_list(cl, "bogus 1", &crate::factory::FilterContext::new(&msd))
                 .unwrap()
                 .is_none()
         );

@@ -4,11 +4,11 @@
 //! `stripIT`: drop MS1 spectra acquired with an ion trap analyzer.
 
 use crate::error::Result;
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
 use msc_model::{
-    CVID_Unknown, MS_ion_trap, MS_mass_analyzer_type, MS_ms_level, MSData, Spectrum,
-    SpectrumIdentity, SpectrumListPtr, cv_is_a,
+    CVID_Unknown, MS_ion_trap, MS_mass_analyzer_type, MS_ms_level, Spectrum, SpectrumIdentity,
+    SpectrumListPtr, cv_is_a,
 };
 
 /// pwiz `StripIonTrapSurveyScans`.
@@ -48,17 +48,19 @@ impl Predicate for StripIonTrapSurveyScans {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, _arg: &str) -> Result<SpectrumListPtr> {
-    SpectrumListFilter::create(inner, StripIonTrapSurveyScans)
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, _arg: &str) -> Result<SpectrumListPtr> {
+    SpectrumListFilter::create_with_progress(ctx.progress(), inner, StripIonTrapSurveyScans)
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "stripIT",
     usage: "",
     details: "This filter rejects ion trap data spectra with MS level 1.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

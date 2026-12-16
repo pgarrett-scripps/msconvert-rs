@@ -6,12 +6,12 @@
 //! worth a processingMethod").
 
 use crate::error::Result;
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use msc_model::lexical::CvParamValue;
 use msc_model::{
     CVID, MS_TIC, MS_base_peak_intensity, MS_base_peak_m_z, MS_highest_observed_m_z,
-    MS_lowest_observed_m_z, MS_m_z, MS_number_of_detector_counts, MSData, ParamContainer,
-    SpectrumIdentity, SpectrumList, SpectrumListPtr, SpectrumListWrapper, SpectrumPtr,
+    MS_lowest_observed_m_z, MS_m_z, MS_number_of_detector_counts, ParamContainer, SpectrumIdentity,
+    SpectrumList, SpectrumListPtr, SpectrumListWrapper, SpectrumPtr,
 };
 use std::sync::Arc;
 
@@ -126,17 +126,19 @@ impl SpectrumList for SpectrumListMetadataFixer {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, _arg: &str) -> Result<SpectrumListPtr> {
+fn create(_ctx: &FilterContext, inner: SpectrumListPtr, _arg: &str) -> Result<SpectrumListPtr> {
     Ok(Arc::new(SpectrumListMetadataFixer::new(inner)))
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "metadataFixer",
     usage: "",
     details: "This filter is used to add or replace a spectra's TIC/BPI metadata, usually after peakPicking where the change from profile to centroided data may make the TIC and BPI values inconsistent with the revised scan data.  The filter traverses the m/z intensity arrays to find the sum and max. For example, in msconvert it can be used as: --filter \"peakPicking true 1-\" --filter metadataFixer.  It can also be used without peak picking for some strange results. Certainly adding up all the samples of profile data to get the TIC is just wrong, but we do it anyway.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

@@ -3,16 +3,19 @@
 
 //! A custom-sorted spectrum list. pwiz: `SpectrumList_Sorter`.
 //!
-//! Two deliberate differences from pwiz, neither visible in output for lists
-//! without ties (see docs/DIFFERENCES.md):
+//! The unstable mode (pwiz's default, used by `sortByScanTime`) runs a port of
+//! MSVC's `std::sort` ([`crate::msvc_sort`]), so spectra with equal keys come
+//! out in the same order as from the Windows oracle. The stable mode
+//! (`std::stable_sort`) is a stable merge sort; any stable sort gives the same order.
 //!
-//! - pwiz calls `less(Spectrum, Spectrum)` inside `std::sort`, fetching both
-//!   spectra on every comparison. Here a predicate reduces each spectrum to a
-//!   [`SorterPredicate::Key`] once (one fetch per spectrum) and compares keys.
-//! - pwiz uses unstable `std::sort` by default; this always uses a stable merge
-//!   sort, so spectra with equal keys keep their input order.
+//! One deliberate difference from pwiz, invisible in output: pwiz calls
+//! `less(Spectrum, Spectrum)` inside the sort, fetching both spectra on every
+//! comparison. Here a predicate reduces each spectrum to a
+//! [`SorterPredicate::Key`] once (one fetch per spectrum) and the same
+//! comparisons run on the keys.
 
 use crate::error::{FilterError, Result};
+use crate::msvc_sort::msvc_sort;
 use crate::spectrum_list_filter::{Tribool, next_level};
 use msc_model::{
     DetailLevel, Spectrum, SpectrumIdentity, SpectrumList, SpectrumListPtr, SpectrumListWrapper,
@@ -83,8 +86,20 @@ fn stable_sort_by_less<T: Copy>(v: &mut [T], less: &mut dyn FnMut(T, T) -> bool)
 }
 
 impl SpectrumListSorter {
-    /// Sorts `original` by `predicate`. pwiz: `SpectrumList_Sorter(inner, predicate, stable)`.
-    pub fn new<P: SorterPredicate>(original: SpectrumListPtr, predicate: &P) -> Result<Self> {
+    /// Sorts `original` by `predicate`; `stable` selects `std::stable_sort`
+    /// over `std::sort`. pwiz: `SpectrumList_Sorter(inner, predicate, stable)`.
+    pub fn new<P: SorterPredicate>(
+        original: SpectrumListPtr,
+        predicate: &P,
+        stable: bool,
+    ) -> Result<Self> {
+        let sort = |v: &mut [usize], less: &mut dyn FnMut(usize, usize) -> bool| {
+            if stable {
+                stable_sort_by_less(v, less);
+            } else {
+                msvc_sort(v, &mut |a: &usize, b: &usize| less(*a, *b));
+            }
+        };
         let base = SpectrumListWrapper::new(original.clone());
         let n = original.size();
         let mut index_map: Vec<usize> = (0..n).collect();
@@ -114,14 +129,14 @@ impl SpectrumListSorter {
                 let keys = (0..n)
                     .map(|i| predicate.key(&*original.spectrum_with_detail(i, detail_level)?))
                     .collect::<Result<Vec<_>>>()?;
-                stable_sort_by_less(&mut index_map, &mut |a, b| {
+                sort(&mut index_map, &mut |a, b| {
                     predicate.less(&keys[a], &keys[b]) == Some(true)
                 });
             } else {
                 let ids = (0..n)
                     .map(|i| Ok(original.spectrum_identity(i)?.clone()))
                     .collect::<Result<Vec<_>>>()?;
-                stable_sort_by_less(&mut index_map, &mut |a, b| {
+                sort(&mut index_map, &mut |a, b| {
                     predicate.less_identity(&ids[a], &ids[b]) == Some(true)
                 });
             }

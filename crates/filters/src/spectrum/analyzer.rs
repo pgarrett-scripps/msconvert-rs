@@ -8,7 +8,7 @@
 
 use crate::args::to_upper;
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::integer_set::IntegerSet;
 use crate::istream::IStream;
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
@@ -86,7 +86,7 @@ impl Predicate for AnalyzerTypePredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
     let mut parser = IStream::new(arg);
     let mut analyzer_type = String::new();
     let mut ms_levels = IntegerSet::range(1, i32::MAX)?;
@@ -116,24 +116,35 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumLi
             "[SpectrumListFactory::filterCreator_AnalyzerType()] invalid filter argument.",
         ));
     }
-    SpectrumListFilter::create(inner, AnalyzerTypePredicate::new(cvids, ms_levels)?)
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
+        inner,
+        AnalyzerTypePredicate::new(cvids, ms_levels)?,
+    )
 }
 
-/// Registry entry for `analyzer`.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "analyzer",
     usage: "<analyzer>",
     details: "This filter keeps only spectra with the indicated mass analyzer type. \n  <analyzer> is any one of \"quad\" \"orbi\" \"FT\" \"IT\" or \"TOF\".\nSometimes people use the terms FT and Orbi interchangeably, which is OK because there are no hybrid FT+Orbi instruments - so this filter does too.\n",
-    create,
 };
 
-/// Registry entry for the deprecated `analyzerType` (same constructor).
-pub const ENTRY_ANALYZER_TYPE: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
+
+/// Name and pwiz help text.
+pub const INFO_ANALYZER_TYPE: FilterInfo = FilterInfo {
     name: "analyzerType",
     usage: "<analyzer>",
     details: "This is deprecated syntax for filtering by mass analyzer type.\n  <analyzer> can be \"FTMS\" or \"ITMS\".",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY_ANALYZER_TYPE: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry {
+    info: INFO_ANALYZER_TYPE,
+    create,
+});
 
 #[cfg(test)]
 mod tests {

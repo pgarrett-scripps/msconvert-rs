@@ -6,12 +6,12 @@
 //! `preset scan configuration` is in an int_set.
 
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::integer_set::IntegerSet;
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
 use msc_model::{
-    CVID_Unknown, LexicalCast, MS_preset_scan_configuration, MSData, Scan, Spectrum,
-    SpectrumIdentity, SpectrumListPtr,
+    CVID_Unknown, LexicalCast, MS_preset_scan_configuration, Scan, Spectrum, SpectrumIdentity,
+    SpectrumListPtr,
 };
 
 /// pwiz `SpectrumList_FilterPredicate_ScanEventSet`.
@@ -45,17 +45,19 @@ impl Predicate for ScanEventSetPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+fn create(_ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
     SpectrumListFilter::create(inner, ScanEventSetPredicate::new(IntegerSet::parsed(arg)?))
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "scanEvent",
     usage: "<scan_event_set>",
     details: "This filter selects spectra by scan event.  For example, to include all scan events except scan event 5, use filter \"scanEvent 1-4 6-\".  A \"scan event\" is a preset scan configuration: a user-defined scan configuration that specifies the instrumental settings in which a spectrum is acquired. An instrument may cycle through a list of preset scan configurations to acquire data. This is a more generic term for the Thermo \"scan event\", which is defined in the Thermo Xcalibur glossary as: \"a mass spectrometer scan that is defined by choosing the necessary scan parameter settings. Multiple scan events can be defined for each segment of time.\".",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

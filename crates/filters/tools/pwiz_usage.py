@@ -1,34 +1,51 @@
 #!/usr/bin/env python3
-"""Print a pwiz filter's usage text as Rust string literals (usage, details).
+"""pwiz filter help text, byte-identical, from SpectrumListFactory.cpp / ChromatogramListFactory.cpp at ed8dc8a.
 
-Usage: pwiz_usage.py <filterName> [--chromatogram] [--pwiz DIR]
-Reads the jump table and UsageInfo literals from SpectrumListFactory.cpp (or
-ChromatogramListFactory.cpp) at ed8dc8a, concatenating adjacent C string
-literals and resolving escapes, so the text is byte-identical to pwiz.
+  pwiz_usage.py <filterName> [--chromatogram]   print Rust literals (usage, details)
+  pwiz_usage.py --json                           print the fixture tests/fixtures/pwiz_usage.json
+Options: --pwiz DIR (default ~/.cache/msconvert-rs/pwiz).
+Adjacent C string literals are concatenated and escapes resolved.
 """
-import os, re, sys
+import json, os, re, sys
 
 args = sys.argv[1:]
-chrom = '--chromatogram' in args
 pwiz = os.path.expanduser('~/.cache/msconvert-rs/pwiz')
 if '--pwiz' in args:
-    pwiz = args[args.index('--pwiz') + 1]
-name = [a for a in args if not a.startswith('--') and a != pwiz][0]
-path = os.path.join(pwiz, 'pwiz/analysis',
-                    'chromatogram_processing/ChromatogramListFactory.cpp' if chrom
-                    else 'spectrum_processing/SpectrumListFactory.cpp')
-src = open(path).read()
-table = dict(re.findall(r'\{"(\w+)",\s*(usage_\w+)\s*,', src))
-var = table[name]
-body = re.search(r'UsageInfo\s+' + var + r'\s*=\s*\{(.*?)\};', src, re.S).group(1)
-parts, cur = [], []
-for lit, comma in re.findall(r'"((?:[^"\\]|\\.)*)"|(,)', body):
-    if comma:
-        parts.append(cur); cur = []
-    else:
-        cur.append(bytes(lit, 'utf-8').decode('unicode_escape'))
-parts.append(cur)
-parts = [''.join(p) for p in parts if p]
-for label, text in zip(('usage', 'details'), parts):
-    rust = '"' + text.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
-    print(f'    {label}: {rust},')
+    i = args.index('--pwiz'); pwiz = args[i + 1]; del args[i:i + 2]
+
+
+def table(chrom):
+    path = os.path.join(pwiz, 'pwiz/analysis',
+                        'chromatogram_processing/ChromatogramListFactory.cpp' if chrom
+                        else 'spectrum_processing/SpectrumListFactory.cpp')
+    src = open(path).read()
+    jt = re.search(r'JumpTableEntry jumpTable_\[\] =\s*\{(.*?)\n\};', src, re.S).group(1)
+    jt = '\n'.join(l for l in jt.split('\n') if not l.strip().startswith('//'))
+    out = []
+    for name, var in re.findall(r'\{"(\w+)",\s*(usage_\w+)\s*,', jt):
+        body = re.search(r'UsageInfo\s+' + var + r'\s*=\s*\{(.*?)\};', src, re.S).group(1)
+        parts, cur = [], []
+        for lit, comma in re.findall(r'"((?:[^"\\]|\\.)*)"|(,)', body):
+            if comma:
+                parts.append(cur); cur = []
+            else:
+                cur.append(bytes(lit, 'utf-8').decode('unicode_escape'))
+        parts.append(cur)
+        usage, details = [''.join(p) for p in parts if p]
+        out.append({'name': name, 'usage': usage, 'details': details})
+    return out
+
+
+def rust(text):
+    return '"' + text.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
+
+
+if '--json' in args:
+    json.dump({'reference': 'ProteoWizard ed8dc8a', 'spectrum': table(False), 'chromatogram': table(True)},
+              sys.stdout, indent=1, ensure_ascii=False)
+    print()
+else:
+    chrom = '--chromatogram' in args
+    name = [a for a in args if not a.startswith('--')][0]
+    e = next(e for e in table(chrom) if e['name'] == name)
+    print(f'    name: "{name}",\n    usage: {rust(e["usage"])},\n    details: {rust(e["details"])},')

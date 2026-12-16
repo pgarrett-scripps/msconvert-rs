@@ -8,3 +8,6 @@ rust-version.workspace = true
 [dependencies]
 msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
