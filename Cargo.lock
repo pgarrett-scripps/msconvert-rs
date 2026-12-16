@@ -2180,10 +2180,13 @@ dependencies = [
  "base64 0.22.1",
  "flate2",
  "msc-cv",
+ "msc-diff",
  "msc-io",
  "msc-model",
  "msc-numcodec",
  "quick-xml",
+ "roxmltree",
+ "sha1",
  "tempfile",
 ]
 
