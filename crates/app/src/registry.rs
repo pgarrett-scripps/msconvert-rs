@@ -1,17 +1,33 @@
-//! Composition root registries. Owner: coordinator. One line per reader/writer, in pwiz
-//! `ExtendedReaderList` identification order for readers.
+//! Composition root registries. Owner: coordinator. One line per reader/writer.
+//! Reader order is pwiz `ExtendedReaderList` order: `DefaultReaderList` (mzML, mzXML, MGF,
+//! MS1, MS2, BTDX, mzMLb, mz5) then the vendor readers (ABI, ABI WIFF2, ABI T2D, Agilent,
+//! Bruker BAF/TDF/TSF/FID/YEP/U2, Mobilion, Shimadzu, Thermo, UIMF, UNIFI, Waters).
 
 use msc_io::{ReaderList, Writer};
 
 /// Readers in pwiz identification order.
 pub fn readers() -> ReaderList {
-    #[allow(unused_mut)]
     let mut list = ReaderList::new();
-    // mzML reader: registered when S1-mzml-read lands.
+    list.push(Box::new(msc_mzml::read::ReaderMzML));
+    // mzXML: S2-mzxml
+    list.push(Box::new(msc_mgf::MgfReader));
+    list.push(Box::new(msc_ms12::ReaderMS1));
+    list.push(Box::new(msc_ms12::ReaderMS2));
+    // BTDX, mzMLb, mz5: S5
+    // vendor readers: S4
     list
 }
 
 /// Writers, one per output format.
 pub fn writers() -> Vec<Box<dyn Writer>> {
-    vec![Box::new(msc_mzml::write::MzMLWriter)]
+    let mut list: Vec<Box<dyn Writer>> = vec![
+        Box::new(msc_mzml::write::MzMLWriter),
+        Box::new(msc_mgf::MgfWriter),
+        Box::new(msc_text::TextSerializer),
+    ];
+    for w in msc_ms12::MSnWriter::all() {
+        list.push(Box::new(w));
+    }
+    // mzXML: S2-mzxml; mz5, mzMLb: S5
+    list
 }

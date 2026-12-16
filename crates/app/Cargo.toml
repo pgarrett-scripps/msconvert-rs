@@ -17,3 +17,6 @@ msc-filters = { path = "../filters" }
 msc-io = { path = "../io" }
 msc-model = { path = "../model" }
 msc-mzml = { path = "../mzml" }
+msc-mgf = { path = "../mgf" }
+msc-ms12 = { path = "../ms12" }
+msc-text = { path = "../text" }

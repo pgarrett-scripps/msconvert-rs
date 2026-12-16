@@ -2255,8 +2255,11 @@ dependencies = [
  "msc-convert",
  "msc-filters",
  "msc-io",
+ "msc-mgf",
  "msc-model",
+ "msc-ms12",
  "msc-mzml",
+ "msc-text",
 ]
 
 [[package]]
