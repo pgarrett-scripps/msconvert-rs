@@ -1,5 +1,5 @@
 [package]
-name = "msconvert-rs-fuzz"
+name = "msconvert-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2024"
@@ -9,17 +9,14 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-msconvert-rs-core = { path = "../crates/core" }
-serde_json = "1"
+msc-model = { path = "../crates/model" }
+msc-filters = { path = "../crates/filters" }
+msc-mzml = { path = "../crates/mzml" }
+msc-mgf = { path = "../crates/mgf" }
 tempfile = "3"
 
 [workspace]
 members = ["."]
-
-[patch.crates-io]
-mzdata = { path = "../vendor/mzdata" }
-filemanager = { path = "../vendor/filemanager" }
-timsrust-tdf = { path = "../vendor/timsrust-tdf" }
 
 [[bin]]
 name = "filters"
