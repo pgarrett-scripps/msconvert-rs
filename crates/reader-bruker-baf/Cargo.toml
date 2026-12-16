@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
+msc-filters = { path = "../filters" }
 msc-io = { path = "../io" }
 # Open BAF decoder (MIT OR Apache-2.0), https://github.com/openreadout/openreadout. The `baf`
 # parser modules are documented as unstable, so the version is pinned exactly.

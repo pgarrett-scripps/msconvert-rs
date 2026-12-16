@@ -9,11 +9,12 @@
 //! only when the list directly below the filter is a vendor reader's list
 //! (Thermo, Bruker, ABI, Agilent, ABI T2D, Waters, Shimadzu, UNIFI, or the
 //! lockmass refiner); otherwise `vendor` falls back to the local maximum
-//! picker with no warning. No vendor reader list exists in this build, so
-//! `vendor` always takes that fallback (pwiz `mode_ == 0`).
+//! picker with no warning. Vendor reader crates plug in through
+//! [`register_vendor_centroiding`] (see [`vendor`]).
 
 mod cwt;
 mod local_maximum;
+pub mod vendor;
 mod zero_sample_filler;
 
 #[cfg(test)]
@@ -21,6 +22,10 @@ mod tests;
 
 pub use cwt::CwtPeakDetector;
 pub use local_maximum::LocalMaximumPeakDetector;
+pub use vendor::{
+    VendorCentroiding, VendorCentroidingDowncast, VendorCentroidingKind,
+    register_vendor_centroiding,
+};
 
 use crate::args::parse_key_value_pair;
 use crate::error::{FilterError, Result};
@@ -28,6 +33,7 @@ use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::integer_set::IntegerSet;
 use crate::istream::is_space;
 use crate::peak_filter::append_processing_method;
+use crate::spectrum::lockmass_refiner::SpectrumListLockmassRefiner;
 use msc_model::{
     CVParam, DetailLevel, LexicalCast, MS_centroid_spectrum, MS_ms_level, MS_peak_picking,
     MS_profile_spectrum, MS_spectrum_representation, SpectrumIdentity, SpectrumList,
@@ -82,31 +88,58 @@ pub struct SpectrumListPeakPicker {
     no_vendor_centroiding_warning_message: String,
     /// pwiz `mutable minDetailLevel_`.
     min_detail_level: AtomicU8,
-    /// pwiz `mode_`: 0 = pwiz algorithm; 1-9 = vendor centroiding (no vendor
-    /// reader list exists in this build, so always 0).
+    /// pwiz `mode_`: 0 = pwiz algorithm; 1-9 = vendor centroiding.
     mode: i32,
+    /// Vendor reader list below the filter (modes 1-7 and 9).
+    vendor: Option<VendorCentroidingKind>,
 }
 
 impl SpectrumListPeakPicker {
     /// pwiz constructor. `prefer_vendor_peak_picking` selects vendor
-    /// centroiding when the inner list is a vendor reader's list; no such list
-    /// exists in this build, so it never changes the mode.
+    /// centroiding when the list directly below is a registered vendor
+    /// reader's list or the lockmass refiner (pwiz `dynamic_cast` on
+    /// `&*inner`; lists further down are not searched).
     pub fn new(
         inner: SpectrumListPtr,
         algorithm: Option<PeakDetectorPtr>,
         prefer_vendor_peak_picking: bool,
         ms_levels_to_peak_pick: IntegerSet,
     ) -> Self {
-        // pwiz dynamic_casts the inner list to each vendor SpectrumList type here
-        let _ = prefer_vendor_peak_picking;
-        let mode = 0;
+        let mut mode = 0;
+        let mut vendor = None;
+        if prefer_vendor_peak_picking {
+            vendor = vendor::detect(inner.as_ref());
+            if let Some(kind) = vendor {
+                mode = kind.mode();
+            }
+            if inner
+                .downcast_ref::<SpectrumListLockmassRefiner>()
+                .is_some()
+            {
+                mode = 8;
+            }
+        }
 
         let mut base = SpectrumListWrapper::new(inner);
         let ms_levels_str = ms_levels_to_peak_pick.to_string();
         append_processing_method(base.dp_mut(), |method| {
             method.set_cv(MS_peak_picking);
-            if let Some(a) = &algorithm {
-                method.user_params.push(UserParam::named(a.name()));
+            match vendor {
+                Some(kind) if mode != 8 => {
+                    method
+                        .user_params
+                        .push(UserParam::named(kind.processing_method_name()));
+                }
+                _ if mode == 8 && algorithm.is_none() => {
+                    method
+                        .user_params
+                        .push(UserParam::named("Waters/MassLynx peak picking"));
+                }
+                _ => {
+                    if let Some(a) = &algorithm {
+                        method.user_params.push(UserParam::named(a.name()));
+                    }
+                }
             }
             if ms_levels_str != "1-" {
                 method.user_params.push(UserParam::new(
@@ -133,12 +166,33 @@ impl SpectrumListPeakPicker {
             no_vendor_centroiding_warning_message,
             min_detail_level: AtomicU8::new(detail_to_u8(DetailLevel::InstantMetadata)),
             mode,
+            vendor,
         }
     }
 
     /// pwiz `accept(inner)`: always true.
     pub fn accept(_inner: &SpectrumListPtr) -> bool {
         true
+    }
+
+    /// pwiz `spectrum(index, detailLevel)` source switch on `mode_`.
+    fn fetch(&self, index: usize, detail_level: DetailLevel) -> msc_model::Result<SpectrumPtr> {
+        if self.mode == 8
+            && let Some(lockmass) = self
+                .base
+                .inner
+                .downcast_ref::<SpectrumListLockmassRefiner>()
+        {
+            return lockmass.spectrum_centroided(index, detail_level, &self.ms_levels_to_peak_pick);
+        }
+        if let Some(kind) = self.vendor
+            && let Some(v) = vendor::as_vendor(kind, self.base.inner.as_ref())
+        {
+            return v.spectrum_centroided(index, detail_level, &self.ms_levels_to_peak_pick);
+        }
+        // mode 0; pwiz notes "you'd think this would be detailLevel instead of
+        // true but that breaks SpectrumListFactoryTest"
+        self.base.inner.spectrum(index, true)
     }
 
     /// pwiz `msLevels()`.
@@ -181,9 +235,7 @@ impl SpectrumList for SpectrumListPeakPicker {
             detail_level = min_detail;
         }
 
-        // mode 0 (the only mode without vendor lists); pwiz notes "you'd think this
-        // would be detailLevel instead of true but that breaks SpectrumListFactoryTest"
-        let mut s = self.base.inner.spectrum(index, true)?;
+        let mut s = self.fetch(index, detail_level)?;
 
         let ms_level: i32 = s.cv_param(MS_ms_level).value_as()?;
         if !self.ms_levels_to_peak_pick.contains(ms_level) {
@@ -250,7 +302,23 @@ impl SpectrumList for SpectrumListPeakPicker {
         }
 
         // make sure the spectrum has binary data (mode 0 already asked for it, so
-        // pwiz's re-fetch returns the same arrays)
+        // pwiz's re-fetch returns the same arrays). A vendor list may return a
+        // spectrum without arrays below DetailLevel_FullData; pwiz then re-fetches
+        // the uncentroided spectrum and keeps its iterator into the old spectrum's
+        // cvParams (a write to a released object). Here the term is looked up
+        // again in the re-fetched spectrum.
+        if s.get_mz_array().is_none() || s.get_intensity_array().is_none() {
+            s = self.base.inner.spectrum(index, true)?;
+            if spec_rep_param_group.is_none() {
+                itr = if is_profile {
+                    s.cv_params.iter().position(|p| *p == MS_profile_spectrum)
+                } else {
+                    s.cv_params
+                        .iter()
+                        .position(|p| *p == MS_spectrum_representation)
+                };
+            }
+        }
         let has_arrays = s.get_mz_array().is_some() && s.get_intensity_array().is_some();
 
         let spectrum = Arc::make_mut(&mut s);
