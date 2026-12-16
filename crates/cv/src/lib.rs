@@ -32,6 +32,7 @@
 //! value.
 
 #![allow(clippy::needless_range_loop)]
+#![warn(missing_docs)]
 
 #[rustfmt::skip]
 #[allow(clippy::all)]
