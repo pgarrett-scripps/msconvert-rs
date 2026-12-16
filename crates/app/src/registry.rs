@@ -25,7 +25,19 @@ pub fn readers() -> ReaderList {
     list.push(Box::new(msc_reader_waters::ReaderWaters));
     list.push(Box::new(msc_reader_bruker_baf::ReaderBrukerBaf));
     list.push(Box::new(msc_reader_bruker::ReaderBruker));
+    register_vendor_centroiding();
     list
+}
+
+/// `peakPicking vendor` lists (pwiz `SpectrumList_PeakPicker` dynamic_casts),
+/// one line per vendor reader crate.
+fn register_vendor_centroiding() {
+    msc_reader_sciex::register_vendor_centroiding();
+    msc_reader_shimadzu::register_vendor_centroiding();
+    msc_reader_thermo::register_vendor_centroiding();
+    msc_reader_waters::register_vendor_centroiding();
+    msc_reader_bruker_baf::register_vendor_centroiding();
+    msc_reader_bruker::register_vendor_centroiding();
 }
 
 /// Writers, one per output format.
