@@ -2152,6 +2152,7 @@ dependencies = [
 name = "msc-io"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "msc-model",
  "msc-numcodec",
 ]
