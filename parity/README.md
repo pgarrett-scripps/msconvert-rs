@@ -126,3 +126,9 @@ counts as "different". Agreement is recorded per file in the matrix.
 - zstd array compression (`MS:1003780`-`1003785`) cannot be decoded (reported as `error`).
 - Numpress arrays are decoded but the self-test cannot perturb them (no encoder).
 - msdiff is run for mzML outputs only.
+- When msconvert crashes mid-write (non-zero exit, truncated mzML/mzXML, seen for some filter cells), two equally
+  truncated files compare equal up to the cut and the cell notes it; the exit code must still match.
+- `local-thermo-astral-dia` (332 MB) is in the manifest but not seeded; local timsTOF fixtures are seeded only
+  through the bounded `vendor-tims-local` cells (see above).
+- `parity cache --orphans` / `--prune` list or delete cache entries no manifest cell refers to (for example after
+  changing a cell's arguments).

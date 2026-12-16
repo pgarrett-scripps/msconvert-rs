@@ -91,7 +91,10 @@ def compare_file(
         return result
     rep: Report = COMPARATORS[fmt](oracle, candidate, precision, normaliser, limit=limit)
     index_problems = []
-    if fmt == "mzML" and mzml.is_indexed(oracle):
+    truncated = any("end prematurely" in n for n in rep.notes)  # both truncated alike: neither has an index
+    if truncated:
+        pass
+    elif fmt == "mzML" and mzml.is_indexed(oracle):
         index_problems = (
             mzml.validate_index(candidate) if mzml.is_indexed(candidate) else ["oracle is indexed, candidate is not"]
         )
