@@ -12,10 +12,10 @@
 
 use msc_io::{Error, Result};
 use openreadout_waters::drift::decode_drift_scan;
-use openreadout_waters::layout::{FLAG_WIDE_CALIBRATED, STAT_SET_MASS};
+use openreadout_waters::layout::{CHRO_HEADER, FLAG_WIDE_CALIBRATED, STAT_SET_MASS};
 use openreadout_waters::{
-    Calibration, WatersFunction, WatersRawDataset, decode_value6, decode_value8, decode_value12,
-    parse_extern, parse_header_txt,
+    Calibration, WatersFunction, WatersRawDataset, decode_packed16, decode_value6, decode_value8,
+    decode_value12, parse_extern, parse_header_txt,
 };
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -83,11 +83,15 @@ pub(crate) struct RawData {
     pub lockmass_function: Option<i32>,
     /// `HasSONAR`.
     pub sonar: bool,
+    /// The `_sonar.inf` quadrupole calibration, for SONAR acquisitions.
+    sonar_calibration: Option<SonarCalibration>,
     /// `ADC Pushes Per IMS Increment` of `_extern.inf`.
     pushes_per_drift_bin: Option<u32>,
     /// Bytes 16..22 of every index record, per function (base peak, see `base_peak`).
     idx_tail: Vec<Vec<[u8; 6]>>,
     drift_cache: Mutex<Option<((usize, usize), DriftBlock)>>,
+    /// `_FUNCTNS.INF`.
+    records: Vec<u8>,
     /// Pusher period (ms) per function, checked constant over the function's scans.
     pusher_period: Mutex<BTreeMap<i32, f32>>,
 }
@@ -122,7 +126,14 @@ fn le_f32(b: &[u8], at: usize) -> f32 {
     f32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
 }
 
-/// The string a `GetScanStat` value travels through: the vendor library prints the stored
+/// The `%g` string a `_FUNCnnn.STS` value travels through.
+pub(crate) fn sts_stat_value(v: f32) -> f64 {
+    msc_model::lexical::format_g_msvc(f64::from(v), 6)
+        .parse()
+        .unwrap_or(f64::from(v))
+}
+
+/// The string an index-held `GetScanStat` value travels through: the vendor library prints the stored
 /// single-precision value with six decimals (base peak m/z 785.834961 for the stored
 /// 785.8349609375, MSe_Short.raw function 3).
 pub(crate) fn scan_stat_value(v: f32) -> f64 {
@@ -214,9 +225,15 @@ impl RawData {
             header,
             lockmass_function,
             sonar: extern_info.sonar,
+            sonar_calibration: if extern_info.sonar {
+                Some(SonarCalibration::read(dir)?)
+            } else {
+                None
+            },
             pushes_per_drift_bin: extern_info.pushes_per_drift_bin,
             idx_tail,
             drift_cache: Mutex::new(None),
+            records,
             pusher_period: Mutex::new(BTreeMap::new()),
         })
     }
@@ -314,6 +331,14 @@ impl RawData {
             )));
         }
         let mass = Self::calibration(f).map_or(mass, |c| c.apply(mass));
+        // Functions stored as 6-byte values keep 8 more fraction bits in the index's base peak
+        // mass (160109_Mix1_calcurve_070.raw function 13: stored 0.9547160 -> 244.407257;
+        // QC_LCMS2-2_23_268-1-1.raw function 3: 1.5310664 -> 391.953003 nm).
+        let mass = if f.bytes_per_value == Some(6) {
+            mass * 256.0
+        } else {
+            mass
+        };
         let dropped = usize::from(Self::sdk_first_point_dropped(f));
         Ok(IndexStats {
             // The vendor library reports the TIC rounded to an integer, ties to even
@@ -328,7 +353,8 @@ impl RawData {
 
     /// `GetScanStat` for a `_FUNCnnn.STS` item, `None` when the function has no such item
     /// (the vendor library returns an empty string). Set Mass falls back to the unnamed item
-    /// 77 of SDK-written files (DDA_IsolationWindow.raw).
+    /// 77 of SDK-written files (DDA_IsolationWindow.raw). The value travels as `%g` text (six
+    /// significant digits: set mass 1229.81 in 091204_NFDM_008.raw).
     pub(crate) fn sts_stat(&self, function: i32, scan: usize, name: &str) -> Result<Option<f64>> {
         let f = self.wf(function)?;
         let Some(l) = f.stats_layout.as_ref() else {
@@ -342,7 +368,18 @@ impl RawData {
         });
         Ok(field
             .and_then(|x| l.value(&f.stats, scan, x))
-            .map(|v| scan_stat_value(v as f32)))
+            .map(|v| sts_stat_value(v as f32)))
+    }
+
+    /// The set mass of a quadrupole product-ion (Daughters) function: the f32 at +0x18 of its
+    /// `_FUNCTNS.INF` record, as `%g` text (160109_Mix1_calcurve_070.raw function 17: 602.795).
+    pub(crate) fn daughter_set_mass(&self, function: i32) -> Result<f64> {
+        let f = self.function(function)?;
+        let at = (f.number as usize - 1) * FUNCTION_RECORD;
+        Ok(sts_stat_value(le_f32(
+            &self.records[at..at + FUNCTION_RECORD],
+            0x18,
+        )))
     }
 
     /// The stored points of one scan as (stored mass, calibrated m/z, intensity), in double
@@ -468,8 +505,11 @@ impl RawData {
     /// vendor library pads each run of consecutive indices with a zero-intensity point on
     /// each side (one shared point when two runs are two indices apart) and frames a
     /// non-empty bin with the summed spectrum's first point and the index after its last
-    /// (HDMSe_Short_noLM.raw: 353 of 400 bins non-empty, all framed by 49.979782 and
-    /// 2000.115967).
+    /// point (HDMSe_Short_noLM.raw: 353 of 400 bins non-empty, all framed by 49.979782 and
+    /// 2000.115967; also HDDDA_Short_noLM, HDMRM_Short_noLM and SONAR_Short). Zero points come
+    /// from the summed spectrum; the closing frame point's m/z comes from the fitted index
+    /// line (within the 1e-5 tolerance, not bit for bit). Runs that touch the first frame point
+    /// are unverified and fail closed.
     pub(crate) fn drift_block(&self, function: i32, block: usize) -> Result<DriftBlock> {
         let p = self.pos(function)?;
         let key = (p, block);
@@ -530,46 +570,61 @@ impl RawData {
                 "the drift-summed spectrum does not start with a zero-intensity point".into(),
             ));
         }
-        // The square root of the stored mass is linear in the time-of-flight index: fit it on
-        // the first and last non-zero points and check every non-zero point against it.
-        let (k_lo, k_hi) = (nonzero[0], *nonzero.last().expect("non-empty"));
-        let (t_lo, t_hi) = (
-            *sums.keys().next().expect("non-empty"),
-            *sums.keys().last().expect("non-empty"),
-        );
-        if t_hi == t_lo {
+        // (summed point, index, sqrt(stored mass)) of the non-zero points
+        let nz: Vec<(usize, f64, f64)> = nonzero
+            .iter()
+            .zip(sums.keys())
+            .map(|(&k, &t)| (k, t as f64, summed[k].0.sqrt()))
+            .collect();
+        if nz.len() < 2 {
             return Err(fail(
-                "a single non-zero index cannot place the frame points".into(),
+                "fewer than two non-zero points cannot place the zero-intensity points".into(),
             ));
         }
-        let (s_lo, s_hi) = (summed[k_lo].0.sqrt(), summed[k_hi].0.sqrt());
-        let slope = (s_hi - s_lo) / (t_hi - t_lo) as f64;
-        let index_of = |stored: f64| -> f64 { t_lo as f64 + (stored.sqrt() - s_lo) / slope };
-        let on_grid = |stored: f64, t: i64| (index_of(stored) - t as f64).abs() <= 0.01;
-        for (&k, &t) in nonzero.iter().zip(sums.keys()) {
-            if !on_grid(summed[k].0, t as i64) {
+        // The square root of the stored mass is linear in the time-of-flight index: fit the
+        // line through the first and last non-zero points, whose indices the bins give, and
+        // place every summed point on it (within 0.05 of an index; SONAR_Short.raw needs more
+        // than 0.01).
+        let (lo, hi) = (nz[0], nz[nz.len() - 1]);
+        let slope = (hi.2 - lo.2) / (hi.1 - lo.1);
+        let place = |k: usize| -> f64 { lo.1 + (summed[k].0.sqrt() - lo.2) / slope };
+        // The first summed point frames the bins and sits off the index grid (the start of the
+        // acquisition range); every other point must land on an index.
+        let x_first = place(0);
+        let mut tof_of: Vec<i64> = vec![i64::MIN; n];
+        let mut next_nz = 0usize;
+        for k in 1..n {
+            let x = place(k);
+            let t = x.round();
+            if !x.is_finite() || (x - t).abs() > 0.05 {
                 return Err(fail(format!(
-                    "stored mass {} of index {t} is off the square-root index grid",
+                    "stored mass {} is off the square-root index grid (index {x})",
                     summed[k].0
                 )));
             }
+            let t = t as i64;
+            while next_nz < nz.len() && nz[next_nz].0 < k {
+                next_nz += 1;
+            }
+            if next_nz < nz.len() && nz[next_nz].0 == k && nz[next_nz].1 as i64 != t {
+                return Err(fail(format!(
+                    "the non-zero point at index {} does not fit between its neighbours",
+                    nz[next_nz].1
+                )));
+            }
+            if k > 1 && tof_of[k - 1] >= t {
+                return Err(fail(format!("summed point {k} does not follow index {t}")));
+            }
+            tof_of[k] = t;
         }
         let mut mz_of: BTreeMap<i64, f64> = BTreeMap::new();
-        for k in 0..n {
-            let t = index_of(summed[k].0).round() as i64;
-            if !on_grid(summed[k].0, t) {
-                return Err(fail(format!(
-                    "stored mass {} is off the square-root index grid",
-                    summed[k].0
-                )));
-            }
-            mz_of.insert(t, summed[k].1);
+        for k in 1..n {
+            mz_of.insert(tof_of[k], summed[k].1);
         }
-        let t_first = index_of(summed[0].0).round() as i64;
-        let t_last = index_of(summed[n - 1].0).round() as i64;
+        let t_last = tof_of[n - 1];
         let first_mz = summed[0].1;
-        // the frame point after the last index, from the fitted grid
-        let end_stored = (s_lo + slope * (t_last + 1 - t_lo as i64) as f64).powi(2);
+        // the frame point after the last index, on the fitted line
+        let end_stored = (lo.2 + slope * ((t_last + 1) as f64 - lo.1)).powi(2);
         let end_mz = cal.map_or(end_stored, |c| c.apply(end_stored));
 
         let mut out = Vec::with_capacity(bins.len());
@@ -600,7 +655,7 @@ impl RawData {
                         }
                     }
                     None => {
-                        if t - 1 <= t_first {
+                        if (t - 1) as f64 <= x_first + 0.5 {
                             return Err(fail(format!(
                                 "a run starts next to the first frame point (index {t})"
                             )));
@@ -630,18 +685,264 @@ impl RawData {
         Ok(out)
     }
 
-    /// Analog channels (`AnalogChannelNames`, `AnalogChannelUnits`, `AnalogTimesByChannel`,
-    /// `AnalogIntensitiesByChannel`): not reconstructed; files with `_CHROnnn.DAT` fail at read.
-    pub(crate) fn has_analog_channels(&self) -> bool {
-        std::fs::read_dir(&self.dir)
-            .map(|d| {
-                d.filter_map(|e| e.ok()).any(|e| {
-                    let n = e.file_name().to_string_lossy().to_ascii_uppercase();
-                    n.starts_with("_CHRO") && n.ends_with(".DAT")
-                })
-            })
-            .unwrap_or(false)
+    /// `SonarBinToPrecursorMzRange(bin)` (also `GetPrecursorMassRange(function, bin)`): the
+    /// quadrupole range of a SONAR drift bin, in single precision.
+    pub(crate) fn sonar_bin_range(&self, bin: usize) -> Result<(f32, f32)> {
+        let c = self
+            .sonar_calibration
+            .ok_or_else(|| unsupported("[Reader_Waters] not a SONAR acquisition"))?;
+        Ok((c.mz(2, bin as f64) as f32, c.mz(0, bin as f64) as f32))
     }
+
+    /// `ReadScan(function, 1, precursorMZs, intensities, productMZs)` of an MRM function: the
+    /// (Q1, Q3) of each transition, from the `_FUNCTNS.INF` record (+0xA0 and +0x120, one f32
+    /// per transition). Only the 2-byte value layout is verified (160109_Mix1_calcurve_070.raw).
+    pub(crate) fn mrm_transitions(&self, function: i32) -> Result<Vec<(f32, f32)>> {
+        let f = self.wf(function)?;
+        let n = self.mrm_count(f)?;
+        let at = (f.number as usize - 1) * FUNCTION_RECORD;
+        let r = &self.records[at..at + FUNCTION_RECORD];
+        if n > 32 {
+            return Err(unsupported(format!(
+                "[Reader_Waters] MRM function {}: {n} transitions exceed the 32 the function record holds",
+                f.number
+            )));
+        }
+        Ok((0..n)
+            .map(|k| (le_f32(r, 0xA0 + 4 * k), le_f32(r, 0x120 + 4 * k)))
+            .collect())
+    }
+
+    fn mrm_count(&self, f: &WatersFunction) -> Result<usize> {
+        if f.bytes_per_value != Some(2) {
+            return Err(unsupported(format!(
+                "[Reader_Waters] MRM function {}: {:?}-byte values are unverified (only 2-byte MRM data is verified)",
+                f.number, f.bytes_per_value
+            )));
+        }
+        let n = f.scans.first().map_or(0, |s| s.count as usize);
+        if f.scans.iter().any(|s| s.count as usize != n) {
+            return Err(unsupported(format!(
+                "[Reader_Waters] MRM function {}: the number of transitions changes between scans",
+                f.number
+            )));
+        }
+        Ok(n)
+    }
+
+    /// `ChromatogramReader.ReadMRMChromatogram(function, offset)`: the scan times and the
+    /// transition's 2-byte value of every scan (13-bit base x 4^(3-bit power)).
+    pub(crate) fn mrm_chromatogram(&self, function: i32, offset: usize) -> Result<Points> {
+        let f = self.wf(function)?;
+        let n = self.mrm_count(f)?;
+        let dat = find_file(&self.dir, &format!("_FUNC{:03}.DAT", f.number)).ok_or_else(|| {
+            malformed(format!(
+                "[Reader_Waters] _FUNC{:03}.DAT is missing",
+                f.number
+            ))
+        })?;
+        let bytes = std::fs::read(dat)?;
+        let mut times = Vec::with_capacity(f.scans.len());
+        let mut values = Vec::with_capacity(f.scans.len());
+        for s in &f.scans {
+            let at = s.offset as usize + 2 * offset;
+            if offset >= n || at + 2 > bytes.len() {
+                return Err(malformed(format!(
+                    "[Reader_Waters] MRM function {}: transition {offset} runs past the data",
+                    f.number
+                )));
+            }
+            times.push(s.rt_min);
+            values.push(decode_packed16(u16::from_le_bytes([bytes[at], bytes[at + 1]])) as f32);
+        }
+        Ok((times, values))
+    }
+
+    /// `AnalogChannelNames`, `AnalogChannelUnits`, `AnalogTimesByChannel` and
+    /// `AnalogIntensitiesByChannel`: one channel per `_CHROnnn.DAT`, described by the matching
+    /// `_CHROMS.INF` record; the stored (time, value) pairs are returned unscaled
+    /// (QC_LCMS2-2_23_268-1-1.raw, including a channel with conversion factor 999.999939).
+    pub(crate) fn analog_channels(&self) -> Result<Vec<AnalogChannel>> {
+        let mut files: Vec<(u32, PathBuf)> = std::fs::read_dir(&self.dir)?
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                let n = e.file_name().to_string_lossy().to_ascii_uppercase();
+                let num = n
+                    .strip_prefix("_CHRO")?
+                    .strip_suffix(".DAT")?
+                    .parse()
+                    .ok()?;
+                Some((num, e.path()))
+            })
+            .collect();
+        if files.is_empty() {
+            return Ok(Vec::new());
+        }
+        files.sort();
+        let descriptions = find_file(&self.dir, "_CHROMS.INF")
+            .map(std::fs::read)
+            .transpose()?
+            .map(|b| parse_chroms(&b))
+            .transpose()?
+            .unwrap_or_default();
+        if descriptions.len() != files.len()
+            || files
+                .iter()
+                .enumerate()
+                .any(|(i, (n, _))| *n as usize != i + 1)
+        {
+            return Err(unsupported(format!(
+                "[Reader_Waters] {} _CHROnnn.DAT files against {} _CHROMS.INF records: the analog channels are unverified",
+                files.len(),
+                descriptions.len()
+            )));
+        }
+        let mut out = Vec::new();
+        for ((_, path), (desc, unit, _)) in files.iter().zip(descriptions) {
+            let b = std::fs::read(path)?;
+            let body = b.get(CHRO_HEADER..).unwrap_or(&[]);
+            if body.len() % 8 != 0 {
+                return Err(unsupported(format!(
+                    "[Reader_Waters] {}: trailing bytes after the last sample",
+                    path.display()
+                )));
+            }
+            let (times, values): (Vec<f32>, Vec<f32>) = body
+                .chunks_exact(8)
+                .map(|c| (le_f32(c, 0), le_f32(c, 4)))
+                .unzip();
+            if times.iter().chain(&values).any(|v| !v.is_finite()) {
+                return Err(unsupported(format!(
+                    "[Reader_Waters] {}: a non-finite sample; how the vendor library reports it is unverified",
+                    path.display()
+                )));
+            }
+            out.push(AnalogChannel {
+                name: desc.unwrap_or_default(),
+                units: unit.unwrap_or_default(),
+                times,
+                values,
+            });
+        }
+        Ok(out)
+    }
+}
+
+/// The quadrupole calibration of a SONAR acquisition (`_sonar.inf`): for the start and end
+/// m/z, the drift bins at which the quadrupole window's upper edge, centre and lower edge reach
+/// that m/z. A bin's quadrupole range is read off the two straight lines through those points
+/// (SONAR_Short.raw: bin 0 -> 379.53732-403.2869, bin 199 -> 951.04797-975.94879).
+#[derive(Clone, Copy, Debug)]
+struct SonarCalibration {
+    start_mz: f64,
+    end_mz: f64,
+    start_bins: [f64; 3],
+    end_bins: [f64; 3],
+}
+
+impl SonarCalibration {
+    fn read(dir: &Path) -> Result<SonarCalibration> {
+        let fail = |what: &str| {
+            unsupported(format!(
+                "[Reader_Waters] SONAR acquisition: {what}; the quadrupole ranges are unverified"
+            ))
+        };
+        let text = find_file(dir, "_sonar.inf")
+            .and_then(|p| std::fs::read(p).ok())
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .ok_or_else(|| fail("no _sonar.inf"))?;
+        let mut sections = 0;
+        let (mut start, mut end) = (None, None);
+        let mut cals: Vec<[f64; 4]> = Vec::new();
+        for line in text.lines().map(str::trim) {
+            if line.starts_with("[SONAR#") {
+                sections += 1;
+            }
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
+            match k.trim() {
+                "Start M/Z" => start = v.trim().parse::<f64>().ok(),
+                "End M/Z" => end = v.trim().parse::<f64>().ok(),
+                "Calibration" => {
+                    let x: Vec<f64> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+                    let a: [f64; 4] = x
+                        .try_into()
+                        .map_err(|_| fail("a Calibration line without four numbers"))?;
+                    cals.push(a);
+                }
+                _ => {}
+            }
+        }
+        let (Some(start_mz), Some(end_mz)) = (start, end) else {
+            return Err(fail("no Start M/Z or End M/Z"));
+        };
+        if sections != 1 || cals.len() != 2 || cals[0][0] != start_mz || cals[1][0] != end_mz {
+            return Err(fail(
+                "not one [SONAR#1] section with Calibration lines at the start and end m/z",
+            ));
+        }
+        Ok(SonarCalibration {
+            start_mz,
+            end_mz,
+            start_bins: [cals[0][1], cals[0][2], cals[0][3]],
+            end_bins: [cals[1][1], cals[1][2], cals[1][3]],
+        })
+    }
+
+    /// m/z at which the edge `column` (0 upper, 2 lower) sits at `bin`.
+    fn mz(&self, column: usize, bin: f64) -> f64 {
+        let (b0, b1) = (self.start_bins[column], self.end_bins[column]);
+        self.start_mz + (bin - b0) * (self.end_mz - self.start_mz) / (b1 - b0)
+    }
+}
+
+/// (description, unit, conversion) of one `_CHROMS.INF` record.
+type ChromsRecord = (Option<String>, Option<String>, Option<String>);
+
+/// `_CHROMS.INF`: (description, unit) per channel. Adapted from openreadout-waters'
+/// `layout::parse_chroms`, which takes the record count from the u16 at byte 2; that word is
+/// 1 in QC_LCMS2-2_23_268-1-1.raw, whose 85-byte records tile the file four times after the
+/// 128-byte header. Here the count is the number of records that tile the file.
+fn parse_chroms(b: &[u8]) -> Result<Vec<ChromsRecord>> {
+    let u16_at = |at: usize| {
+        b.get(at..at + 2)
+            .map(|x| u16::from_le_bytes([x[0], x[1]]) as usize)
+    };
+    let (Some(hlen), Some(rlen)) = (u16_at(0), u16_at(4)) else {
+        return Err(unsupported("[Reader_Waters] _CHROMS.INF is too short"));
+    };
+    if rlen < 5 || b.len() < hlen || !(b.len() - hlen).is_multiple_of(rlen) {
+        return Err(unsupported(format!(
+            "[Reader_Waters] _CHROMS.INF records ({rlen} bytes after a {hlen}-byte header) do not tile the file"
+        )));
+    }
+    let latin1 = |x: &[u8]| x.iter().map(|&c| c as char).collect::<String>();
+    Ok(b[hlen..]
+        .chunks_exact(rlen)
+        .map(|rec| {
+            let mut parts = rec[4..].split(|&c| c == 0).filter(|p| !p.is_empty());
+            let desc = parts.next().map(latin1);
+            let conv = parts.next().map(latin1);
+            let unit = conv
+                .as_deref()
+                .filter(|c| c.starts_with("$CC$"))
+                .and_then(|c| c.rsplit(',').next())
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+                .map(str::to_string);
+            (desc, unit, conv)
+        })
+        .collect())
+}
+
+/// One analog channel.
+#[derive(Debug, Clone)]
+pub(crate) struct AnalogChannel {
+    pub name: String,
+    pub units: String,
+    pub times: Vec<f32>,
+    pub values: Vec<f32>,
 }
 
 /// Index-held scan statistics.

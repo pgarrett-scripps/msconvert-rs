@@ -10,9 +10,13 @@
 use crate::detail::{translate_function_type, translate_polarity};
 use crate::raw::RawData;
 use msc_io::ReaderConfig;
+use msc_model::lexical::SetValue;
 use msc_model::*;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// m/z, intensity, and drift time or quadrupole lower bound, and quadrupole upper bound.
+type CombinedArrays = (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>);
 
 /// pwiz `SpectrumList_Waters::IndexEntry`.
 #[derive(Clone, Debug)]
@@ -102,12 +106,6 @@ impl SpectrumListWaters {
             if spectrum_type == MS_SRM_spectrum {
                 return Err(crate::raw::unsupported(format!(
                     "[SpectrumList_Waters] function {}: --srmAsSpectra (MRM scans as spectra) is not supported",
-                    f.number
-                )));
-            }
-            if spectrum_type == MS_EMR_spectrum {
-                return Err(crate::raw::unsupported(format!(
-                    "[SpectrumList_Waters] function {}: photodiode-array (electromagnetic radiation) spectra are not supported",
                     f.number
                 )));
             }
@@ -317,7 +315,22 @@ impl SpectrumListWaters {
                 f64::from(max_mz),
                 x_unit,
             ));
-            // SONAR quadrupole ranges: SONAR files are refused at read time.
+            if !self.config.combine_ion_mobility_spectra && self.has_sonar_functions() {
+                // Get the quadrupole filter range this spectrum
+                let (min_quad_mz, max_quad_mz) = raw.sonar_bin_range(ie.scan).map_err(io_err)?;
+                scan.user_params.push(UserParam::new(
+                    "scanning quadrupole position lower bound",
+                    min_quad_mz.set_value_string(),
+                    "xsd:float",
+                    MS_m_z,
+                ));
+                scan.user_params.push(UserParam::new(
+                    "scanning quadrupole position upper bound",
+                    max_quad_mz.set_value_string(),
+                    "xsd:float",
+                    MS_m_z,
+                ));
+            }
         }
 
         if detail_level < DetailLevel::FastMetadata {
@@ -340,6 +353,19 @@ impl SpectrumListWaters {
             {
                 // GetLockMassCorrectedMz without lockmass correction: the stored set mass
                 set_mass = v;
+            }
+            // Daughters (quadrupole product-ion) functions: the vendor library reports the
+            // function's set mass where the scan statistics hold 0.
+            if f.function_type() == 6 && !self.has_sonar_functions() {
+                let function_set_mass = raw.daughter_set_mass(ie.function).map_err(io_err)?;
+                if set_mass == 0.0 {
+                    set_mass = function_set_mass;
+                } else if set_mass != function_set_mass {
+                    return Err(runtime(format!(
+                        "[SpectrumList_Waters] function {}: scan set mass {set_mass} differs from the function set mass {function_set_mass}; which one the vendor library reports is unverified",
+                        f.number
+                    )));
+                }
             }
 
             let mut precursor = Precursor::default();
@@ -389,7 +415,7 @@ impl SpectrumListWaters {
                 if detail_level == DetailLevel::FullMetadata {
                     return Ok(result);
                 }
-                let (mut mz, mut intensity, drift) =
+                let (mut mz, mut intensity, low, high) =
                     self.combined_spectrum_data(ie.function, block)?;
                 result.swap_mz_intensity_arrays(
                     &mut mz,
@@ -397,10 +423,29 @@ impl SpectrumListWaters {
                     MS_number_of_detector_counts,
                     x_unit,
                 )?;
-                let mut mobility = BinaryDataArray::default();
-                mobility.set(MS_raw_ion_mobility_array, "", UO_millisecond);
-                mobility.data = drift;
-                result.binary_data_array_ptrs.push(Arc::new(mobility));
+                if self.has_sonar_functions() {
+                    let mut quad_low = BinaryDataArray::default();
+                    quad_low.set(
+                        MS_scanning_quadrupole_position_lower_bound_m_z_array,
+                        "",
+                        MS_m_z,
+                    );
+                    quad_low.data = low;
+                    result.binary_data_array_ptrs.push(Arc::new(quad_low));
+                    let mut quad_high = BinaryDataArray::default();
+                    quad_high.set(
+                        MS_scanning_quadrupole_position_upper_bound_m_z_array,
+                        "",
+                        MS_m_z,
+                    );
+                    quad_high.data = high;
+                    result.binary_data_array_ptrs.push(Arc::new(quad_high));
+                } else {
+                    let mut mobility = BinaryDataArray::default();
+                    mobility.set(MS_raw_ion_mobility_array, "", UO_millisecond);
+                    mobility.data = low;
+                    result.binary_data_array_ptrs.push(Arc::new(mobility));
+                }
             }
             other => {
                 let (masses, intensities) = match other {
@@ -434,33 +479,37 @@ impl SpectrumListWaters {
         Ok(result)
     }
 
-    /// pwiz `getCombinedSpectrumData` (ion mobility, not SONAR): every drift bin's points
-    /// with the bin's drift time.
-    fn combined_spectrum_data(
-        &self,
-        function: i32,
-        block: usize,
-    ) -> Result<(Vec<f64>, Vec<f64>, Vec<f64>)> {
+    /// pwiz `getCombinedSpectrumData`: every drift bin's points with the bin's drift time
+    /// (ion mobility) or quadrupole range (SONAR, two arrays).
+    fn combined_spectrum_data(&self, function: i32, block: usize) -> Result<CombinedArrays> {
         let raw = &*self.raw;
+        let sonar = self.has_sonar_functions();
         let bins = raw.drift_block(function, block).map_err(io_err)?;
-        let mut mz = Vec::new();
-        let mut intensity = Vec::new();
-        let mut drift = Vec::new();
+        let (mut mz, mut intensity, mut low, mut high) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (bin, (masses, intensities)) in bins.iter().enumerate() {
             if masses.is_empty() {
                 continue;
             }
-            let drift_time = raw.drift_time(function, bin).map_err(io_err)?;
+            let (lo, hi) = if sonar {
+                let (lo, hi) = raw.sonar_bin_range(bin).map_err(io_err)?;
+                (f64::from(lo), f64::from(hi))
+            } else {
+                (raw.drift_time(function, bin).map_err(io_err)?, 0.0)
+            };
             for (&m, &i) in masses.iter().zip(intensities) {
                 if self.config.ignore_zero_intensity_points && i == 0.0 {
                     continue;
                 }
                 mz.push(f64::from(m));
                 intensity.push(f64::from(i));
-                drift.push(drift_time);
+                low.push(lo);
+                if sonar {
+                    high.push(hi);
+                }
             }
         }
-        Ok((mz, intensity, drift))
+        Ok((mz, intensity, low, high))
     }
 }
 

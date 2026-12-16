@@ -111,9 +111,9 @@ impl Reader for ReaderWaters {
             ));
         }
         let raw = Arc::new(RawData::open(Path::new(path))?);
-        if raw.sonar {
+        if raw.sonar && config.report_sonar_bins {
             return Err(Error::Unsupported(
-                "[Reader_Waters] SONAR acquisitions are not supported: the quadrupole bin ranges are not reconstructed".into(),
+                "[Reader_Waters] --reportSonarBins is not supported: pwiz's bin-number array layout is unverified".into(),
             ));
         }
         let mut msd = MSData::new();

@@ -2411,6 +2411,7 @@ dependencies = [
  "msc-mzxml",
  "msc-reader-bruker",
  "msc-reader-thermo",
+ "msc-reader-waters",
  "msc-text",
 ]
 

@@ -125,6 +125,23 @@ default_case!(
 default_case!(hdmse, "HDMSe_Short_noLM.raw", "HDMSe_Short_noLM.mzML");
 default_case!(hddda, "HDDDA_Short_noLM.raw", "HDDDA_Short_noLM.mzML");
 default_case!(hdmrm, "HDMRM_Short_noLM.raw", "HDMRM_Short_noLM.mzML");
+default_case!(sonar, "SONAR_Short.raw", "SONAR_Short.mzML");
+default_case!(
+    mrm_and_daughters,
+    "160109_Mix1_calcurve_070.raw",
+    "160109_Mix1_calcurve_070.mzML"
+);
+
+/// pwiz: analog channels, with indexRange (0, 9).
+#[test]
+fn analog_channels_and_photodiode_array() {
+    assert_matches(
+        "QC_LCMS2-2_23_268-1-1.raw",
+        "QC_LCMS2-2_23_268-1-1.mzML",
+        &ReaderConfig::default(),
+        Some((0, 9)),
+    );
+}
 
 /// pwiz: globalChromatogramsAreMs1Only with indexRange (0, 0).
 #[test]
@@ -150,7 +167,12 @@ fn combine_ion_mobility_spectra() {
         combine_ion_mobility_spectra: true,
         ..Default::default()
     };
-    for name in ["HDMSe_Short_noLM", "HDDDA_Short_noLM", "HDMRM_Short_noLM"] {
+    for name in [
+        "HDMSe_Short_noLM",
+        "HDDDA_Short_noLM",
+        "HDMRM_Short_noLM",
+        "SONAR_Short",
+    ] {
         assert_matches(
             &format!("{name}.raw"),
             &format!("{name}-combineIMS.mzML"),
@@ -183,14 +205,19 @@ fn unsupported_modes_fail_closed() {
     if let Some(e) = read_err("Minimal_DDA.raw", &dda) {
         assert!(e.contains("ddaProcessing"), "{e}");
     }
-    if let Some(e) = read_err("SONAR_Short.raw", &ReaderConfig::default()) {
-        assert!(e.contains("SONAR"), "{e}");
+    let bins = ReaderConfig {
+        report_sonar_bins: true,
+        ..Default::default()
+    };
+    if let Some(e) = read_err("SONAR_Short.raw", &bins) {
+        assert!(e.contains("reportSonarBins"), "{e}");
     }
-    if let Some(e) = read_err("160109_Mix1_calcurve_070.raw", &ReaderConfig::default()) {
-        assert!(e.contains("MRM"), "{e}");
-    }
-    if let Some(e) = read_err("QC_LCMS2-2_23_268-1-1.raw", &ReaderConfig::default()) {
-        assert!(e.contains("photodiode-array"), "{e}");
+    let srm = ReaderConfig {
+        srm_as_spectra: true,
+        ..Default::default()
+    };
+    if let Some(e) = read_err("160109_Mix1_calcurve_070.raw", &srm) {
+        assert!(e.contains("srmAsSpectra"), "{e}");
     }
 }
 

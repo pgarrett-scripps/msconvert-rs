@@ -1,26 +1,41 @@
 // Ported from ProteoWizard pwiz/data/vendor_readers/Waters/ChromatogramList_Waters.cpp and
 // ChromatogramList_Waters.hpp at ed8dc8a (Apache-2.0). See NOTICE.
 //
-// Only the file-level TIC is produced. MRM (SRM), SIR (SIM) and analog-channel chromatograms
-// are not reconstructed: acquisitions that have them fail at read time
+// The MassLynx calls of the original are answered by `crate::raw`. SIR (SIM) functions have
+// no verified function type code and fail when the reader opens the file
 // (docs/differences/reader-waters.md).
 
 //! Chromatogram list over a Waters `.raw` directory.
 
-use crate::detail::translate_function_type;
-use crate::raw::{RawData, unsupported};
+use crate::detail::{translate_function_type, translate_polarity};
+use crate::raw::{AnalogChannel, RawData};
 use msc_io::ReaderConfig;
+use msc_model::lexical::format_g_msvc;
 use msc_model::*;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// pwiz `ChromatogramList_Waters::IndexEntry`.
+#[derive(Clone, Debug)]
+struct IndexEntry {
+    identity: ChromatogramIdentity,
+    /// 0-based function, or -1.
+    function: i32,
+    /// Transition (MRM) or analog channel number.
+    offset: usize,
+    q1: f32,
+    q3: f32,
+    chromatogram_type: CVID,
+}
 
 /// pwiz `ChromatogramList_Waters`.
 pub struct ChromatogramListWaters {
     base: ChromatogramListBase,
     raw: Arc<RawData>,
     config: ReaderConfig,
-    index: Vec<ChromatogramIdentity>,
+    index: Vec<IndexEntry>,
     id_map: HashMap<String, usize>,
+    analog: Vec<AnalogChannel>,
 }
 
 fn runtime(msg: impl Into<String>) -> Error {
@@ -31,14 +46,21 @@ fn io_err(e: msc_io::Error) -> Error {
     runtime(e.to_string())
 }
 
+/// `ostream << float` (6 significant digits).
+fn stream_float(v: f32) -> String {
+    format_g_msvc(f64::from(v), 6)
+}
+
 impl ChromatogramListWaters {
     pub(crate) fn new(raw: Arc<RawData>, config: &ReaderConfig) -> msc_io::Result<Self> {
+        let analog = raw.analog_channels()?;
         let mut list = ChromatogramListWaters {
             base: ChromatogramListBase::default(),
             raw,
             config: config.clone(),
             index: Vec::new(),
             id_map: HashMap::new(),
+            analog,
         };
         list.create_index()?;
         Ok(list)
@@ -48,17 +70,29 @@ impl ChromatogramListWaters {
         self.base.dp = Some(dp);
     }
 
-    /// pwiz `createIndex`: the TIC, then one chromatogram per MRM transition or SIR mass, then
-    /// one per analog channel. Everything after the TIC fails closed.
-    fn create_index(&mut self) -> msc_io::Result<()> {
-        self.index.push(ChromatogramIdentity {
-            index: 0,
-            id: "TIC".into(),
-            ..Default::default()
+    fn push(&mut self, id: String, function: i32, offset: usize, q1: f32, q3: f32, t: CVID) {
+        let index = self.index.len();
+        self.id_map.insert(id.clone(), index);
+        self.index.push(IndexEntry {
+            identity: ChromatogramIdentity {
+                index,
+                id,
+                ..Default::default()
+            },
+            function,
+            offset,
+            q1,
+            q3,
+            chromatogram_type: t,
         });
-        self.id_map.insert("TIC".into(), 0);
+    }
 
-        for f in &self.raw.functions {
+    /// pwiz `createIndex`.
+    fn create_index(&mut self) -> msc_io::Result<()> {
+        self.push("TIC".into(), -1, 0, 0.0, 0.0, MS_TIC_chromatogram);
+
+        let raw = self.raw.clone();
+        for f in &raw.functions {
             let (_, spectrum_type) = translate_function_type(f.function_type(), f.number)?;
             if spectrum_type != MS_SRM_spectrum && spectrum_type != MS_SIM_spectrum {
                 continue;
@@ -66,20 +100,38 @@ impl ChromatogramListWaters {
             if spectrum_type == MS_SRM_spectrum && self.config.srm_as_spectra {
                 continue;
             }
-            return Err(unsupported(format!(
-                "[ChromatogramList_Waters] function {}: {} chromatograms are not supported",
-                f.number,
-                if spectrum_type == MS_SRM_spectrum {
-                    "MRM (SRM)"
-                } else {
-                    "SIR (SIM)"
-                }
-            )));
+            let function = f.number as i32 - 1;
+            // MRM: (Q1, Q3) per transition (SIR has no verified function type code)
+            for (i, (q1, q3)) in raw.mrm_transitions(function)?.into_iter().enumerate() {
+                let polarity = if f.is_negative() { "- " } else { "" };
+                let id = format!(
+                    "{polarity}SRM SIC Q1={} Q3={} function={} offset={i}",
+                    stream_float(q1),
+                    stream_float(q3),
+                    function + 1
+                );
+                self.push(id, function, i, q1, q3, MS_SRM_chromatogram);
+            }
         }
-        if self.raw.has_analog_channels() {
-            return Err(unsupported(
-                "[ChromatogramList_Waters] analog-channel chromatograms (_CHROnnn.DAT) are not supported",
-            ));
+
+        let channels: Vec<(String, String)> = self
+            .analog
+            .iter()
+            .map(|c| (c.name.clone(), c.units.clone()))
+            .collect();
+        for (ch, (name, units)) in channels.into_iter().enumerate() {
+            let name = name.replace('%', "").trim().to_string();
+            let units = units.replace('\u{b0}', "").trim().to_string();
+            let t = if name.to_lowercase().contains("temp") && units.eq_ignore_ascii_case("C") {
+                MS_temperature_chromatogram
+            } else if units.eq_ignore_ascii_case("LSU") {
+                MS_electromagnetic_radiation_chromatogram
+            } else if name.to_lowercase().contains("pressure") {
+                MS_pressure_chromatogram
+            } else {
+                MS_electromagnetic_radiation_chromatogram
+            };
+            self.push(name, -1, ch, 0.0, 0.0, t);
         }
         Ok(())
     }
@@ -98,7 +150,7 @@ impl ChromatogramListWaters {
                 // heuristic to detect high-energy MSe function
                 if function == 1 {
                     let collision_energy = raw.sts_stat(1, 0, "Collision Energy")?.unwrap_or(0.0);
-                    // pwiz never parses the function-1 value, so it stays 0
+                    // pwiz never parses the function-0 value, so it stays 0
                     let collision_energy_function1 = 0.0;
                     if collision_energy > collision_energy_function1 {
                         // MSe high energy is pseudo-MS2, exclude from MS1-only TIC
@@ -126,7 +178,7 @@ impl ChromatogramList for ChromatogramListWaters {
     }
 
     fn chromatogram_identity(&self, index: usize) -> Result<&ChromatogramIdentity> {
-        self.index.get(index).ok_or_else(|| {
+        self.index.get(index).map(|e| &e.identity).ok_or_else(|| {
             runtime(format!(
                 "[ChromatogramList_Waters::chromatogramIdentity()] Bad index: {index}"
             ))
@@ -153,36 +205,123 @@ impl ChromatogramList for ChromatogramListWaters {
         index: usize,
         detail_level: DetailLevel,
     ) -> Result<ChromatogramPtr> {
-        let ci = self.index.get(index).ok_or_else(|| {
+        let ie = self.index.get(index).ok_or_else(|| {
             runtime(format!(
                 "[ChromatogramList_Waters::chromatogram()] Bad index: {index}"
             ))
         })?;
         let mut result = Chromatogram::default();
         result.identity.index = index;
-        result.identity.id = ci.id.clone();
-        result.set_cv(MS_TIC_chromatogram);
-        if detail_level < DetailLevel::FullMetadata {
-            return Ok(Arc::new(result));
+        result.identity.id = ie.identity.id.clone();
+        result.set_cv(ie.chromatogram_type);
+        if ie.function >= 0 {
+            let f = self.raw.function(ie.function).map_err(io_err)?;
+            result.set_cv(translate_polarity(f.is_negative()));
         }
-        let tic = self.tic().map_err(io_err)?;
-        result.set_time_intensity_arrays(&[], &[], UO_minute, MS_number_of_detector_counts)?;
-        if detail_level == DetailLevel::FullData {
-            let t: Vec<f64> = tic.iter().map(|p| f64::from(p.0)).collect();
-            let v: Vec<f64> = tic.iter().map(|p| f64::from(p.1)).collect();
-            result.set_time_intensity_arrays(&t, &v, UO_minute, MS_number_of_detector_counts)?;
-            let mut function_array = IntegerDataArray::default();
-            function_array.set(
-                MS_non_standard_data_array,
-                "function",
-                UO_dimensionless_unit,
-            );
-            function_array.data = tic.iter().map(|p| p.2).collect();
-            result
-                .integer_data_array_ptrs
-                .push(Arc::new(function_array));
+        let get_binary_data = detail_level == DetailLevel::FullData;
+
+        match ie.chromatogram_type {
+            t if t == MS_TIC_chromatogram => {
+                if detail_level < DetailLevel::FullMetadata {
+                    return Ok(Arc::new(result));
+                }
+                let tic = self.tic().map_err(io_err)?;
+                result.set_time_intensity_arrays(
+                    &[],
+                    &[],
+                    UO_minute,
+                    MS_number_of_detector_counts,
+                )?;
+                if get_binary_data {
+                    let t: Vec<f64> = tic.iter().map(|p| f64::from(p.0)).collect();
+                    let v: Vec<f64> = tic.iter().map(|p| f64::from(p.1)).collect();
+                    result.set_time_intensity_arrays(
+                        &t,
+                        &v,
+                        UO_minute,
+                        MS_number_of_detector_counts,
+                    )?;
+                    let mut function_array = IntegerDataArray::default();
+                    function_array.set(
+                        MS_non_standard_data_array,
+                        "function",
+                        UO_dimensionless_unit,
+                    );
+                    function_array.data = tic.iter().map(|p| p.2).collect();
+                    result
+                        .integer_data_array_ptrs
+                        .push(Arc::new(function_array));
+                }
+                result.default_array_length = tic.len();
+            }
+            t if t == MS_SRM_chromatogram => {
+                result.precursor.isolation_window.set(
+                    MS_isolation_window_target_m_z,
+                    ie.q1,
+                    MS_m_z,
+                );
+                result.precursor.activation.set_cv(MS_CID);
+                result
+                    .product
+                    .isolation_window
+                    .set(MS_isolation_window_target_m_z, ie.q3, MS_m_z);
+                if detail_level < DetailLevel::FullMetadata {
+                    return Ok(Arc::new(result));
+                }
+                result.set_time_intensity_arrays(
+                    &[],
+                    &[],
+                    UO_minute,
+                    MS_number_of_detector_counts,
+                )?;
+                let (times, intensities) = self
+                    .raw
+                    .mrm_chromatogram(ie.function, ie.offset)
+                    .map_err(io_err)?;
+                if get_binary_data {
+                    let t: Vec<f64> = times.iter().map(|&x| f64::from(x)).collect();
+                    let v: Vec<f64> = intensities.iter().map(|&x| f64::from(x)).collect();
+                    result.set_time_intensity_arrays(
+                        &t,
+                        &v,
+                        UO_minute,
+                        MS_number_of_detector_counts,
+                    )?;
+                }
+                result.default_array_length = times.len();
+            }
+            t => {
+                if detail_level < DetailLevel::FullMetadata {
+                    return Ok(Arc::new(result));
+                }
+                let channel = &self.analog[ie.offset];
+                let units_name = &channel.units;
+                let mut units = MS_number_of_detector_counts;
+                if t == MS_pressure_chromatogram && units_name.eq_ignore_ascii_case("psi") {
+                    units = UO_pounds_per_square_inch;
+                } else if t == MS_temperature_chromatogram
+                    && units_name.to_ascii_uppercase().ends_with('C')
+                {
+                    units = UO_degree_Celsius;
+                } else if units_name == "%" {
+                    units = UO_percent;
+                } else {
+                    result.user_params.push(UserParam::new(
+                        "units",
+                        units_name.clone(),
+                        "xsd:string",
+                        CVID_Unknown,
+                    ));
+                }
+                result.set_time_intensity_arrays(&[], &[], UO_minute, units)?;
+                if get_binary_data {
+                    let tt: Vec<f64> = channel.times.iter().map(|&x| f64::from(x)).collect();
+                    let v: Vec<f64> = channel.values.iter().map(|&x| f64::from(x)).collect();
+                    result.set_time_intensity_arrays(&tt, &v, UO_minute, units)?;
+                }
+                result.default_array_length = channel.times.len();
+            }
         }
-        result.default_array_length = tic.len();
         Ok(Arc::new(result))
     }
 
