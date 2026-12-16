@@ -25,7 +25,7 @@ from lxml import etree
 
 from . import numpress
 from .common import Normaliser, Report, TooManyDifferences, compare_arrays
-from .xmlnode import Node, NodeComparer, local, open_stream, release, to_node
+from .xmlnode import Node, NodeComparer, guard_truncation, local, open_stream, release, to_node
 
 DTYPES = {"MS:1000521": "<f4", "MS:1000523": "<f8", "MS:1000519": "<i4", "MS:1000522": "<i8"}
 INTEGER_TYPES = {"MS:1000519", "MS:1000522"}
@@ -193,7 +193,7 @@ def compare_mzml(oracle: Path, candidate: Path, precision: float, normaliser: No
     counts = {"spectrum": 0, "chromatogram": 0}
     ga: dict = {}
     gb: dict = {}
-    ea, eb = iter_mzml(oracle, ga), iter_mzml(candidate, gb)
+    ea, eb = guard_truncation(iter_mzml(oracle, ga)), guard_truncation(iter_mzml(candidate, gb))
     try:
         # metadata section: buffer the header lists of both files, compare them by element name
         ha, hb = [], []
@@ -233,6 +233,12 @@ def compare_mzml(oracle: Path, candidate: Path, precision: float, normaliser: No
                 cmp.attrs(Node(kind, a[1]), Node(kind, b[1]), f"/mzML/run/{kind}")
             elif kind == "run":
                 cmp.node(a[1], b[1], "/mzML/run")
+            elif kind == "truncated":
+                rep.notes.append(
+                    f"both files end prematurely after {counts['spectrum']} spectra and "
+                    f"{counts['chromatogram']} chromatograms (oracle: {a[1][:200]})"
+                )
+                break
     except TooManyDifferences:
         pass
     except etree.XMLSyntaxError as exc:

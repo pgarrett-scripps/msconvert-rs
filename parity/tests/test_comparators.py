@@ -148,3 +148,17 @@ def test_numpress_decoding_matches_64bit_output():
         if checked > 40:
             break
     assert checked
+
+
+@corpus
+def test_equally_truncated_outputs_compare_up_to_the_cut(tmp_path):
+    """msconvert can exit non-zero leaving a truncated file; equal truncation passes, unequal fails."""
+    src = CORPUS[0].read_bytes()
+    a, b, c = tmp_path / "a.mzML", tmp_path / "b.mzML", tmp_path / "c.mzML"
+    cut = src.index(b"<spectrum ", len(src) // 2) + 200
+    a.write_bytes(src[:cut])
+    b.write_bytes(src[:cut])
+    c.write_bytes(src)
+    same = compare_file("mzML", a, b, 1e-6, Normaliser())
+    assert same["tier"] in ("A", "B", "C") and same["tier_a"]["notes"], same
+    assert compare_file("mzML", a, c, 1e-6, Normaliser())["tier"] == "fail"

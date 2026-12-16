@@ -216,3 +216,14 @@ class NodeComparer:
             others = by_tag_b.get(c.tag, [])
             if k < len(others):
                 self.node(c, others[k], f"{path}/{c.tag}[{k}]")
+
+
+def guard_truncation(events):
+    """Turn a parse error at the end of a truncated file (msconvert crashed mid-write) into a final
+    ('truncated', message) event, so two equally truncated outputs can be compared up to that point."""
+    from lxml import etree
+
+    try:
+        yield from events
+    except (etree.XMLSyntaxError, EOFError) as exc:
+        yield "truncated", str(exc)

@@ -70,6 +70,7 @@ def test_normaliser_masks_only_input_dir():
     assert n.location("file:///home/u/stage/in") == "<IN>"
     assert n.location("file:///Z:\\in\\x.raw") == "<IN>/x.raw"
     assert n.location("file:///home/u/stage/in/x.raw") == "<IN>/x.raw"
+    assert n.location("file://Z:\\in\\diaPASEF.d") == "<IN>/diaPASEF.d"  # pwiz form for vendor directories
     other = "file:///C:\\dev\\pwiz\\pwiz\\data"
     assert n.location(other) == other
     assert n.location("file:///Z:\\inbox") == "file:///Z:\\inbox"

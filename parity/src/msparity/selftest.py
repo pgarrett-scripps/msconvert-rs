@@ -107,7 +107,8 @@ def _scale_cv(accession: str, factor: float):
         p = _first_spectrum_param(accession)
         if p is None:
             return False
-        p.set("value", repr(float(p.get("value")) * factor))
+        v = float(p.get("value"))
+        p.set("value", repr(v * factor if v else factor - 1))
         return True
 
     return apply
@@ -199,7 +200,8 @@ def _move_location(root) -> bool:
     for sf in root.iter(_q("sourceFile")):
         loc = sf.get("location", "")
         if "Z:\\in" in loc:
-            sf.set("location", "file://" + FAKE_IN)
+            rest = loc.split("Z:\\in", 1)[1].replace("\\", "/")
+            sf.set("location", "file://" + FAKE_IN + rest)
             return True
     return False
 

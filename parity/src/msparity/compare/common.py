@@ -253,7 +253,8 @@ class Normaliser:
     remainder, backslashes become forward slashes.
     """
 
-    WINE_PREFIXES = ("file:///Z:\\in", "file:///Z:/in", "file:///z:\\in", "Z:\\in", "file:///in")
+    # pwiz writes file:///Z:\in for files but file://Z:\in\<name>.d for vendor directories (Bruker, Waters)
+    WINE_PREFIXES = ("file:///Z:\\in", "file:///Z:/in", "file://Z:\\in", "file://Z:/in", "Z:\\in", "file:///in")
 
     def __init__(self, prefixes=()):
         ps = set(self.WINE_PREFIXES)

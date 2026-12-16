@@ -17,7 +17,7 @@ import numpy as np
 from lxml import etree
 
 from .common import Normaliser, Report, TooManyDifferences, compare_arrays
-from .xmlnode import Node, NodeComparer, local, open_stream, release, to_node
+from .xmlnode import Node, NodeComparer, guard_truncation, local, open_stream, release, to_node
 
 
 def decode_peaks(node: Node) -> tuple[np.ndarray, np.ndarray, bool]:
@@ -87,7 +87,7 @@ def compare_mzxml(oracle: Path, candidate: Path, precision: float, normaliser: N
     cmp.special["peaks"] = peaks
     scans = 0
     try:
-        for a, b in zip_longest(iter_mzxml(oracle), iter_mzxml(candidate)):
+        for a, b in zip_longest(guard_truncation(iter_mzxml(oracle)), guard_truncation(iter_mzxml(candidate))):
             if a is None or b is None or a[0] != b[0]:
                 rep.add(
                     f"/mzXML/msRun (after {scans} scans)",
@@ -97,6 +97,9 @@ def compare_mzxml(oracle: Path, candidate: Path, precision: float, normaliser: N
                 )
                 break
             kind = a[0]
+            if kind == "truncated":
+                rep.notes.append(f"both files end prematurely after {scans} scans (oracle: {a[1][:200]})")
+                break
             if kind in ("mzXML", "msRun"):
                 cmp.attrs(Node(kind, a[1]), Node(kind, b[1]), f"/{kind}")
             elif kind == "header":
