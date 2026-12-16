@@ -987,4 +987,45 @@ mod tests {
             Err(Error::Unsupported(_))
         ));
     }
+
+    fn fixture(rel: &str) -> Option<std::path::PathBuf> {
+        let p = std::path::PathBuf::from(std::env::var("HOME").ok()?)
+            .join(".cache/msconvert-rs")
+            .join(rel);
+        p.exists().then_some(p).or_else(|| {
+            eprintln!("skipping: missing {rel}");
+            None
+        })
+    }
+
+    /// The SDK reads Frames.NumScans scans; an LZF frame header may describe more. Hela_QC_PASEF
+    /// frame 1 holds 6858 peaks over its stored scans but 283 within NumScans (the oracle's
+    /// count). Per-scan and combined spectra both read through `decoded`, so both are cut.
+    #[test]
+    fn frames_are_cut_at_num_scans() {
+        let cases = [
+            (
+                "fixtures/Reader_Bruker_Test.data/Hela_QC_PASEF_Slot1-first-6-frames.d",
+                Some(283usize),
+            ),
+            (
+                "pwiz/pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data/diaPASEF.d",
+                None,
+            ),
+        ];
+        for (rel, frame1_peaks) in cases {
+            let Some(path) = fixture(rel) else { continue };
+            {
+                let t = Tdf::open(&path, 0, true).unwrap();
+                let d = t.decoded(0).unwrap();
+                let n = t.frames[0].info.scan_count;
+                assert_eq!(d.scan_offsets.len(), n + 1, "{rel}");
+                assert_eq!(d.mz.len(), d.scan_offsets[n], "{rel}");
+                assert_eq!(d.intensity.len(), d.mz.len(), "{rel}");
+                if let Some(peaks) = frame1_peaks {
+                    assert_eq!(d.mz.len(), peaks, "{rel}");
+                }
+            }
+        }
+    }
 }

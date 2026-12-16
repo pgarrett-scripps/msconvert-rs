@@ -199,3 +199,50 @@ fn tsf_line_spectra() {
         );
     }
 }
+
+/// Frame 1 of Hela_QC_PASEF has 283 peaks within Frames.NumScans (the LZF header describes
+/// 6858 over more scans). Per-scan spectra must total 283, and the combined spectra of frame 1
+/// must hold exactly the per-scan peaks of their windows.
+#[test]
+fn frame_peaks_cut_at_num_scans() {
+    let d = tarball_data().join("Hela_QC_PASEF_Slot1-first-6-frames.d");
+    if !present(&[&d]) {
+        return;
+    }
+    let mut cfg = config();
+    cfg.prefer_only_ms_level = 2;
+    let per_scan = ReaderBruker
+        .read(d.to_str().unwrap(), &[], 0, &cfg)
+        .unwrap();
+    let sl = per_scan.run.spectrum_list_ptr.as_ref().unwrap();
+    let mut by_scan = std::collections::HashMap::new();
+    for i in 0..sl.size() {
+        let s = sl.spectrum(i, true).unwrap();
+        let id = s.id().to_string();
+        if let Some(scan) = id.strip_prefix("frame=1 scan=") {
+            by_scan.insert(scan.parse::<u32>().unwrap(), s.default_array_length);
+        }
+    }
+    assert_eq!(by_scan.values().sum::<usize>(), 283);
+
+    cfg.combine_ion_mobility_spectra = true;
+    let combined = ReaderBruker
+        .read(d.to_str().unwrap(), &[], 0, &cfg)
+        .unwrap();
+    let sl = combined.run.spectrum_list_ptr.as_ref().unwrap();
+    let mut checked = 0;
+    for i in 0..sl.size() {
+        let s = sl.spectrum(i, true).unwrap();
+        let id = s.id().to_string();
+        let f: Vec<&str> = id.split(' ').collect();
+        if f.get(1) != Some(&"frame=1") {
+            continue;
+        }
+        let start: u32 = f[2].strip_prefix("scanStart=").unwrap().parse().unwrap();
+        let end: u32 = f[3].strip_prefix("scanEnd=").unwrap().parse().unwrap();
+        let expected: usize = (start..=end).map(|k| by_scan[&k]).sum();
+        assert_eq!(s.default_array_length, expected, "{id}");
+        checked += 1;
+    }
+    assert!(checked > 0);
+}
