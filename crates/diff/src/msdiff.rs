@@ -13,6 +13,8 @@
 //!
 //! - `-p`, `--precision <double>`: floating-point precision (default 1e-6).
 //! - `-i`, `--ignore`: ignore metadata (`DiffConfig::ignore_metadata`).
+//! - `--strict` (msconvert-rs extension, not in pwiz's usage text): stricter
+//!   equality for parity tier A (`DiffConfig::strict`).
 
 use crate::{DiffConfig, diff_msdata};
 use msc_io::{ReaderConfig, ReaderList, read_head};
@@ -53,9 +55,14 @@ pub fn usage() -> String {
 enum Opt {
     Precision,
     Ignore,
+    Strict,
 }
 
-const LONG_OPTIONS: [(&str, Opt); 2] = [("precision", Opt::Precision), ("ignore", Opt::Ignore)];
+const LONG_OPTIONS: [(&str, Opt); 3] = [
+    ("precision", Opt::Precision),
+    ("ignore", Opt::Ignore),
+    ("strict", Opt::Strict),
+];
 
 /// boost `lexical_cast<double>`: the whole token must be a number.
 fn parse_double(s: &str) -> Option<f64> {
@@ -72,6 +79,7 @@ pub fn parse_command_line(args: &[String]) -> Result<Config, String> {
     let mut config = Config::default();
     let mut precision_seen = false;
     let mut ignore_seen = false;
+    let mut strict_seen = false;
     let mut i = 0;
     while i < args.len() {
         let arg = &args[i];
@@ -89,14 +97,18 @@ pub fn parse_command_line(args: &[String]) -> Result<Config, String> {
                 match matches.as_slice() {
                     [(n, Opt::Precision)] => (Opt::Precision, n, value),
                     [(n, Opt::Ignore)] => (Opt::Ignore, n, value),
+                    [(n, Opt::Strict)] => (Opt::Strict, n, value),
                     _ => return Err(format!("unrecognised option '{arg}'")),
                 }
             } else if arg.len() > 1 && arg.starts_with('-') {
-                let rest = &arg[2.min(arg.len())..];
+                let mut chars = arg.chars();
+                chars.next(); // '-'
+                let letter = chars.next();
+                let rest = chars.as_str();
                 let attached = (!rest.is_empty()).then(|| rest.to_string());
-                match arg.as_bytes()[1] {
-                    b'p' => (Opt::Precision, "precision", attached),
-                    b'i' if attached.is_none() => (Opt::Ignore, "ignore", None),
+                match letter {
+                    Some('p') => (Opt::Precision, "precision", attached),
+                    Some('i') if attached.is_none() => (Opt::Ignore, "ignore", None),
                     _ => return Err(format!("unrecognised option '{arg}'")),
                 }
             } else {
@@ -138,6 +150,18 @@ pub fn parse_command_line(args: &[String]) -> Result<Config, String> {
                 }
                 ignore_seen = true;
                 config.diff_config.ignore_metadata = true;
+            }
+            Opt::Strict => {
+                if attached.is_some() {
+                    return Err(format!("option '--{name}' does not take any arguments"));
+                }
+                if strict_seen {
+                    return Err(format!(
+                        "option '--{name}' cannot be specified more than once"
+                    ));
+                }
+                strict_seen = true;
+                config.diff_config.strict = true;
             }
         }
     }
