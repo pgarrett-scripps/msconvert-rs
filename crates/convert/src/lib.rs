@@ -1,1 +1,456 @@
-//! msconvert conversion driver (owner: S1-convert): reader dispatch, run selection, filter chain, writer dispatch, merge. Ported from ProteoWizard pwiz_tools/commandline/msconvert.cpp, pwiz/data/msdata/MSDataFile.cpp, MSDataMerger.cpp at ed8dc8a (Apache-2.0).
+// Ported from ProteoWizard pwiz_tools/commandline/msconvert.cpp (processFile, mergeFiles),
+// pwiz/data/msdata/Reader.cpp (ReaderList::read), pwiz/utility/misc/Filesystem.cpp
+// (read_file_header) and pwiz/analysis/spectrum_processing/SpectrumListFactory.cpp
+// (wrap(msd, vector)) at ed8dc8a (Apache-2.0). See NOTICE.
+
+//! msconvert conversion driver (owner: S1-convert).
+//!
+//! [`Converter`] holds the reader registry (pwiz identification order), the writer registry and
+//! the filter factory, and implements [`msc_cli::Engine`]: `processFile` per input
+//! ([`Converter::process_file`]) and `mergeFiles` ([`Converter::merge`]).
+//!
+//! | pwiz | here |
+//! | --- | --- |
+//! | `processFile` (msconvert.cpp:1009-1105) | [`Converter::process_file`] |
+//! | `mergeFiles` (msconvert.cpp:922-1005) | [`Converter::merge`] |
+//! | `ReaderList::read(filename, vector<MSDataPtr>&)` | [`Converter::read_runs`] |
+//! | `SpectrumListFactory::wrap(msd, vector)`, `ChromatogramListFactory::wrap(msd, vector)` | [`Converter::apply_filters`] over a [`FilterFactory`] |
+//! | `MSDataFile::write` | [`output::write_file`], [`output::write_stream`] |
+//! | `MSDataMerger` | [`merger::merge`] |
+//! | `addContactInfo`, `strip*`, `calculateSHA1Checksums` | [`edits`] |
+//! | `UserFeedbackIterationListener` | [`progress::Feedback`] |
+
+pub mod edits;
+pub mod merger;
+pub mod output;
+pub mod progress;
+
+use msc_cli::{Config, Console, ConvertError, Engine};
+use msc_io::{Error, NoProgress, Progress, ReaderList, Writer};
+use msc_model::{MS_command_line_parameters, MSData};
+use progress::{Feedback, Period};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// The spectrum and chromatogram filter factories (`SpectrumListFactory::wrap(msd, wrapper)`,
+/// `ChromatogramListFactory::wrap(msd, wrapper)`), one filter string per call. msc-filters
+/// implements this; the driver adds pwiz's error aggregation over the filter list.
+///
+/// A filter replaces `msd.run.spectrum_list_ptr` (or the chromatogram list) with its wrapper.
+/// Unknown spectrum filters are `Error::User`; `warn` receives what pwiz prints to `cerr`.
+pub trait FilterFactory: Send + Sync {
+    /// `SpectrumListFactory::wrap(msd, wrapper, ilr)`.
+    fn wrap_spectrum_list(
+        &self,
+        msd: &mut MSData,
+        filter: &str,
+        warn: &mut dyn FnMut(&str),
+    ) -> msc_io::Result<()>;
+    /// `ChromatogramListFactory::wrap(msd, wrapper, ilr)`.
+    fn wrap_chromatogram_list(
+        &self,
+        msd: &mut MSData,
+        filter: &str,
+        warn: &mut dyn FnMut(&str),
+    ) -> msc_io::Result<()>;
+}
+
+/// Placeholder until msc-filters is wired: every filter fails closed (the run fails).
+pub struct UnwiredFilters;
+
+impl FilterFactory for UnwiredFilters {
+    fn wrap_spectrum_list(
+        &self,
+        msd: &mut MSData,
+        filter: &str,
+        _: &mut dyn FnMut(&str),
+    ) -> msc_io::Result<()> {
+        if msd.run.spectrum_list_ptr.is_none() {
+            return Ok(());
+        }
+        Err(Error::Unsupported(format!(
+            "[SpectrumListFactory] spectrum filters are not available in this build: {filter}"
+        )))
+    }
+    fn wrap_chromatogram_list(
+        &self,
+        msd: &mut MSData,
+        filter: &str,
+        _: &mut dyn FnMut(&str),
+    ) -> msc_io::Result<()> {
+        if msd.run.chromatogram_list_ptr.is_none() {
+            return Ok(());
+        }
+        Err(Error::Unsupported(format!(
+            "[ChromatogramListFactory] chromatogram filters are not available in this build: {filter}"
+        )))
+    }
+}
+
+/// The msconvert conversion engine.
+pub struct Converter {
+    /// Readers in pwiz identification order.
+    pub readers: ReaderList,
+    /// One writer per output format.
+    pub writers: Vec<Box<dyn Writer>>,
+    /// Spectrum and chromatogram filters.
+    pub filters: Box<dyn FilterFactory>,
+}
+
+/// `read_file_header(filepath, 512)` with pwiz's messages.
+pub fn read_file_header(path: &str) -> msc_io::Result<Vec<u8>> {
+    let p = std::path::Path::new(path);
+    if p.is_dir() || msc_cli::parse::is_http(path) {
+        return Ok(Vec::new());
+    }
+    if !p.exists() {
+        return Err(Error::Malformed(format!(
+            "[read_file_header()] Unable to open file {path} (file does not exist)"
+        )));
+    }
+    msc_io::read_head(path, 512).map_err(|e| {
+        Error::Malformed(format!(
+            "[read_file_header()] Unable to open file {path} ({e})"
+        ))
+    })
+}
+
+/// `bfs::path(filename).filename()` (POSIX).
+fn path_filename(s: &str) -> &str {
+    if s.ends_with('/') && s.bytes().any(|b| b != b'/') {
+        return ".";
+    }
+    match s.rfind('/') {
+        Some(p) if p + 1 < s.len() => &s[p + 1..],
+        Some(_) => "/",
+        None => s,
+    }
+}
+
+fn to_convert_error(e: Error) -> ConvertError {
+    match e {
+        Error::User(m) => ConvertError::User(m),
+        other => ConvertError::Failed(other.to_string()),
+    }
+}
+
+/// Whether the outermost spectrum list is a wrapper, and if so whether it benefits from
+/// worker threads (`dynamic_pointer_cast<SpectrumListWrapper>`).
+fn wrapper_benefits(msd: &MSData) -> Option<bool> {
+    let list = msd.run.spectrum_list_ptr.as_ref()?;
+    list.wrapper().map(|_| list.benefits_from_worker_threads())
+}
+
+impl Converter {
+    /// A converter with no filters wired ([`UnwiredFilters`]).
+    pub fn new(readers: ReaderList, writers: Vec<Box<dyn Writer>>) -> Self {
+        Converter {
+            readers,
+            writers,
+            filters: Box::new(UnwiredFilters),
+        }
+    }
+
+    /// Replaces the filter factory.
+    pub fn with_filters(mut self, filters: Box<dyn FilterFactory>) -> Self {
+        self.filters = filters;
+        self
+    }
+
+    /// `ReaderList::read(filename, results, config)`: identify (first reader in registry order
+    /// whose `identify` accepts the input), then read every run of the input.
+    pub fn read_runs(&self, input: &str, config: &Config) -> msc_io::Result<Vec<MSData>> {
+        let head = read_file_header(input)?;
+        let reader = self
+            .readers
+            .identify(input, &head)
+            .ok_or_else(|| Error::Malformed(format!(" don't know how to read {input}")))?;
+        let n = reader.run_count(input, &head)?;
+        (0..n)
+            .map(|i| reader.read(input, &head, i, &config.reader))
+            .collect()
+    }
+
+    /// `SpectrumListFactory::wrap(msd, config.filters)` then
+    /// `ChromatogramListFactory::wrap(msd, config.chromatogramFilters)`. Spectrum filter
+    /// errors are collected over the whole list: if any is not a user error, all messages
+    /// (others first) become one runtime error; otherwise the user errors become one user
+    /// error. Chromatogram filters stop at the first error.
+    pub fn apply_filters(
+        &self,
+        msd: &mut MSData,
+        config: &Config,
+        warn: &mut dyn FnMut(&str),
+    ) -> msc_io::Result<()> {
+        let mut user = String::new();
+        let mut other = String::new();
+        for f in &config.filters {
+            match self.filters.wrap_spectrum_list(msd, f, warn) {
+                Ok(()) => {}
+                Err(Error::User(m)) => {
+                    user.push_str(&m);
+                    user.push('\n');
+                }
+                Err(e) => {
+                    other.push_str(&e.to_string());
+                    other.push('\n');
+                }
+            }
+        }
+        if !other.is_empty() {
+            return Err(Error::Malformed(other + &user));
+        }
+        if !user.is_empty() {
+            return Err(Error::User(user));
+        }
+        for f in &config.chromatogram_filters {
+            self.filters.wrap_chromatogram_list(msd, f, warn)?;
+        }
+        Ok(())
+    }
+
+    /// Writes `msd` to `output_filename`, or to the console's data stream for `-o -`.
+    #[allow(clippy::too_many_arguments)]
+    fn write(
+        &self,
+        msd: &MSData,
+        config: &Config,
+        output_filename: &str,
+        use_worker_threads: bool,
+        progress_period: Option<Period>,
+        stdout_progress: bool,
+        console: &mut Console,
+    ) -> msc_io::Result<()> {
+        let mut wc = config.write_config.clone();
+        wc.use_worker_threads = use_worker_threads;
+        let verbose = config.verbose && progress_period.is_some();
+        let period = progress_period.unwrap_or(Period::Iterations(1));
+        if config.output_path == "-" {
+            // progress goes to the status stream after the data, since both need the console
+            let mut lines = String::new();
+            let result = {
+                let mut sink = |s: &str| lines.push_str(s);
+                let mut fb = Feedback::new(&mut sink, period);
+                let mut none = NoProgress;
+                let progress: &mut dyn Progress = if verbose && stdout_progress {
+                    &mut fb
+                } else {
+                    &mut none
+                };
+                output::write_stream(&self.writers, msd, console.data_stdout(), &wc, progress)
+            };
+            if !lines.is_empty() {
+                console.status(&lines);
+            }
+            result
+        } else {
+            let mut sink = |s: &str| console.status(s);
+            let mut fb = Feedback::new(&mut sink, period);
+            let mut none = NoProgress;
+            let progress: &mut dyn Progress = if verbose { &mut fb } else { &mut none };
+            output::write_file(&self.writers, msd, output_filename, &wc, progress)
+        }
+    }
+
+    /// The body of `processFile`'s per-run loop for one run.
+    fn process_run(
+        &self,
+        input: &str,
+        msd: &mut MSData,
+        config: &Config,
+        console: &mut Console,
+    ) -> msc_io::Result<Option<PathBuf>> {
+        if !config.contact_filename.is_empty() {
+            edits::add_contact_info(msd, &config.contact_filename, &mut |s| console.stderr(s))?;
+        }
+        self.apply_filters(msd, config, &mut |s| console.stderr(s))?;
+
+        console.status("calculating source file checksums\n");
+        edits::calculate_sha1_checksums(msd)?;
+        if let Some(dp) = msd.data_processing_ptrs.first_mut()
+            && !dp.processing_methods.is_empty()
+        {
+            Arc::make_mut(dp).processing_methods[0]
+                .set_value(MS_command_line_parameters, &config.command_line_parameters);
+        }
+
+        let threads = msc_cli::use_worker_threads(config, wrapper_benefits(msd));
+        let output_filename = msc_cli::output_filename(config, input, &msd.run.id);
+        console.status(&format!("\nwriting output file: {output_filename}\n"));
+
+        if config.strip_location_from_source_files {
+            edits::strip_source_file_location(msd);
+        }
+        if config.strip_version_from_software {
+            edits::strip_software_version(msd);
+        }
+
+        if config.output_path == "-" {
+            self.write(
+                msd,
+                config,
+                &output_filename,
+                threads,
+                Some(Period::Seconds(0.5)),
+                true,
+                console,
+            )?;
+            return Ok(None);
+        }
+        if msc_cli::output_is_input(input, &output_filename) {
+            return Err(Error::User(
+                "[msconvert] Output filepath is the same as input filepath".to_string(),
+            ));
+        }
+        self.write(
+            msd,
+            config,
+            &output_filename,
+            threads,
+            Some(Period::Seconds(0.5)),
+            true,
+            console,
+        )?;
+        Ok(Some(PathBuf::from(output_filename)))
+    }
+
+    /// `processFile(filename, config, readers, args)` after its first status line. Returns the
+    /// files written (none for `-o -`).
+    pub fn process_file(
+        &self,
+        input: &str,
+        config: &Config,
+        console: &mut Console,
+    ) -> Result<Vec<PathBuf>, ConvertError> {
+        let runs = self.read_runs(input, config).map_err(to_convert_error)?;
+        let mut runs = select_runs(runs, config)?;
+
+        let mut failed = 0usize;
+        let mut written = Vec::new();
+        for (i, msd) in runs.iter_mut().enumerate() {
+            match self.process_run(input, msd, config, console) {
+                Ok(Some(p)) => written.push(p),
+                Ok(None) => {}
+                Err(Error::User(m)) => return Err(ConvertError::User(m)),
+                Err(e) => {
+                    console.stderr(&format!("Error writing run {}:\n{e}\n", i + 1));
+                    failed += 1;
+                }
+            }
+        }
+        console.status("\n");
+        if failed > 0 {
+            return Err(ConvertError::Failed(format!(
+                "Conversion failed for {failed} runs in {}.",
+                path_filename(input)
+            )));
+        }
+        Ok(written)
+    }
+
+    /// `mergeFiles(filenames, config, readers)`: returns the number of inputs that could not
+    /// be read; `Err(Failed)` if merging or writing failed (msconvert then counts every input
+    /// as failed).
+    pub fn merge(
+        &self,
+        inputs: &[String],
+        config: &Config,
+        console: &mut Console,
+    ) -> Result<usize, ConvertError> {
+        let mut runs = Vec::new();
+        let mut failed = 0usize;
+        for input in inputs {
+            console.status(&format!("processing file: {input}\n"));
+            match self.read_runs(input, config) {
+                Ok(r) => runs.extend(r),
+                Err(e) => {
+                    failed += 1;
+                    console.stderr(&format!("Error reading file {input}:\n{e}\n"));
+                }
+            }
+        }
+        let runs = select_runs(runs, config)?;
+        self.merge_and_write(runs, config, console)
+            .map_err(|e| ConvertError::Failed(e.to_string()))?;
+        Ok(failed)
+    }
+
+    fn merge_and_write(
+        &self,
+        runs: Vec<MSData>,
+        config: &Config,
+        console: &mut Console,
+    ) -> msc_io::Result<()> {
+        let mut msd = merger::merge(runs)?;
+        if !config.contact_filename.is_empty() {
+            edits::add_contact_info(&mut msd, &config.contact_filename, &mut |s| {
+                console.stderr(s)
+            })?;
+        }
+        self.apply_filters(&mut msd, config, &mut |s| console.stderr(s))?;
+        console.status("calculating source file checksums\n");
+        edits::calculate_sha1_checksums(&mut msd)?;
+
+        let threads = msc_cli::use_worker_threads_for_merge(config);
+        let output_filename = msc_cli::output_filename(config, "merged-spectra", &msd.run.id);
+        console.status(&format!("\nwriting output file: {output_filename}\n"));
+        if config.strip_location_from_source_files {
+            edits::strip_source_file_location(&mut msd);
+        }
+        if config.strip_version_from_software {
+            edits::strip_software_version(&mut msd);
+        }
+        // pwiz passes no progress listener when merging to stdout
+        self.write(
+            &msd,
+            config,
+            &output_filename,
+            threads,
+            Some(Period::Iterations(100)),
+            false,
+            console,
+        )
+    }
+}
+
+/// `--runIndexSet` selection (msconvert.cpp:948-957, 1031-1040).
+fn select_runs(runs: Vec<MSData>, config: &Config) -> Result<Vec<MSData>, ConvertError> {
+    if config.run_index_set.is_empty() {
+        return Ok(runs);
+    }
+    let selected: Vec<MSData> = runs
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| i32::try_from(*i).is_ok_and(|i| config.run_index_set.contains(i)))
+        .map(|(_, m)| m)
+        .collect();
+    if selected.is_empty() {
+        return Err(ConvertError::User(
+            "[msconvert] No runs correspond to the specified indices".to_string(),
+        ));
+    }
+    Ok(selected)
+}
+
+impl Engine for Converter {
+    fn convert_file(
+        &self,
+        input: &str,
+        config: &Config,
+        console: &mut Console,
+    ) -> Result<Vec<PathBuf>, ConvertError> {
+        self.process_file(input, config, console)
+    }
+
+    fn merge_files(
+        &self,
+        inputs: &[String],
+        config: &Config,
+        console: &mut Console,
+    ) -> Result<usize, ConvertError> {
+        self.merge(inputs, config, console)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -2125,9 +2125,15 @@ dependencies = [
 name = "msc-convert"
 version = "0.1.0"
 dependencies = [
+ "flate2",
+ "msc-cli",
+ "msc-cv",
  "msc-filters",
  "msc-io",
  "msc-model",
+ "msc-numcodec",
+ "quick-xml",
+ "sha1",
 ]
 
 [[package]]
