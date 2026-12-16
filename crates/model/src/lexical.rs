@@ -1,6 +1,8 @@
 // Ported from ProteoWizard pwiz/utility/misc/optimized_lexical_cast.hpp and pwiz/utility/misc/String.cpp at ed8dc8a (Apache-2.0). See NOTICE.
 // The real-number formatter reproduces boost::spirit::karma::real_inserter (Boost Software License 1.0),
 // reimplemented from its documented algorithm in boost 1.86 karma/numeric/detail/real_utils.hpp.
+// The MSVC printf emulation (`format_g_msvc`, `format_f_msvc`) is not ported code: it is
+// reimplemented from oracle output (Windows UCRT tie rounding and NaN spellings).
 
 //! String/number conversions with pwiz's exact semantics.
 //!
@@ -13,8 +15,11 @@
 //!   when nothing at all was parsed or an integer overflows). Integer widths
 //!   follow the Windows build (the oracle): `long` is 32-bit.
 //! - [`lexical_cast_string`] / [`CvParamValue`]: `boost::lexical_cast<std::string>(T)`,
-//!   which prints doubles with 17 significant digits (`%.17g`) and floats with 9.
+//!   which prints doubles with `snprintf("%.17g")` and floats with `%.9g`.
 //!   Used by the pwiz `CVParam(cvid, value)` constructors.
+//! - [`format_g_msvc`] / [`format_f_msvc`]: C `%.*g` / `%.*f` (and `ostream << double`)
+//!   as the oracle's MSVC runtime prints them: exact decimal ties round away from
+//!   zero, where Rust and glibc round them to even. Every CRT path above uses it.
 //! - [`to_string_f64`] / [`SetValue`]: `pwiz::util::toString(double)`, a
 //!   boost::spirit::karma generator with 12 fractional digits (5 for float),
 //!   used by `ParamContainer::set(cvid, double)`. Examples: `5.0`, `0.1`,
@@ -374,7 +379,12 @@ impl LexicalCast for Option<bool> {
 // value -> string: boost::lexical_cast<std::string>
 // ---------------------------------------------------------------------------
 
-/// `printf("%.*g", precision, v)` with the special values boost prints (`nan`, `-nan`, `inf`, `-inf`).
+/// `printf("%.*g", precision, v)` as the oracle's MSVC runtime prints it, with the special
+/// values spelled the way boost `lexical_cast` writes them (`nan`, `-nan`, `inf`, `-inf`).
+///
+/// Finite values are [`format_g_msvc`]: exact decimal ties round away from zero. Use this
+/// for `boost::lexical_cast<std::string>`, which handles NaN and infinity itself before it
+/// calls the CRT; use [`format_g_msvc`] for `ostream << double` and `printf`.
 pub fn format_g(v: f64, precision: usize) -> String {
     if v.is_nan() {
         return if v.is_sign_negative() {
@@ -386,33 +396,217 @@ pub fn format_g(v: f64, precision: usize) -> String {
     if v.is_infinite() {
         return if v < 0.0 { "-inf".into() } else { "inf".into() };
     }
-    let p = precision.max(1);
-    if v == 0.0 {
-        return if v.is_sign_negative() {
-            "-0".into()
-        } else {
-            "0".into()
-        };
-    }
-    let e_form = format!("{:.*e}", p - 1, v);
-    let (mantissa, exp) = e_form.split_once('e').expect("exponent");
-    let x: i64 = exp.parse().expect("exponent value");
-    if x < -4 || x >= p as i64 {
-        let m = trim_fraction_zeros(mantissa);
-        let sign = if x < 0 { '-' } else { '+' };
-        format!("{}e{}{:02}", m, sign, x.abs())
+    format_g_msvc(v, precision)
+}
+
+// ---------------------------------------------------------------------------
+// MSVC (UCRT) printf
+// ---------------------------------------------------------------------------
+//
+// The oracle is a Windows build. Every pwiz path that prints a double through the C runtime
+// (`ostream << double`, `printf`, `boost::lexical_cast<std::string>` via `snprintf("%.*g")`)
+// goes to the UCRT, which rounds the exact binary value correctly but breaks exact decimal
+// ties away from zero. glibc and Rust's formatter break ties to even, so `52.890625` at
+// `%.7g` is `52.89063` in the oracle and `52.89062` with `format!`. Ties are common when
+// 32-bit floats are widened to double. `pwiz::util::toString` (boost::spirit::karma) does
+// not use the CRT; see [`to_string_f64`].
+
+/// UCRT spelling of a NaN: `nan`, `-nan(ind)` for the default indeterminate NaN (negative
+/// sign, empty payload), `nan(snan)` for a signalling NaN, sign-prefixed otherwise.
+fn ucrt_nan(v: f64) -> String {
+    let bits = v.to_bits();
+    let quiet = bits & (1u64 << 51) != 0;
+    let payload = bits & ((1u64 << 51) - 1);
+    let sign = if v.is_sign_negative() { "-" } else { "" };
+    if !quiet {
+        format!("{sign}nan(snan)")
+    } else if v.is_sign_negative() && payload == 0 {
+        "-nan(ind)".into()
     } else {
-        let decimals = (p as i64 - 1 - x).max(0) as usize;
-        trim_fraction_zeros(&format!("{:.*}", decimals, v)).to_string()
+        format!("{sign}nan")
     }
 }
 
-fn trim_fraction_zeros(s: &str) -> &str {
-    if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.')
+/// The first `n` significant decimal digits of finite, positive `a` and the decimal exponent
+/// of the first digit, rounded from the exact binary value with ties away from zero.
+fn round_significant_msvc(a: f64, n: usize) -> (Vec<u8>, i32) {
+    // Rust's `{:e}` is exact at any precision. Look GUARD digits past the cut. A shown tail
+    // above "5000..." is exactly above the tie and one below it is exactly below, because
+    // `wide` is correctly rounded at a later digit. A shown "5000..." may be a tie, just
+    // above it, or just below it (rounded up into it): decide on the exact expansion (a
+    // double has at most 767 significant digits). If rounding at the guard digit carried
+    // into the kept digits, the tail is all zeros and the kept digits are already right.
+    const GUARD: usize = 25;
+    let split = |s: String| -> (Vec<u8>, i32) {
+        let (m, e) = s.split_once('e').expect("exponent");
+        let digits = m.bytes().filter(u8::is_ascii_digit).collect();
+        (digits, e.parse().expect("exponent value"))
+    };
+    let (all, mut exp) = split(format!("{:.*e}", n - 1 + GUARD, a));
+    let (keep, tail) = all.split_at(n);
+    let round_up = if tail[0] == b'5' && tail[1..].iter().all(|&d| d == b'0') {
+        let (exact, _) = split(format!("{a:.800e}"));
+        exact[n] >= b'5'
     } else {
-        s
+        tail[0] >= b'5'
+    };
+    let mut digits = keep.to_vec();
+    if round_up {
+        let mut i = digits.len();
+        loop {
+            if i == 0 {
+                digits.insert(0, b'1');
+                digits.truncate(n);
+                exp += 1;
+                break;
+            }
+            i -= 1;
+            if digits[i] == b'9' {
+                digits[i] = b'0';
+            } else {
+                digits[i] += 1;
+                break;
+            }
+        }
     }
+    (digits, exp)
+}
+
+fn push_digits(out: &mut String, d: &[u8]) {
+    out.push_str(std::str::from_utf8(d).expect("ascii digits"));
+}
+
+/// C `printf("%.*g", precision, v)` as the MSVC UCRT prints it (also `ostream << double`
+/// with `precision(p)` and the default float field).
+///
+/// Exact decimal ties round away from zero (`52.890625` at precision 7 is `52.89063`,
+/// `340.00390625` at 10 is `340.0039063`, `26488.14453125` at 12 is `26488.1445313`).
+/// Precision 0 means 1, as in C. NaN uses the UCRT spellings (`nan`, `-nan(ind)`,
+/// `nan(snan)`); infinities are `inf` and `-inf`; negative zero is `-0`.
+pub fn format_g_msvc(v: f64, precision: usize) -> String {
+    if v.is_nan() {
+        return ucrt_nan(v);
+    }
+    let sign = if v.is_sign_negative() { "-" } else { "" };
+    if v.is_infinite() {
+        return format!("{sign}inf");
+    }
+    let p = precision.max(1);
+    if v == 0.0 {
+        return format!("{sign}0");
+    }
+    let (digits, exp) = round_significant_msvc(v.abs(), p);
+    let mut out = String::from(sign);
+    if exp < -4 || exp >= p as i32 {
+        push_digits(&mut out, &digits[..1]);
+        let frac = trim_zero_digits(&digits[1..]);
+        if !frac.is_empty() {
+            out.push('.');
+            push_digits(&mut out, frac);
+        }
+        out.push('e');
+        out.push(if exp < 0 { '-' } else { '+' });
+        out.push_str(&format!("{:02}", exp.unsigned_abs()));
+    } else if exp < 0 {
+        out.push_str("0.");
+        for _ in 0..(-exp - 1) {
+            out.push('0');
+        }
+        push_digits(&mut out, trim_zero_digits(&digits));
+    } else {
+        let int_len = exp as usize + 1;
+        push_digits(&mut out, &digits[..int_len]);
+        let frac = trim_zero_digits(&digits[int_len..]);
+        if !frac.is_empty() {
+            out.push('.');
+            push_digits(&mut out, frac);
+        }
+    }
+    out
+}
+
+fn trim_zero_digits(d: &[u8]) -> &[u8] {
+    let end = d.iter().rposition(|&c| c != b'0').map_or(0, |i| i + 1);
+    &d[..end]
+}
+
+/// C `printf("%.*f", precision, v)` as the MSVC UCRT prints it (also `ostream << fixed <<
+/// setprecision(p) << double`): exact decimal ties round away from zero (`0.125` at
+/// precision 2 is `0.13`, `2.5` at 0 is `3`). Specials as in [`format_g_msvc`].
+pub fn format_f_msvc(v: f64, precision: usize) -> String {
+    if v.is_nan() {
+        return ucrt_nan(v);
+    }
+    let sign = if v.is_sign_negative() { "-" } else { "" };
+    if v.is_infinite() {
+        return format!("{sign}inf");
+    }
+    let mut out = String::from(sign);
+    let zero = |out: &mut String, int: &str| {
+        out.push_str(int);
+        if precision > 0 {
+            out.push('.');
+            out.push_str(&"0".repeat(precision));
+        }
+    };
+    if v == 0.0 {
+        zero(&mut out, "0");
+        return out;
+    }
+    let a = v.abs();
+    // Decimal exponent of the first significant digit, from the shortest round-trip digits
+    // (exact: a decimal at or above the next power of ten cannot round-trip to `a`).
+    let e10: i64 = format!("{a:e}")
+        .split_once('e')
+        .expect("exponent")
+        .1
+        .parse()
+        .expect("exponent value");
+    let n = e10 + 1 + precision as i64;
+    if n <= 0 {
+        // Below every kept digit. n == 0: `a` is in [0.1, 1) units of the last place and
+        // rounds to one unit iff it is at least half of one (a tie rounds up).
+        let up = n == 0 && format!("{a:.800e}").as_bytes()[0] >= b'5';
+        if up {
+            let mut d = vec![b'0'; precision.max(1)];
+            *d.last_mut().expect("digit") = b'1';
+            if precision == 0 {
+                out.push('1');
+            } else {
+                out.push_str("0.");
+                push_digits(&mut out, &d);
+            }
+        } else {
+            zero(&mut out, "0");
+        }
+        return out;
+    }
+    let (digits, exp) = round_significant_msvc(a, n as usize);
+    // A carry may have moved the first digit up one decade: keep `precision` fractional
+    // digits by appending a zero.
+    let mut digits = digits;
+    if exp as i64 > e10 {
+        digits.push(b'0');
+    }
+    let int_len = exp as i64 + 1;
+    if int_len <= 0 {
+        out.push('0');
+        if precision > 0 {
+            out.push('.');
+            for _ in 0..(-int_len) {
+                out.push('0');
+            }
+            push_digits(&mut out, &digits);
+        }
+    } else {
+        let int_len = int_len as usize;
+        push_digits(&mut out, &digits[..int_len]);
+        if precision > 0 {
+            out.push('.');
+            push_digits(&mut out, &digits[int_len..]);
+        }
+    }
+    out
 }
 
 /// `boost::lexical_cast<std::string>(T)`.
@@ -422,14 +616,14 @@ pub trait LexicalString {
 }
 
 impl LexicalString for f64 {
-    /// 17 significant digits (`max_digits10`), `%g` style.
+    /// boost `snprintf("%.17g")` (`max_digits10`) through the MSVC CRT; see [`format_g`].
     fn lexical_string(&self) -> String {
         format_g(*self, 17)
     }
 }
 
 impl LexicalString for f32 {
-    /// 9 significant digits (`max_digits10`), `%g` style.
+    /// boost `snprintf("%.9g", double(v))` (`max_digits10`) through the MSVC CRT.
     fn lexical_string(&self) -> String {
         format_g(*self as f64, 9)
     }
@@ -836,6 +1030,152 @@ mod tests {
         assert_eq!(1.5e-5f64.lexical_string(), "1.5e-05");
         assert_eq!(1.5f32.lexical_string(), "1.5");
         assert_eq!(0.1f32.lexical_string(), "0.100000001");
+    }
+
+    #[test]
+    fn msvc_g_ties_round_away_from_zero() {
+        // oracle values (msconvert 3.0.26121, MSVC UCRT)
+        assert_eq!(format_g_msvc(26488.14453125, 12), "26488.1445313");
+        assert_eq!(format_g_msvc(340.00390625, 10), "340.0039063");
+        assert_eq!(format_g_msvc(1443.3203125, 10), "1443.320313");
+        assert_eq!(format_g_msvc(65.658203125, 10), "65.65820313");
+        assert_eq!(format_g_msvc(52.890625, 7), "52.89063");
+        assert_eq!(format_g_msvc(30680.625, 7), "30680.63");
+        assert_eq!(format_g_msvc(369351.25, 7), "369351.3");
+        assert_eq!(format_g_msvc(-52.890625, 7), "-52.89063");
+        // carries
+        assert_eq!(format_g_msvc(9999999.5, 7), "1e+07");
+        assert_eq!(format_g_msvc(9.5, 1), "1e+01");
+        assert_eq!(format_g_msvc(99.95, 3), "100");
+        assert_eq!(format_g_msvc(2.5, 1), "3");
+        assert_eq!(format_g_msvc(0.125, 2), "0.13");
+        assert_eq!(format_g_msvc(0.0625, 2), "0.063");
+        // just off a tie
+        assert_eq!(format_g_msvc(2.499_999_999_999_999_6, 1), "2");
+        assert_eq!(format_g_msvc(2.500_000_000_000_000_4, 1), "3");
+        // layout
+        assert_eq!(format_g_msvc(0.1, 7), "0.1");
+        assert_eq!(format_g_msvc(110.0, 7), "110");
+        assert_eq!(format_g_msvc(1.364412e8, 7), "1.364412e+08");
+        assert_eq!(format_g_msvc(0.000_123_4, 12), "0.0001234");
+        assert_eq!(format_g_msvc(0.000_012_34, 12), "1.234e-05");
+        assert_eq!(format_g_msvc(1e-300, 12), "1e-300");
+        assert_eq!(format_g_msvc(f64::MAX, 12), "1.79769313486e+308");
+        assert_eq!(format_g_msvc(5e-324, 12), "4.94065645841e-324");
+        assert_eq!(format_g_msvc(12345678901.0, 10), "1.23456789e+10");
+        assert_eq!(format_g_msvc(1.0, 0), "1");
+        // specials: UCRT spellings
+        assert_eq!(format_g_msvc(0.0, 7), "0");
+        assert_eq!(format_g_msvc(-0.0, 7), "-0");
+        assert_eq!(format_g_msvc(f64::INFINITY, 7), "inf");
+        assert_eq!(format_g_msvc(f64::NEG_INFINITY, 7), "-inf");
+        assert_eq!(
+            format_g_msvc(f64::from_bits(0xfff8_0000_0000_0000), 7),
+            "-nan(ind)"
+        );
+        assert_eq!(
+            format_g_msvc(f64::from_bits(0x7ff8_0000_0000_0000), 7),
+            "nan"
+        );
+        assert_eq!(
+            format_g_msvc(f64::from_bits(0x7ff0_0000_0000_0001), 7),
+            "nan(snan)"
+        );
+        // boost lexical_cast spellings
+        assert_eq!(format_g(f64::from_bits(0xfff8_0000_0000_0000), 17), "-nan");
+        assert_eq!(format_g(f64::NEG_INFINITY, 17), "-inf");
+        // a 17-digit tie through lexical_cast<string> (glibc: 1000000000000000.2)
+        assert_eq!((1e15f64 + 0.25).lexical_string(), "1000000000000000.3");
+        assert_eq!((1e15f64 + 0.75).lexical_string(), "1000000000000000.8");
+        assert_eq!(1.5f32.lexical_string(), "1.5");
+    }
+
+    #[test]
+    fn msvc_f() {
+        assert_eq!(format_f_msvc(0.125, 2), "0.13");
+        assert_eq!(format_f_msvc(-0.125, 2), "-0.13");
+        assert_eq!(format_f_msvc(2.5, 0), "3");
+        assert_eq!(format_f_msvc(0.5, 0), "1");
+        assert_eq!(format_f_msvc(0.4, 0), "0");
+        assert_eq!(format_f_msvc(0.05, 1), "0.1"); // 0.05000000000000000277 > tie
+        assert_eq!(format_f_msvc(0.0625, 3), "0.063");
+        assert_eq!(format_f_msvc(0.00625, 1), "0.0");
+        assert_eq!(format_f_msvc(0.96, 1), "1.0");
+        assert_eq!(format_f_msvc(9.995, 2), "9.99"); // 9.9949999999999992184
+        assert_eq!(format_f_msvc(99.5, 0), "100");
+        assert_eq!(format_f_msvc(1234.5678, 3), "1234.568");
+        assert_eq!(format_f_msvc(0.0, 3), "0.000");
+        assert_eq!(format_f_msvc(-0.0, 1), "-0.0");
+        assert_eq!(format_f_msvc(-0.001, 1), "-0.0");
+        assert_eq!(format_f_msvc(1e20, 1), "100000000000000000000.0");
+        assert_eq!(format_f_msvc(f64::NEG_INFINITY, 3), "-inf");
+    }
+
+    /// Exact decimal expansion, half away from zero: the definition `format_g_msvc` implements.
+    fn reference_g(v: f64, p: usize) -> String {
+        let s = format!("{:.800e}", v.abs());
+        let (m, e) = s.split_once('e').unwrap();
+        let mut d: Vec<u8> = m.bytes().filter(u8::is_ascii_digit).collect();
+        let mut exp: i32 = e.parse().unwrap();
+        let up = d[p] >= b'5';
+        d.truncate(p);
+        if up {
+            let mut i = p;
+            loop {
+                if i == 0 {
+                    d.insert(0, b'1');
+                    d.truncate(p);
+                    exp += 1;
+                    break;
+                }
+                i -= 1;
+                if d[i] == b'9' {
+                    d[i] = b'0';
+                } else {
+                    d[i] += 1;
+                    break;
+                }
+            }
+        }
+        // these p digits are not a tie at p digits: the half-even Rust formatter lays them out
+        let text = format!(
+            "{}{}.{}e{}",
+            if v < 0.0 { "-" } else { "" },
+            d[0] as char,
+            std::str::from_utf8(&d[1..]).unwrap(),
+            exp
+        );
+        let w: f64 = text.parse().unwrap();
+        let ew = format!("{:.*e}", p - 1, w.abs());
+        let (wm, we) = ew.split_once('e').unwrap();
+        let wd: Vec<u8> = wm.bytes().filter(u8::is_ascii_digit).collect();
+        if wd == d && we.parse::<i32>().unwrap() == exp {
+            format_g_msvc(w, p)
+        } else {
+            // the decimal is not representable closely enough at this precision (p > 15);
+            // compare digits only
+            panic!("reference could not lay out {v:e} at {p}")
+        }
+    }
+
+    #[test]
+    fn msvc_g_matches_exact_reference() {
+        let mut x: u64 = 0x2545_f491_4f6c_dd1d;
+        for i in 0..100_000 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let v = match i % 3 {
+                // float32 widened: frequent exact ties
+                0 => f32::from_bits(0x4000_0000 | (x as u32 & 0x0fff_ffff)) as f64,
+                // n / 2^j: exact expansions ending in 5
+                1 => ((x >> 11) | 1) as f64 / 2f64.powi((x >> 58) as i32),
+                _ => f64::from_bits((x & 0x000f_ffff_ffff_ffff) | 0x4070_0000_0000_0000),
+            };
+            let v = if x & 2 == 0 { v } else { -v };
+            let p = 1 + (x >> 20) as usize % 12;
+            assert_eq!(format_g_msvc(v, p), reference_g(v, p), "{v:e} at {p}");
+        }
     }
 
     #[test]

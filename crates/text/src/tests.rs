@@ -46,18 +46,6 @@ fn double_formatting_matches_ostream_precision_12() {
     assert_eq!(format_double_12(-26_488.144_531_25), "-26488.1445313");
     assert_eq!(format_double_12(128_439.914_062_5), "128439.914063");
     assert_eq!(format_double_12(722.516_601_562_5), "722.516601563");
-    assert_eq!(format_g_msvc(2.5, 1), "3");
-    assert_eq!(format_g_msvc(0.125, 2), "0.13");
-    assert_eq!(format_g_msvc(9.5, 1), "1e+01");
-    assert_eq!(format_g_msvc(99.95, 3), "100");
-    // Just below a tie stays below; just above goes up.
-    assert_eq!(format_g_msvc(2.499_999_999_999_999_6, 1), "2");
-    assert_eq!(format_g_msvc(2.500_000_000_000_000_4, 1), "3");
-    assert_eq!(format_g_msvc(0.000_123_4, 12), "0.0001234");
-    assert_eq!(format_g_msvc(0.000_012_34, 12), "1.234e-05");
-    assert_eq!(format_g_msvc(1e-300, 12), "1e-300");
-    assert_eq!(format_g_msvc(f64::MAX, 12), "1.79769313486e+308");
-    assert_eq!(format_g_msvc(5e-324, 12), "4.94065645841e-324");
     assert_eq!(format_double_12(0.0), "0");
     assert_eq!(format_double_12(-0.0), "-0");
     assert_eq!(format_double_12(2.0), "2");

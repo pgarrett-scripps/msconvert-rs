@@ -224,9 +224,9 @@ fn get_precursor_scan_time_in_minutes(sl: &dyn SpectrumList, p: &Precursor) -> R
     }
 }
 
-/// `os << setprecision(7) << double`.
+/// `os << setprecision(7) << double` (MSVC CRT: exact ties round away from zero).
 fn g7(v: f64) -> String {
-    crate::gfmt::format_g_msvc(v, 7)
+    msc_model::lexical::format_g_msvc(v, 7)
 }
 
 /// The first scan's start time in seconds, as pwiz reads it (`scanList.empty()` guards

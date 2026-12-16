@@ -10,7 +10,7 @@ How it was run: a scratch build of `clone/integration`, with `clone/s1-mzml-read
 
 ## Rules a re-implementation must keep
 
-- **Binary data values use MSVC rounding.** pwiz prints each value with `ostream << double` at `precision(12)`, which is `%.12g`. The Windows runtime rounds the exact binary value with ties away from zero. glibc and Rust round ties to even, so `26488.14453125` prints as `26488.1445313` in pwiz but `26488.1445312` with glibc. Exact ties are common for 32-bit float arrays widened to double: 4 to 298 lines per oracle file differed before this was fixed. See `msc_text::format_g_msvc`.
+- **Binary data values use MSVC rounding.** pwiz prints each value with `ostream << double` at `precision(12)`, which is `%.12g`. The Windows runtime rounds the exact binary value with ties away from zero. glibc and Rust round ties to even, so `26488.14453125` prints as `26488.1445313` in pwiz but `26488.1445312` with glibc. Exact ties are common for 32-bit float arrays widened to double: 4 to 298 lines per oracle file differed before this was fixed. See `msc_model::lexical::format_g_msvc` ([model](model.md)).
 - **NaN spellings are unverified.** NaN in a data array is printed with the UCRT spellings (`nan`, `-nan(ind)`, `nan(snan)`). No oracle file contains a NaN, so this has not been checked against pwiz.
 
 ## Differences
