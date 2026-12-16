@@ -127,3 +127,37 @@ fn factory_wrap() {
     let sl = msd.run.spectrum_list_ptr.clone().unwrap();
     verify_precursor_mz(&sl.spectrum(26, true).unwrap(), 401.226957);
 }
+
+#[test]
+fn window_at_end_of_ms1_fails_closed() {
+    use crate::spectrum::precursor_recalculation::tests::two_spectrum_fixture;
+    // the 30 ppm window around 500 holds the last MS1 points: pwiz reads past the array
+    let ms1 = [
+        (499.99, 5.0),
+        (499.995, 50.0),
+        (500.0, 100.0),
+        (500.005, 50.0),
+        (500.01, 5.0),
+    ];
+    let text = two_spectrum_fixture(&ms1, 500.0, 3);
+    let msd = msdata_from_fixture(&text, &[instrument_configuration("IC1", MS_orbitrap)]);
+    let sl = msd.run.spectrum_list_ptr.clone().unwrap();
+    let r = SpectrumListPrecursorRefine::new(&msd, sl).unwrap();
+    let e = r.spectrum(1, false).unwrap_err().to_string();
+    assert!(e.contains("reaches the end of MS1 spectrum"), "{e}");
+
+    // a point above the window: well defined, refined to the weighted centroid
+    let mut ms1b = ms1.to_vec();
+    ms1b.push((600.0, 1.0));
+    let text = two_spectrum_fixture(&ms1b, 500.0, 3);
+    let msd = msdata_from_fixture(&text, &[instrument_configuration("IC1", MS_orbitrap)]);
+    let sl = msd.run.spectrum_list_ptr.clone().unwrap();
+    let r = SpectrumListPrecursorRefine::new(&msd, sl).unwrap();
+    let s = r.spectrum(1, false).unwrap();
+    let mz = s.precursors[0].selected_ions[0]
+        .params
+        .cv_param(MS_selected_ion_m_z)
+        .value_as::<f64>()
+        .unwrap();
+    unit_assert_equal(mz, 500.0, 1e-9);
+}

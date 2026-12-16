@@ -285,13 +285,14 @@ fn compute_correlation_data(
     if data.samples.is_empty() {
         return Ok(result);
     }
-    // pwiz iterates `itData = begin + sampleRadius` while `itData + sampleRadius != end`,
-    // which runs off the vector (undefined behaviour) for fewer than
-    // 2*sampleRadius samples, except exactly 2*sampleRadius (no iteration).
+    // pwiz iterates `itData = begin + sampleRadius` while `itData + sampleRadius != end`.
+    // For fewer than 2*sampleRadius samples the iterator starts past that end
+    // condition and never meets it: msconvert loops forever (after reading
+    // past the sample vector). Exactly 2*sampleRadius samples give no iteration.
     let n = data.samples.len();
     if n < 2 * sample_radius {
         return Err(DetectError::Unsupported(format!(
-            "{n} frequency samples in the precursor window (pwiz reads past the sample vector for fewer than {})",
+            "{n} frequency samples in the precursor window (pwiz never terminates for fewer than {})",
             2 * sample_radius
         )));
     }

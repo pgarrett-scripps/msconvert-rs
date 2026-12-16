@@ -465,3 +465,47 @@ fn factory_wrap() {
     let sl = msd.run.spectrum_list_ptr.clone().unwrap();
     verify_precursor_info(&sl.spectrum(6, true).unwrap(), 810.42, 2);
 }
+
+/// Two spectra: an MS1 with `ms1` points and an MS2 with precursor `mz`.
+pub(crate) fn two_spectrum_fixture(ms1: &[(f64, f64)], mz: f64, more_ms1: usize) -> String {
+    let mut text = String::from("spectrum 0 scan=1 1 0 IC1 - -\n");
+    for (m, i) in ms1 {
+        text.push_str(&format!("{m} {i}\n"));
+    }
+    text.push_str(&format!("spectrum 1 scan=2 2 1 IC1 {mz} 2\n"));
+    for k in 0..more_ms1 {
+        text.push_str(&format!("spectrum {} scan={} 1 0 IC1 - -\n", k + 2, k + 3));
+        for (m, i) in ms1 {
+            text.push_str(&format!("{m} {i}\n"));
+        }
+    }
+    text
+}
+
+#[test]
+fn pwiz_exception_keeps_original_spectrum() {
+    // three irregularly spaced points: calculateFrequencyStep throws "I am insane!",
+    // which pwiz catches (original spectrum, message on stderr)
+    let text = two_spectrum_fixture(&[(500.0, 10.0), (500.5, 20.0), (502.0, 30.0)], 501.0, 0);
+    let msd = msdata_from_fixture(&text, &[instrument_configuration("IC1", MS_FT_ICR)]);
+    let sl = msd.run.spectrum_list_ptr.clone().unwrap();
+    let r = SpectrumListPrecursorRecalculator::new(&msd, sl).unwrap();
+    let s = r.spectrum(1, false).unwrap();
+    let ion = &s.precursors[0].selected_ions[0];
+    assert_eq!(ion.params.cv_param(MS_selected_ion_m_z).value, "501");
+    assert_eq!(ion.params.cv_param(MS_selected_ion_m_z).units, MS_m_z);
+}
+
+#[test]
+fn pwiz_endless_loop_fails_closed() {
+    // two non-zero points: two frequency samples, where pwiz's matched filter never terminates
+    let text = two_spectrum_fixture(&[(500.0, 10.0), (500.5, 20.0)], 501.0, 0);
+    let msd = msdata_from_fixture(&text, &[instrument_configuration("IC1", MS_FT_ICR)]);
+    let sl = msd.run.spectrum_list_ptr.clone().unwrap();
+    let r = SpectrumListPrecursorRecalculator::new(&msd, sl).unwrap();
+    let e = r.spectrum(1, false).unwrap_err().to_string();
+    assert!(e.contains("unsupported input in spectrum index 1"), "{e}");
+    assert!(e.contains("never terminates"), "{e}");
+    // the MS1 spectrum itself is fine
+    assert!(r.spectrum(0, true).is_ok());
+}
