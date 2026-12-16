@@ -1,0 +1,9 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+polarity <polarity>
+Keeps only spectra with scan of the selected <polarity>.
+   <polarity> is any one of "positive" "negative" "+" or "-".
+

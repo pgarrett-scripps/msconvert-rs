@@ -1,0 +1,4 @@
+# a comment
+  filter = titleMaker <RunId>#notcomment  
+
+chromatogramFilter=index 0

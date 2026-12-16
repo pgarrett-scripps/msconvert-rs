@@ -1,0 +1,1 @@
+Invalid command-line: option '--mz' is ambiguous and matches '--mz32', '--mz5', '--mz64', '--mzDelta', '--mzLinear', '--mzML', '--mzMLb', '--mzMLbChunkSize', '--mzMLbCompressionLevel', '--mzShuffleZstd', '--mzTruncation', and '--mzXML'

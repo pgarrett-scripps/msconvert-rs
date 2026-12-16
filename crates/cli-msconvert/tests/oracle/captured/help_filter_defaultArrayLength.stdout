@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+defaultArrayLength <peak_count_range>
+Keeps only spectra with peak counts within <peak_count_range>, expressed as an int_set. (In mzML the peak list length is expressed as "defaultArrayLength", hence the name.)  For example, to include only spectra with 100 or more peaks, you would use filter "defaultArrayLength 100-" .
+

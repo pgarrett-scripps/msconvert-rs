@@ -1,0 +1,19 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+zeroSamples <mode> [<MS_levels>]
+This filter deals with zero values in spectra - either removing them, or adding them where they are missing.
+  <mode> is either removeExtra or addMissing[=<flankingZeroCount>] .
+  <MS_levels> is optional, when provided (as an int_set) the filter is applied only to spectra with those MS levels.
+When <mode> is "removeExtra", consecutive zero intensity peaks are removed from spectra.  For example, a peak list
+  "100.1,1000 100.2,0 100.3,0 100.4,0 100.5,0 100.6,1030"
+would become 
+  "100.1,1000 100.2,0 100.5,0 100.6,1030"
+and a peak list 
+  "100.1,0 100.2,0 100.3,0 100.4,0 100.5,0 100.6,1030 100.7,0 100.8,1020 100.9,0 101.0,0"
+would become 
+  "100.5,0 100.6,1030 100.7,0 100.8,1020 100.9,0"
+When <mode> is "addMissing", each spectrum's sample rate is automatically determined (the rate can change but only gradually) and flanking zeros are inserted around non-zero data points.  The optional [=<flankingZeroCount>] value can be used to limit the number of flanking zeros, otherwise the spectrum is completely populated between nonzero points. For example, to make sure spectra have at least 5 flanking zeros around runs on nonzero points, use filter "addMissing=5".
+

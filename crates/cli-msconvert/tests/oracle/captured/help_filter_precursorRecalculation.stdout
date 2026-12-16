@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+precursorRecalculation 
+This filter recalculates the precursor m/z and charge for MS2 spectra. It looks at the prior MS1 scan to better infer the parent mass.  However, it only works on orbitrap and FT data,although it does not use any 3rd party (vendor DLL) code.  Since the time the code was written, Thermo has since fixed up its own estimation in response, so it's less critical than it used to be (though can still be useful).
+

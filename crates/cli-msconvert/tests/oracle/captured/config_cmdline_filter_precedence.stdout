@@ -1,0 +1,25 @@
+Reading configuration file cfg/basic.txt
+
+format: mzXML 
+    m/z: Compression-Zlib, 64-bit
+    intensity: Compression-Zlib, 32-bit
+    rt: Compression-Zlib, 64-bit
+ByteOrder_LittleEndian
+ indexed="true"
+outputPath: .
+extension: .mzXML
+contactFilename: 
+runIndexSet: 
+
+spectrum list filters:
+  msLevel 2
+  
+chromatogram list filters:
+  
+filenames:
+  a.txt
+  
+processing file: a.txt
+[ReaderFail]  don't know how to read a.txt
+Error processing file a.txt
+

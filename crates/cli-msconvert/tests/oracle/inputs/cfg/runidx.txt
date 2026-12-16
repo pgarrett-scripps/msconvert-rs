@@ -1,0 +1,2 @@
+runIndexSet=1
+ignoreUnknownInstrumentError=true

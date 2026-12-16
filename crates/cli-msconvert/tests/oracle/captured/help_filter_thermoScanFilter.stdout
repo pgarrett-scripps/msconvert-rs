@@ -1,0 +1,15 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+thermoScanFilter <exact|contains> <include|exclude> <match string>
+   Includes or excludes scans based on the scan filter (Thermo instrumentation only).
+   <exact|contains>: If "exact" is set, spectra only match the search string if there is an exact match.
+                     If "contains" is set, spectra match the search string if the search string is 
+                     contained somewhere in the scan filter.
+   <include|exclude>: If "include" is set, only spectra that match the filter will be kept.
+                      If "exclude" is set, only spectra that do NOT match the filter will be kept.
+                     used the filter drops data points that match the various criteria instead of keeping them.   <match string> specifies the search string to be compared to each scan filter (it may contain spaces)
+
+

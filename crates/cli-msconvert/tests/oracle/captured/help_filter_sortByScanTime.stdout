@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+sortByScanTime 
+This filter reorders spectra, sorting them by ascending scan start time.
+
