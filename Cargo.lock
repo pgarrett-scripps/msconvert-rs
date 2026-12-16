@@ -2558,8 +2558,14 @@ name = "msc-reader-sciex"
 version = "0.1.0"
 dependencies = [
  "msc-cv",
+ "msc-diff",
  "msc-io",
  "msc-model",
+ "msc-mzml",
+ "openreadout-core",
+ "openreadout-sciex",
+ "serde_json",
+ "sha1",
 ]
 
 [[package]]
@@ -2616,6 +2622,7 @@ dependencies = [
  "msc-mzxml",
  "msc-reader-bruker",
  "msc-reader-bruker-baf",
+ "msc-reader-sciex",
  "msc-reader-thermo",
  "msc-text",
 ]
@@ -2996,6 +3003,16 @@ name = "openreadout-jpegxr"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e36e2e787cbaa846b7809c9c6ca250a97c3fe81c116eddb6c4441b988a418f9b"
+
+[[package]]
+name = "openreadout-sciex"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b40963b9e37da44332cc31548c48916f4f2e38897c86c5b8dbfdf5d47c9c55fc"
+dependencies = [
+ "openreadout-core",
+ "serde_json",
+]
 
 [[package]]
 name = "openssl-probe"

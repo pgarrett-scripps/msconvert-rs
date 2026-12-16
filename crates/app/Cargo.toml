@@ -25,3 +25,4 @@ msc-hdf5fmt = { path = "../hdf5fmt" }
 msc-reader-thermo = { path = "../reader-thermo" }
 msc-reader-bruker = { path = "../reader-bruker" }
 msc-reader-bruker-baf = { path = "../reader-bruker-baf" }
+msc-reader-sciex = { path = "../reader-sciex" }
