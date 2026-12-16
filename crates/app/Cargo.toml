@@ -20,3 +20,4 @@ msc-mzml = { path = "../mzml" }
 msc-mgf = { path = "../mgf" }
 msc-ms12 = { path = "../ms12" }
 msc-text = { path = "../text" }
+msc-mzxml = { path = "../mzxml" }

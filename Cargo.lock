@@ -2264,6 +2264,7 @@ dependencies = [
  "msc-model",
  "msc-ms12",
  "msc-mzml",
+ "msc-mzxml",
  "msc-text",
 ]
 

@@ -9,7 +9,7 @@ use msc_io::{ReaderList, Writer};
 pub fn readers() -> ReaderList {
     let mut list = ReaderList::new();
     list.push(Box::new(msc_mzml::read::ReaderMzML));
-    // mzXML: S2-mzxml
+    list.push(Box::new(msc_mzxml::MzXMLReader));
     list.push(Box::new(msc_mgf::MgfReader));
     list.push(Box::new(msc_ms12::ReaderMS1));
     list.push(Box::new(msc_ms12::ReaderMS2));
@@ -22,12 +22,13 @@ pub fn readers() -> ReaderList {
 pub fn writers() -> Vec<Box<dyn Writer>> {
     let mut list: Vec<Box<dyn Writer>> = vec![
         Box::new(msc_mzml::write::MzMLWriter),
+        Box::new(msc_mzxml::MzXMLWriter),
         Box::new(msc_mgf::MgfWriter),
         Box::new(msc_text::TextSerializer),
     ];
     for w in msc_ms12::MSnWriter::all() {
         list.push(Box::new(w));
     }
-    // mzXML: S2-mzxml; mz5, mzMLb: S5
+    // mz5, mzMLb: S5
     list
 }
