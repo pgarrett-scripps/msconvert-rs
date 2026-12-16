@@ -12,7 +12,7 @@
 //! | `diff_impl::diff(SpectrumList, ...)` | [`diff_spectrum_list`] |
 //! | `diff_impl::diff(ChromatogramList, ...)` | [`diff_chromatogram_list`] |
 //! | `operator<<(ostream&, Diff<MSData, DiffConfig>)` | `Display` for [`DiffReport`] |
-//! | `TextWriter` | [`text_writer::TextWriter`] |
+//! | `TextWriter` | [`msc_text::TextWriter`] (shared with msconvert `--text`) |
 //! | `pwiz_tools/commandline/msdiff.cpp` | [`msdiff`] and the `msc-msdiff` binary |
 //!
 //! A diff computes the set differences a\b and b\a. The results are objects of
@@ -25,7 +25,6 @@
 #![warn(missing_docs)]
 
 pub mod msdiff;
-pub mod text_writer;
 
 use msc_cv::{CV, CVID, CVID_Unknown};
 use msc_model::lexical::{LexicalCast, LexicalString, strtod};
@@ -2197,6 +2196,23 @@ impl Diffable for MSData {
 // operator<<(ostream&, Diff<MSData, DiffConfig>)
 // ---------------------------------------------------------------------------
 
+/// pwiz `TextWriter(os, 1)` (default `arrayExampleCount` 3) appending to `out`.
+fn write_text(
+    out: &mut String,
+    f: impl FnOnce(&mut msc_text::TextWriter<'_, '_>) -> Result<()>,
+) -> Result<()> {
+    let mut buf: Vec<u8> = Vec::new();
+    {
+        let mut sink = msc_text::Sink::new(&mut buf);
+        let mut w = msc_text::TextWriter::new(&mut sink, 1, 3);
+        f(&mut w)?;
+        w.finish()
+            .map_err(|e| Error::Runtime(format!("[Diff] text writer: {e}")))?;
+    }
+    out.push_str(&String::from_utf8_lossy(&buf));
+    Ok(())
+}
+
 fn write_spectra(
     out: &mut String,
     a_b: &Option<SpectrumListPtr>,
@@ -2219,9 +2235,15 @@ fn write_spectra(
     }
     for index in 0..a_b.size() {
         out.push_str("+\n");
-        text_writer::TextWriter::new(out, 1).spectrum(&*a_b.spectrum(index, true)?);
+        write_text(out, |w| {
+            w.spectrum(&*a_b.spectrum(index, true)?);
+            Ok(())
+        })?;
         out.push_str("-\n");
-        text_writer::TextWriter::new(out, 1).spectrum(&*b_a.spectrum(index, true)?);
+        write_text(out, |w| {
+            w.spectrum(&*b_a.spectrum(index, true)?);
+            Ok(())
+        })?;
     }
     Ok(())
 }
@@ -2254,9 +2276,15 @@ fn write_chromatograms(
     }
     for index in 0..a_b.size() {
         out.push_str("+\n");
-        text_writer::TextWriter::new(out, 1).chromatogram(&*a_b.chromatogram(index, true)?);
+        write_text(out, |w| {
+            w.chromatogram(&*a_b.chromatogram(index, true)?);
+            Ok(())
+        })?;
         out.push_str("-\n");
-        text_writer::TextWriter::new(out, 1).chromatogram(&*b_a.chromatogram(index, true)?);
+        write_text(out, |w| {
+            w.chromatogram(&*b_a.chromatogram(index, true)?);
+            Ok(())
+        })?;
     }
     Ok(())
 }
@@ -2268,9 +2296,9 @@ impl Diff<MSData> {
         let mut out = String::new();
         if self.is_different() {
             out.push_str("+\n");
-            text_writer::TextWriter::new(&mut out, 1).msdata(&self.a_b, true)?;
+            write_text(&mut out, |w| w.msdata(&self.a_b, true).map(|_| ()))?;
             out.push_str("-\n");
-            text_writer::TextWriter::new(&mut out, 1).msdata(&self.b_a, true)?;
+            write_text(&mut out, |w| w.msdata(&self.b_a, true).map(|_| ()))?;
             write_spectra(
                 &mut out,
                 &self.a_b.run.spectrum_list_ptr,

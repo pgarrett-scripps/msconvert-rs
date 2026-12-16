@@ -13,8 +13,11 @@ pub fn readers() -> ReaderList {
     list.push(Box::new(msc_mgf::MgfReader));
     list.push(Box::new(msc_ms12::ReaderMS1));
     list.push(Box::new(msc_ms12::ReaderMS2));
-    // BTDX, mzMLb, mz5: S5
-    // vendor readers: S4
+    // BTDX: S5
+    list.push(Box::new(msc_hdf5fmt::ReaderMzMLb));
+    list.push(Box::new(msc_hdf5fmt::ReaderMz5));
+    // vendor readers: S4 (Agilent, Bruker, SCIEX, Waters to come)
+    list.push(Box::new(msc_reader_thermo::ReaderThermo));
     list
 }
 
@@ -29,6 +32,7 @@ pub fn writers() -> Vec<Box<dyn Writer>> {
     for w in msc_ms12::MSnWriter::all() {
         list.push(Box::new(w));
     }
-    // mz5, mzMLb: S5
+    list.push(Box::new(msc_hdf5fmt::Mz5Writer));
+    list.push(Box::new(msc_hdf5fmt::MzMLbWriter));
     list
 }

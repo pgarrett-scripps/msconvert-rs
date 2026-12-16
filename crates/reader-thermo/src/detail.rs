@@ -1,0 +1,833 @@
+// Ported from ProteoWizard pwiz/data/vendor_readers/Thermo/Reader_Thermo_Detail.cpp and
+// Reader_Thermo_Detail.hpp at ed8dc8a (Apache-2.0). See NOTICE.
+//
+// The instrument model name parsing (`parse_instrument_model_type`) is NOT ported: pwiz keeps it in
+// pwiz_aux/msrc/utility/vendor_api, which this project does not open. It is reimplemented here from
+// PSI-MS term names and from model strings observed in RAW files and oracle output.
+
+//! Vendor enum to CV translation tables and instrument configuration templates.
+
+use msc_model::*;
+
+/// pwiz `InstrumentModelType` (vendor_api), restricted to the values Reader_Thermo_Detail maps.
+#[allow(non_camel_case_types, missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum InstrumentModelType {
+    Unknown,
+    MAT253,
+    MAT900XP,
+    MAT900XP_Trap,
+    MAT95XP,
+    MAT95XP_Trap,
+    SSQ_7000,
+    TSQ_7000,
+    TSQ,
+    Element_2,
+    Delta_Plus_XP,
+    Delta_Plus_Advantage,
+    LCQ_Advantage,
+    LCQ_Classic,
+    LCQ_Deca,
+    LCQ_Deca_XP_Plus,
+    Neptune,
+    DSQ,
+    PolarisQ,
+    Surveyor_MSQ,
+    Tempus_TOF,
+    Trace_DSQ,
+    Triton,
+    LCQ_Fleet,
+    LTQ,
+    LTQ_FT,
+    LTQ_FT_Ultra,
+    LTQ_Orbitrap,
+    LTQ_Orbitrap_Classic,
+    LTQ_Orbitrap_Discovery,
+    LTQ_Orbitrap_XL,
+    LTQ_Velos,
+    LTQ_Velos_ETD,
+    LTQ_Velos_Plus,
+    Velos_Pro,
+    LTQ_Orbitrap_Velos,
+    LTQ_Orbitrap_Velos_Pro,
+    LTQ_Orbitrap_Velos_ETD,
+    LTQ_Orbitrap_Elite,
+    LXQ,
+    ITQ_700,
+    ITQ_900,
+    ITQ_1100,
+    GC_Quantum,
+    ITQ,
+    LTQ_XL,
+    LTQ_XL_ETD,
+    LTQ_Orbitrap_XL_ETD,
+    DFS,
+    DSQ_II,
+    ISQ,
+    ISQ_7000,
+    ISQ_LT,
+    MALDI_LTQ_XL,
+    MALDI_LTQ_Orbitrap,
+    MALDI_LTQ_Orbitrap_XL,
+    MALDI_LTQ_Orbitrap_Discovery,
+    TSQ_Quantum,
+    TSQ_Quantum_Access,
+    TSQ_Quantum_Access_MAX,
+    TSQ_Quantum_Ultra,
+    TSQ_Quantum_Ultra_AM,
+    TSQ_Vantage_Standard,
+    TSQ_Vantage_EMR,
+    TSQ_Vantage_AM,
+    Element_XR,
+    Element_GD,
+    GC_IsoLink,
+    Exactive,
+    Exactive_Plus,
+    Q_Exactive,
+    Q_Exactive_Plus,
+    Q_Exactive_HF,
+    Q_Exactive_HF_X,
+    Q_Exactive_UHMR,
+    Q_Exactive_Focus,
+    Q_Exactive_GC_Orbitrap,
+    Surveyor_PDA,
+    Accela_PDA,
+    Orbitrap_Fusion,
+    Orbitrap_Fusion_Lumos,
+    Orbitrap_Fusion_ETD,
+    Orbitrap_Ascend,
+    Orbitrap_Excedion_Pro,
+    Orbitrap_ID_X,
+    Orbitrap_IQ_X,
+    TSQ_Quantiva,
+    TSQ_Endura,
+    TSQ_Altis,
+    TSQ_Altis_Plus,
+    TSQ_Quantis,
+    TSQ_8000,
+    TSQ_Quantum_XLS,
+    TSQ_8000_Evo,
+    TSQ_9000,
+    Orbitrap_Exploris_120,
+    Orbitrap_Exploris_240,
+    Orbitrap_Exploris_GC_240,
+    Orbitrap_Exploris_480,
+    Orbitrap_Exploris_GC,
+    Orbitrap_Eclipse,
+    Orbitrap_GC,
+    Orbitrap_Astral,
+    Orbitrap_Astral_Zoom,
+    TSQ_Certis,
+    Stellar,
+    DeltaPlus_IRMS,
+    ThermoQuest_Voyager,
+}
+
+use InstrumentModelType as M;
+
+/// Every mapped model type (all but `Unknown`).
+pub const ALL_MODELS: &[InstrumentModelType] = &[
+    M::MAT253,
+    M::MAT900XP,
+    M::MAT900XP_Trap,
+    M::MAT95XP,
+    M::MAT95XP_Trap,
+    M::SSQ_7000,
+    M::TSQ_7000,
+    M::TSQ,
+    M::Element_2,
+    M::Delta_Plus_XP,
+    M::Delta_Plus_Advantage,
+    M::LCQ_Advantage,
+    M::LCQ_Classic,
+    M::LCQ_Deca,
+    M::LCQ_Deca_XP_Plus,
+    M::Neptune,
+    M::DSQ,
+    M::PolarisQ,
+    M::Surveyor_MSQ,
+    M::Tempus_TOF,
+    M::Trace_DSQ,
+    M::Triton,
+    M::LCQ_Fleet,
+    M::LTQ,
+    M::LTQ_FT,
+    M::LTQ_FT_Ultra,
+    M::LTQ_Orbitrap,
+    M::LTQ_Orbitrap_Classic,
+    M::LTQ_Orbitrap_Discovery,
+    M::LTQ_Orbitrap_XL,
+    M::LTQ_Velos,
+    M::LTQ_Velos_ETD,
+    M::LTQ_Velos_Plus,
+    M::Velos_Pro,
+    M::LTQ_Orbitrap_Velos,
+    M::LTQ_Orbitrap_Velos_Pro,
+    M::LTQ_Orbitrap_Velos_ETD,
+    M::LTQ_Orbitrap_Elite,
+    M::LXQ,
+    M::ITQ_700,
+    M::ITQ_900,
+    M::ITQ_1100,
+    M::GC_Quantum,
+    M::ITQ,
+    M::LTQ_XL,
+    M::LTQ_XL_ETD,
+    M::LTQ_Orbitrap_XL_ETD,
+    M::DFS,
+    M::DSQ_II,
+    M::ISQ,
+    M::ISQ_7000,
+    M::ISQ_LT,
+    M::MALDI_LTQ_XL,
+    M::MALDI_LTQ_Orbitrap,
+    M::MALDI_LTQ_Orbitrap_XL,
+    M::MALDI_LTQ_Orbitrap_Discovery,
+    M::TSQ_Quantum,
+    M::TSQ_Quantum_Access,
+    M::TSQ_Quantum_Access_MAX,
+    M::TSQ_Quantum_Ultra,
+    M::TSQ_Quantum_Ultra_AM,
+    M::TSQ_Vantage_Standard,
+    M::TSQ_Vantage_EMR,
+    M::TSQ_Vantage_AM,
+    M::Element_XR,
+    M::Element_GD,
+    M::GC_IsoLink,
+    M::Exactive,
+    M::Exactive_Plus,
+    M::Q_Exactive,
+    M::Q_Exactive_Plus,
+    M::Q_Exactive_HF,
+    M::Q_Exactive_HF_X,
+    M::Q_Exactive_UHMR,
+    M::Q_Exactive_Focus,
+    M::Q_Exactive_GC_Orbitrap,
+    M::Surveyor_PDA,
+    M::Accela_PDA,
+    M::Orbitrap_Fusion,
+    M::Orbitrap_Fusion_Lumos,
+    M::Orbitrap_Fusion_ETD,
+    M::Orbitrap_Ascend,
+    M::Orbitrap_Excedion_Pro,
+    M::Orbitrap_ID_X,
+    M::Orbitrap_IQ_X,
+    M::TSQ_Quantiva,
+    M::TSQ_Endura,
+    M::TSQ_Altis,
+    M::TSQ_Altis_Plus,
+    M::TSQ_Quantis,
+    M::TSQ_8000,
+    M::TSQ_Quantum_XLS,
+    M::TSQ_8000_Evo,
+    M::TSQ_9000,
+    M::Orbitrap_Exploris_120,
+    M::Orbitrap_Exploris_240,
+    M::Orbitrap_Exploris_GC_240,
+    M::Orbitrap_Exploris_480,
+    M::Orbitrap_Exploris_GC,
+    M::Orbitrap_Eclipse,
+    M::Orbitrap_GC,
+    M::Orbitrap_Astral,
+    M::Orbitrap_Astral_Zoom,
+    M::TSQ_Certis,
+    M::Stellar,
+    M::DeltaPlus_IRMS,
+    M::ThermoQuest_Voyager,
+];
+
+/// pwiz `translateAsInstrumentModel`.
+pub fn translate_as_instrument_model(t: InstrumentModelType) -> CVID {
+    match t {
+        // Finnigan MAT
+        M::MAT253 => MS_MAT253,
+        M::MAT900XP => MS_MAT900XP,
+        M::MAT900XP_Trap => MS_MAT900XP_Trap,
+        M::MAT95XP => MS_MAT95XP,
+        M::MAT95XP_Trap => MS_MAT95XP_Trap,
+        M::SSQ_7000 => MS_SSQ_7000,
+        M::TSQ_7000 => MS_TSQ_7000,
+        M::TSQ => MS_TSQ,
+        // Thermo Electron
+        M::Element_2 => MS_Element_2,
+        // Thermo Finnigan
+        M::Delta_Plus_XP => MS_DELTAplusXP,
+        M::Delta_Plus_Advantage => MS_DELTA_plusAdvantage,
+        M::LCQ_Advantage => MS_LCQ_Advantage,
+        M::LCQ_Classic => MS_LCQ_Classic,
+        M::LCQ_Deca => MS_LCQ_Deca,
+        M::LCQ_Deca_XP_Plus => MS_LCQ_Deca_XP_Plus,
+        M::Neptune => MS_neptune,
+        M::DSQ => MS_DSQ,
+        M::PolarisQ => MS_PolarisQ,
+        M::Surveyor_MSQ => MS_Surveyor_MSQ,
+        M::Tempus_TOF => MS_TEMPUS_TOF,
+        M::Trace_DSQ => MS_TRACE_DSQ,
+        M::Triton => MS_TRITON,
+        // Thermo Scientific
+        M::LCQ_Fleet => MS_LCQ_Fleet,
+        M::LTQ => MS_LTQ,
+        M::LTQ_FT => MS_LTQ_FT,
+        M::LTQ_FT_Ultra => MS_LTQ_FT_Ultra,
+        M::LTQ_Orbitrap => MS_LTQ_Orbitrap,
+        M::LTQ_Orbitrap_Classic => MS_LTQ_Orbitrap_Classic,
+        M::LTQ_Orbitrap_Discovery => MS_LTQ_Orbitrap_Discovery,
+        M::LTQ_Orbitrap_XL => MS_LTQ_Orbitrap_XL,
+        M::LTQ_Velos => MS_LTQ_Velos,
+        M::LTQ_Velos_ETD => MS_LTQ_Velos_ETD,
+        M::LTQ_Velos_Plus => MS_Velos_Plus,
+        M::Velos_Pro => MS_Velos_Pro,
+        M::LTQ_Orbitrap_Velos => MS_LTQ_Orbitrap_Velos,
+        M::LTQ_Orbitrap_Velos_Pro => MS_LTQ_Orbitrap_Velos_Pro,
+        M::LTQ_Orbitrap_Velos_ETD => MS_LTQ_Orbitrap_Velos_ETD,
+        M::LTQ_Orbitrap_Elite => MS_LTQ_Orbitrap_Elite,
+        M::LXQ => MS_LXQ,
+        M::ITQ_700 => MS_ITQ_700,
+        M::ITQ_900 => MS_ITQ_900,
+        M::ITQ_1100 => MS_ITQ_1100,
+        M::GC_Quantum => MS_GC_Quantum,
+        M::ITQ => MS_ITQ,
+        M::LTQ_XL => MS_LTQ_XL,
+        M::LTQ_XL_ETD => MS_LTQ_XL_ETD,
+        M::LTQ_Orbitrap_XL_ETD => MS_LTQ_Orbitrap_XL_ETD,
+        M::DFS => MS_DFS,
+        M::DSQ_II => MS_DSQ_II,
+        M::ISQ => MS_ISQ,
+        M::ISQ_7000 => MS_ISQ_7000,
+        M::ISQ_LT => MS_ISQ_LT,
+        M::MALDI_LTQ_XL => MS_MALDI_LTQ_XL,
+        M::MALDI_LTQ_Orbitrap => MS_MALDI_LTQ_Orbitrap,
+        M::MALDI_LTQ_Orbitrap_XL => MS_MALDI_LTQ_Orbitrap_XL,
+        M::MALDI_LTQ_Orbitrap_Discovery => MS_MALDI_LTQ_Orbitrap_Discovery,
+        M::TSQ_Quantum => MS_TSQ_Quantum,
+        M::TSQ_Quantum_Access => MS_TSQ_Quantum_Access,
+        M::TSQ_Quantum_Access_MAX => MS_TSQ_Quantum_Access_MAX,
+        M::TSQ_Quantum_Ultra => MS_TSQ_Quantum_Ultra,
+        M::TSQ_Quantum_Ultra_AM => MS_TSQ_Quantum_Ultra_AM,
+        M::TSQ_Vantage_Standard => MS_TSQ_Vantage,
+        M::TSQ_Vantage_EMR => MS_TSQ_Vantage,
+        M::TSQ_Vantage_AM => MS_TSQ_Vantage,
+        M::Element_XR => MS_Element_XR,
+        M::Element_GD => MS_Element_GD,
+        M::GC_IsoLink => MS_GC_IsoLink,
+        M::Exactive => MS_Exactive,
+        M::Exactive_Plus => MS_Exactive_Plus,
+        M::Q_Exactive => MS_Q_Exactive,
+        M::Q_Exactive_Plus => MS_Q_Exactive_Plus,
+        M::Q_Exactive_HF => MS_Q_Exactive_HF,
+        M::Q_Exactive_HF_X => MS_Q_Exactive_HF_X,
+        M::Q_Exactive_UHMR => MS_Q_Exactive_UHMR,
+        M::Q_Exactive_Focus => MS_Q_Exactive_Focus,
+        M::Q_Exactive_GC_Orbitrap => MS_Q_Exactive_GC_Orbitrap,
+        M::Surveyor_PDA => MS_Surveyor_PDA,
+        M::Accela_PDA => MS_Accela_PDA,
+        M::Orbitrap_Fusion => MS_Orbitrap_Fusion,
+        M::Orbitrap_Fusion_Lumos => MS_Orbitrap_Fusion_Lumos,
+        M::Orbitrap_Fusion_ETD => MS_Orbitrap_Fusion_ETD,
+        M::Orbitrap_Ascend => MS_Orbitrap_Ascend,
+        M::Orbitrap_Excedion_Pro => MS_Orbitrap_Excedion_Pro,
+        M::Orbitrap_ID_X => MS_Orbitrap_ID_X,
+        M::Orbitrap_IQ_X => MS_Orbitrap_IQ_X,
+        M::TSQ_Quantiva => MS_TSQ_Quantiva,
+        M::TSQ_Endura => MS_TSQ_Endura,
+        M::TSQ_Altis => MS_TSQ_Altis,
+        M::TSQ_Altis_Plus => MS_TSQ_Altis_Plus,
+        M::TSQ_Quantis => MS_TSQ_Quantis,
+        M::TSQ_8000 => MS_TSQ_8000,
+        M::TSQ_Quantum_XLS => MS_TSQ_Quantum_XLS,
+        M::TSQ_8000_Evo => MS_TSQ_8000_Evo,
+        M::TSQ_9000 => MS_TSQ_9000,
+        M::Orbitrap_Exploris_120 => MS_Orbitrap_Exploris_120,
+        M::Orbitrap_Exploris_240 => MS_Orbitrap_Exploris_240,
+        M::Orbitrap_Exploris_GC_240 => MS_Orbitrap_Exploris_GC_240,
+        M::Orbitrap_Exploris_480 => MS_Orbitrap_Exploris_480,
+        M::Orbitrap_Exploris_GC => MS_Orbitrap_Exploris_GC_MS,
+        M::Orbitrap_Eclipse => MS_Orbitrap_Eclipse,
+        M::Orbitrap_GC => MS_Orbitrap_Exploris_480,
+        M::Orbitrap_Astral => MS_Orbitrap_Astral,
+        M::Orbitrap_Astral_Zoom => MS_Orbitrap_Astral_Zoom,
+        M::TSQ_Certis => MS_TSQ_Certis,
+        M::Stellar => MS_Stellar,
+        M::DeltaPlus_IRMS => MS_DeltaPlus_IRMS,
+        M::ThermoQuest_Voyager => MS_ThermoQuest_Voyager,
+        // TODO: is it possible to distiguish between Finnigan MAT and Thermo Electron?
+        M::Unknown => MS_Thermo_Electron_instrument_model,
+    }
+}
+
+/// InstID model strings observed in fixtures that are not a PSI-MS term name or synonym.
+const MODEL_ALIASES: &[(InstrumentModelType, &str)] =
+    &[(M::Q_Exactive_HF, "Q Exactive HF Orbitrap")];
+
+/// Instrument model from an InstID model string (pwiz vendor_api `parseInstrumentModelType`,
+/// reimplemented; consumer-side, not ported).
+///
+/// The string must equal the PSI-MS term name or an exact synonym of exactly one model type,
+/// or a string listed in [`MODEL_ALIASES`]. Types sharing a term (TSQ Vantage variants, Orbitrap
+/// GC) are not matched by name. Anything else is `Unknown`, which gives pwiz's unknown-instrument
+/// behaviour ("Thermo Electron instrument model", an "instrument model" userParam, and an error
+/// with `unknownInstrumentIsError`).
+pub fn parse_instrument_model_type(model: &str) -> InstrumentModelType {
+    if model.is_empty() {
+        return M::Unknown;
+    }
+    if let Some((t, _)) = MODEL_ALIASES.iter().find(|(_, s)| *s == model) {
+        return *t;
+    }
+    let shared = |t: InstrumentModelType| {
+        matches!(
+            t,
+            M::TSQ_Vantage_Standard | M::TSQ_Vantage_EMR | M::TSQ_Vantage_AM | M::Orbitrap_GC
+        )
+    };
+    let mut found = None;
+    for &t in ALL_MODELS.iter().filter(|&&t| !shared(t)) {
+        let info = cv_term_info(translate_as_instrument_model(t));
+        if info.name == model || info.exact_synonyms.contains(&model) {
+            if found.is_some_and(|f| f != t) {
+                return M::Unknown;
+            }
+            found = Some(t);
+        }
+    }
+    found.unwrap_or(M::Unknown)
+}
+
+/// Families the instrument configuration templates and analyzer translation distinguish.
+pub fn is_lcq_family(t: InstrumentModelType) -> bool {
+    matches!(
+        t,
+        M::LCQ_Advantage
+            | M::LCQ_Classic
+            | M::LCQ_Deca
+            | M::LCQ_Deca_XP_Plus
+            | M::LCQ_Fleet
+            | M::PolarisQ
+            | M::ITQ_700
+            | M::ITQ_900
+            | M::ITQ
+    )
+}
+
+/// True for models whose FTMS analyzer is an FT-ICR cell.
+pub fn is_ft_icr_family(t: InstrumentModelType) -> bool {
+    matches!(t, M::LTQ_FT | M::LTQ_FT_Ultra | M::Unknown)
+}
+
+/// pwiz `createInstrumentConfigurations(commonSource, model)`.
+pub fn create_instrument_configurations_for_model(
+    common_source: &Component,
+    model: InstrumentModelType,
+) -> Vec<InstrumentConfiguration> {
+    let mut configurations: Vec<InstrumentConfiguration> = Vec::new();
+    let mut push = |components: &[(CVID, i32)], with_source: bool| {
+        let mut ic = InstrumentConfiguration::default();
+        if with_source {
+            ic.component_list.0.push(common_source.clone());
+        }
+        for &(cvid, order) in components {
+            ic.component_list
+                .0
+                .push(Component::from_cvid(cvid, order).expect("component CV term"));
+        }
+        configurations.push(ic);
+    };
+    match model {
+        M::Q_Exactive
+        | M::Q_Exactive_Plus
+        | M::Q_Exactive_HF
+        | M::Q_Exactive_HF_X
+        | M::Q_Exactive_UHMR
+        | M::Q_Exactive_Focus
+        | M::Q_Exactive_GC_Orbitrap
+        | M::Orbitrap_Exploris_120
+        | M::Orbitrap_Exploris_240
+        | M::Orbitrap_Exploris_GC_240
+        | M::Orbitrap_Exploris_480
+        | M::Orbitrap_Exploris_GC
+        | M::Orbitrap_GC
+        | M::Orbitrap_Excedion_Pro => push(
+            &[
+                (MS_quadrupole, 2),
+                (MS_orbitrap, 3),
+                (MS_inductive_detector, 4),
+            ],
+            true,
+        ),
+        M::Exactive | M::Exactive_Plus => {
+            push(&[(MS_orbitrap, 2), (MS_inductive_detector, 3)], true)
+        }
+        M::Orbitrap_Astral | M::Orbitrap_Astral_Zoom => {
+            push(
+                &[
+                    (MS_quadrupole, 2),
+                    (MS_orbitrap, 3),
+                    (MS_inductive_detector, 4),
+                ],
+                true,
+            );
+            push(
+                &[
+                    (MS_quadrupole, 2),
+                    (MS_asymmetric_track_lossless_time_of_flight_analyzer, 3),
+                    (MS_electron_multiplier, 4),
+                ],
+                true,
+            );
+        }
+        M::LTQ_FT | M::LTQ_FT_Ultra => {
+            push(&[(MS_FT_ICR, 2), (MS_inductive_detector, 3)], true);
+            push(
+                &[
+                    (MS_radial_ejection_linear_ion_trap, 2),
+                    (MS_electron_multiplier, 3),
+                ],
+                true,
+            );
+        }
+        M::Orbitrap_Fusion
+        | M::Orbitrap_Fusion_Lumos
+        | M::Orbitrap_Fusion_ETD
+        | M::Orbitrap_Ascend
+        | M::Orbitrap_ID_X
+        | M::Orbitrap_IQ_X
+        | M::Orbitrap_Eclipse => {
+            push(
+                &[
+                    (MS_quadrupole, 2),
+                    (MS_orbitrap, 3),
+                    (MS_inductive_detector, 4),
+                ],
+                true,
+            );
+            push(
+                &[
+                    (MS_quadrupole, 2),
+                    (MS_radial_ejection_linear_ion_trap, 3),
+                    (MS_electron_multiplier, 4),
+                ],
+                true,
+            );
+        }
+        M::LTQ_Orbitrap
+        | M::LTQ_Orbitrap_Classic
+        | M::LTQ_Orbitrap_Discovery
+        | M::LTQ_Orbitrap_XL
+        | M::LTQ_Orbitrap_XL_ETD
+        | M::MALDI_LTQ_Orbitrap
+        | M::MALDI_LTQ_Orbitrap_XL
+        | M::MALDI_LTQ_Orbitrap_Discovery
+        | M::LTQ_Orbitrap_Velos
+        | M::LTQ_Orbitrap_Velos_Pro
+        | M::LTQ_Orbitrap_Velos_ETD
+        | M::LTQ_Orbitrap_Elite => {
+            push(&[(MS_orbitrap, 2), (MS_inductive_detector, 3)], true);
+            push(
+                &[
+                    (MS_radial_ejection_linear_ion_trap, 2),
+                    (MS_electron_multiplier, 3),
+                ],
+                true,
+            );
+        }
+        M::LCQ_Advantage
+        | M::LCQ_Classic
+        | M::LCQ_Deca
+        | M::LCQ_Deca_XP_Plus
+        | M::LCQ_Fleet
+        | M::PolarisQ
+        | M::ITQ_700
+        | M::ITQ_900
+        | M::ITQ => push(
+            &[(MS_quadrupole_ion_trap, 2), (MS_electron_multiplier, 3)],
+            true,
+        ),
+        M::LTQ
+        | M::LXQ
+        | M::LTQ_XL
+        | M::LTQ_XL_ETD
+        | M::ITQ_1100
+        | M::MALDI_LTQ_XL
+        | M::LTQ_Velos
+        | M::LTQ_Velos_ETD
+        | M::LTQ_Velos_Plus
+        | M::Velos_Pro
+        | M::Stellar => push(
+            &[
+                (MS_radial_ejection_linear_ion_trap, 2),
+                (MS_electron_multiplier, 3),
+            ],
+            true,
+        ),
+        M::SSQ_7000
+        | M::Surveyor_MSQ
+        | M::DSQ
+        | M::DSQ_II
+        | M::ISQ
+        | M::ISQ_7000
+        | M::ISQ_LT
+        | M::Trace_DSQ
+        | M::GC_IsoLink
+        | M::ThermoQuest_Voyager => push(&[(MS_quadrupole, 2), (MS_electron_multiplier, 3)], true),
+        M::TSQ_7000
+        | M::TSQ_8000
+        | M::TSQ_8000_Evo
+        | M::TSQ_9000
+        | M::TSQ
+        | M::TSQ_Quantum
+        | M::TSQ_Quantum_Access
+        | M::TSQ_Quantum_Access_MAX
+        | M::TSQ_Quantum_Ultra
+        | M::TSQ_Quantum_Ultra_AM
+        | M::TSQ_Quantum_XLS
+        | M::TSQ_Vantage_Standard
+        | M::TSQ_Vantage_EMR
+        | M::TSQ_Vantage_AM
+        | M::GC_Quantum
+        | M::TSQ_Quantiva
+        | M::TSQ_Endura
+        | M::TSQ_Altis
+        | M::TSQ_Altis_Plus
+        | M::TSQ_Quantis
+        | M::TSQ_Certis => push(
+            &[
+                (MS_quadrupole, 2),
+                (MS_quadrupole, 3),
+                (MS_quadrupole, 4),
+                (MS_electron_multiplier, 5),
+            ],
+            true,
+        ),
+        M::DFS
+        | M::MAT253
+        | M::MAT900XP
+        | M::MAT900XP_Trap
+        | M::MAT95XP
+        | M::MAT95XP_Trap
+        | M::Element_2
+        | M::Element_XR
+        | M::Element_GD
+        | M::DeltaPlus_IRMS
+        | M::Delta_Plus_Advantage
+        | M::Delta_Plus_XP => push(
+            &[(MS_magnetic_sector, 2), (MS_electron_multiplier, 3)],
+            true,
+        ),
+        // TODO: figure out these configurations
+        M::Tempus_TOF | M::Neptune | M::Triton => {}
+        M::Surveyor_PDA | M::Accela_PDA => push(&[(MS_PDA, 1)], false),
+        // unknown configuration
+        M::Unknown => {}
+    }
+    configurations
+}
+
+/// pwiz vendor_api `MassAnalyzerType`.
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MassAnalyzerType {
+    Unknown,
+    LinearIonTrap,
+    QuadrupoleIonTrap,
+    Orbitrap,
+    Fticr,
+    Tof,
+    TripleQuadrupole,
+    SingleQuadrupole,
+    MagneticSector,
+    Astral,
+}
+
+/// pwiz `translate(MassAnalyzerType)`.
+pub fn translate_analyzer(t: MassAnalyzerType) -> CVID {
+    match t {
+        MassAnalyzerType::LinearIonTrap => MS_radial_ejection_linear_ion_trap,
+        MassAnalyzerType::QuadrupoleIonTrap => MS_quadrupole_ion_trap,
+        MassAnalyzerType::Orbitrap => MS_orbitrap,
+        MassAnalyzerType::Fticr => MS_FT_ICR,
+        MassAnalyzerType::Tof => MS_time_of_flight,
+        MassAnalyzerType::TripleQuadrupole => MS_quadrupole,
+        MassAnalyzerType::SingleQuadrupole => MS_quadrupole,
+        MassAnalyzerType::MagneticSector => MS_magnetic_sector,
+        MassAnalyzerType::Astral => MS_asymmetric_track_lossless_time_of_flight_analyzer,
+        MassAnalyzerType::Unknown => CVID_Unknown,
+    }
+}
+
+/// pwiz vendor_api `IonizationType`.
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IonizationType {
+    Unknown,
+    EI,
+    CI,
+    FAB,
+    ESI,
+    NSI,
+    APCI,
+    TSP,
+    FD,
+    MALDI,
+    GD,
+}
+
+/// pwiz `translateAsIonizationType`.
+pub fn translate_as_ionization_type(t: IonizationType) -> CVID {
+    match t {
+        IonizationType::EI => MS_electron_ionization,
+        IonizationType::CI => MS_chemical_ionization,
+        IonizationType::FAB => MS_fast_atom_bombardment_ionization,
+        IonizationType::ESI => MS_electrospray_ionization,
+        IonizationType::NSI => MS_nanoelectrospray,
+        IonizationType::APCI => MS_atmospheric_pressure_chemical_ionization,
+        IonizationType::FD => MS_field_desorption,
+        IonizationType::MALDI => MS_matrix_assisted_laser_desorption_ionization,
+        IonizationType::GD => MS_glow_discharge_ionization,
+        IonizationType::TSP | IonizationType::Unknown => CVID_Unknown,
+    }
+}
+
+/// pwiz `translateAsInletType`.
+pub fn translate_as_inlet_type(t: IonizationType) -> CVID {
+    match t {
+        IonizationType::FAB => MS_continuous_flow_fast_atom_bombardment,
+        IonizationType::ESI => MS_electrospray_inlet,
+        IonizationType::NSI => MS_nanospray_inlet,
+        IonizationType::TSP => MS_thermospray_inlet,
+        _ => CVID_Unknown,
+    }
+}
+
+/// pwiz vendor_api `PolarityType`.
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PolarityType {
+    Unknown,
+    Positive,
+    Negative,
+}
+
+/// pwiz `translate(PolarityType)`.
+pub fn translate_polarity(p: PolarityType) -> CVID {
+    match p {
+        PolarityType::Positive => MS_positive_scan,
+        PolarityType::Negative => MS_negative_scan,
+        PolarityType::Unknown => CVID_Unknown,
+    }
+}
+
+/// pwiz vendor_api `ActivationType` flags.
+pub mod activation {
+    /// No activation recorded (pwiz `ActivationType_Unknown`).
+    pub const UNKNOWN: u32 = 0;
+    /// Collision-induced dissociation.
+    pub const CID: u32 = 1;
+    /// Multiphoton dissociation.
+    pub const MPD: u32 = 2;
+    /// Electron capture dissociation.
+    pub const ECD: u32 = 4;
+    /// Pulsed-Q dissociation.
+    pub const PQD: u32 = 8;
+    /// Electron transfer dissociation.
+    pub const ETD: u32 = 16;
+    /// Higher-energy collisional dissociation (beam-type CID).
+    pub const HCD: u32 = 32;
+}
+
+/// pwiz `setActivationType`.
+pub fn set_activation_type(activation_type: u32, supplemental: u32, act: &mut Activation) {
+    use self::activation as a;
+    if activation_type & a::CID != 0 {
+        act.set_cv(MS_collision_induced_dissociation);
+    }
+    if activation_type & a::ETD != 0 {
+        act.set_cv(MS_electron_transfer_dissociation);
+    }
+    if activation_type & a::ECD != 0 {
+        act.set_cv(MS_electron_capture_dissociation);
+    }
+    if activation_type & a::PQD != 0 {
+        act.set_cv(MS_pulsed_q_dissociation);
+    }
+    if activation_type & a::HCD != 0 {
+        act.set_cv(MS_HCD);
+    }
+    if supplemental != a::UNKNOWN {
+        if supplemental & a::CID != 0 {
+            act.set_cv(MS_supplemental_collision_induced_dissociation);
+        } else if supplemental & a::HCD != 0 {
+            act.set_cv(MS_supplemental_beam_type_collision_induced_dissociation);
+        }
+    }
+    // ActivationType_PTR: // what does this map to?
+    if activation_type & a::MPD != 0 {
+        act.set_cv(MS_multiphoton_dissociation);
+    }
+}
+
+/// pwiz vendor_api `ScanType`.
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScanType {
+    Unknown,
+    Full,
+    Zoom,
+    Sim,
+    Srm,
+    Crm,
+    Q1,
+    Q3,
+}
+
+/// pwiz `MAX_SRM_SCAN_RANGE`: if a Q3 m/z range is larger than this, no SRM chromatogram is made.
+pub const MAX_SRM_SCAN_RANGE: f64 = 1.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Reader_Thermo_Test.cpp: every model maps to a CV term and, except three, has a configuration.
+    #[test]
+    fn every_model_has_term_and_configuration() {
+        let source = Component::new(ComponentType::Source, 1);
+        for &m in ALL_MODELS {
+            assert_ne!(translate_as_instrument_model(m), CVID_Unknown, "{m:?}");
+            let c = create_instrument_configurations_for_model(&source, m);
+            match m {
+                M::Tempus_TOF | M::Neptune | M::Triton => assert!(c.is_empty()),
+                _ => assert!(!c.is_empty(), "{m:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn model_strings_seen_in_raw_files() {
+        for (s, m) in [
+            ("Q Exactive HF Orbitrap", M::Q_Exactive_HF),
+            ("Q Exactive Plus Orbitrap", M::Unknown),
+            ("Orbitrap Velos Pro", M::LTQ_Orbitrap_Velos_Pro),
+            ("LTQ Velos", M::LTQ_Velos),
+            ("Stellar", M::Stellar),
+            ("Orbitrap Fusion Lumos", M::Orbitrap_Fusion_Lumos),
+            ("Orbitrap Fusion", M::Orbitrap_Fusion),
+            ("Orbitrap Exploris 480", M::Orbitrap_Exploris_480),
+            ("Orbitrap Astral", M::Orbitrap_Astral),
+            ("", M::Unknown),
+            ("Dionex.PumpNCS3500RS", M::Unknown),
+            ("orbitrap fusion", M::Unknown),
+        ] {
+            assert_eq!(parse_instrument_model_type(s), m, "{s}");
+        }
+    }
+
+    #[test]
+    fn activation_terms() {
+        let mut a = Activation::default();
+        set_activation_type(activation::HCD, activation::UNKNOWN, &mut a);
+        assert!(a.has_cv_param(MS_HCD));
+        let mut a = Activation::default();
+        set_activation_type(activation::ETD, activation::HCD, &mut a);
+        assert!(a.has_cv_param(MS_electron_transfer_dissociation));
+        assert!(a.has_cv_param(MS_supplemental_beam_type_collision_induced_dissociation));
+    }
+}
