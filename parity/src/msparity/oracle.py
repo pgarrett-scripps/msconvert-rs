@@ -232,7 +232,7 @@ def run_tool(
     tool: str, tool_args: list[str], mounts: list[tuple[Path, str]], cpus: float = 1, timeout: float = 3600
 ) -> subprocess.CompletedProcess:
     """Run another pwiz tool (msdiff, msaccess) with read-only mounts; output dir is a throwaway."""
-    with tempfile.TemporaryDirectory(dir=config.CACHE_ROOT) as tmp:
+    with tempfile.TemporaryDirectory(prefix="msparity-", dir=config.CACHE_ROOT) as tmp:
         argv = docker_argv(None, Path(tmp), tool, tool_args, cpus, extra_mounts=mounts)
         return run_container(argv, timeout)
 

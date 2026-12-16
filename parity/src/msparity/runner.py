@@ -201,7 +201,7 @@ def _msdiff_copy(src: Path, dst: Path, normaliser: Normaliser) -> None:
 
 
 def msdiff_pair(oracle_file: Path, candidate_file: Path, precision: float, normaliser: Normaliser) -> dict:
-    with tempfile.TemporaryDirectory(dir=config.CACHE_ROOT) as tmp:
+    with tempfile.TemporaryDirectory(prefix="msparity-", dir=config.CACHE_ROOT) as tmp:
         a = Path(tmp) / "a"
         b = Path(tmp) / "b"
         a.mkdir()

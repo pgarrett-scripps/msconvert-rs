@@ -161,6 +161,21 @@ def cmd_selftest(args) -> int:
 
 def cmd_cache(args) -> int:
     print(f"{config.ORACLE_CACHE}: {oracle.cache_size_bytes() / 1e9:.3f} GB")
+    if args.orphans or args.prune:
+        m = load_manifest(args.manifest)
+        wanted = {
+            oracle.cache_dir_for(c.fixture.sha256, c.fixture.local_path.name, c.args)
+            for c in m.cells()
+            if c.fixture.sha256
+        }
+        for top in sorted(config.ORACLE_CACHE.glob("*/*")):
+            if "." in top.name:  # <hash>.<random>: a conversion in progress (or killed); never pruned here
+                print(f"in progress or interrupted: {top}")
+                continue
+            if top not in wanted:
+                print(f"orphan: {top}")
+                if args.prune:
+                    oracle.rmtree_any(top)
     return 0
 
 
@@ -233,6 +248,9 @@ def build_parser() -> argparse.ArgumentParser:
     st.set_defaults(fn=cmd_selftest)
 
     ca = sub.add_parser("cache", help="report oracle cache size")
+    ca.add_argument("--orphans", action="store_true", help="list entries no manifest cell refers to")
+    ca.add_argument("--prune", action="store_true", help="delete those entries")
+    ca.add_argument("--manifest", type=Path, default=config.MANIFEST)
     ca.set_defaults(fn=cmd_cache)
     return p
 

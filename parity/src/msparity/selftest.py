@@ -429,7 +429,7 @@ def run_selftest(cells, use_msdiff: bool = False, perturb: str | None = None, lo
     from . import oracle
 
     results = {"oracle_vs_oracle": {}, "perturbations": {}}
-    with tempfile.TemporaryDirectory(dir=config.CACHE_ROOT) as tmp:
+    with tempfile.TemporaryDirectory(prefix="msparity-", dir=config.CACHE_ROOT) as tmp:
         for cell in cells:
             orc = oracle.cached(cell)
             if orc is None:
