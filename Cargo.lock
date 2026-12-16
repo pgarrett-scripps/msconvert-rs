@@ -2165,6 +2165,8 @@ dependencies = [
  "msc-io",
  "msc-model",
  "msc-numcodec",
+ "roxmltree",
+ "sha1",
 ]
 
 [[package]]

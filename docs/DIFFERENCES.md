@@ -15,3 +15,8 @@ Append-only. One entry per difference: area, what differs, measured effect, caus
 
 - **Filemasks and output names on non-Windows.** The clone follows pwiz's POSIX code path (case-sensitive glob with `[...]`, `/` separators, `:` is not a drive), so `--outfile a:b*c?.mzXML` gives `a_b_c_.mzML` where the Windows oracle gives `b_c_.mzML`. Cause: the oracle is the Windows build. Asserted in `crates/cli-msconvert/tests/oracle_contract.rs` (`output_names_match_oracle`).
 - **Exit code with 256 or more failed files.** pwiz returns the failed-file count and the OS keeps its low 8 bits, so 256 failures exit 0. The clone clamps the count to 255. Cause: fail-closed policy (a failed batch must not look successful).
+
+## mzml writer
+
+- **Compressed payload bytes (from numcodec's zlib).** Rewriting 499 cached oracle mzML files (`crates/mzml/tests/write_oracle.rs`): 31 byte-identical, 457 identical after masking `<binary>` payloads, `encodedLength`, index offsets and `<fileChecksum>` (decoded arrays equal, our index and SHA-1 valid), 11 skipped (numpress, lossy re-encode), 0 failed. Effect: tier A holds; tier C fails only through zlib bytes. Cause: the zlib-rs backend (see numcodec above). System zlib 1.3 at level 6 reproduced every payload of a sampled oracle file exactly, so a C-zlib backend would likely give byte identity.
+- **Progress callbacks.** The writer reports every spectrum and chromatogram index to `msc_io::Progress`; pwiz's `IterationListenerRegistry` period/timer filtering is the driver's job. Output is unaffected; cancel semantics (stop the loop, skip the index when "writing indexes" is cancelled) match pwiz.
