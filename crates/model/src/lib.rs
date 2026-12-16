@@ -19,6 +19,9 @@
 //! | `pwiz/data/msdata/SpectrumInfo.hpp` | [`spectrum_info`] |
 //! | `optimized_lexical_cast.hpp`, `pwiz::util::toString` | [`lexical`] |
 //!
+//! `ParamContainer`'s `==` follows pwiz's `Diff`-based `operator==` through a
+//! private helper; the msdiff-style `Diff` report is a separate crate.
+//!
 //! # Design choices
 //!
 //! **References are `Arc`-shared, mirroring pwiz `shared_ptr`.** A
@@ -35,6 +38,23 @@
 //! goes through `Arc::make_mut` (copy-on-write). pwiz code that edits an
 //! object in place and relies on every holder seeing the edit must instead
 //! edit the `MSData` list and re-resolve.
+//!
+//! **Invariant: lists are canonical, held `Arc`s are id carriers.** Writers
+//! serialize referenced content (dataProcessing, sourceFile, software,
+//! instrumentConfiguration, paramGroup) only from the `MSData` lists and
+//! [`MSData::all_data_processing_ptrs`], looking objects up by the id of the
+//! `Arc` a spectrum holds. msconvert edits those list entries after building
+//! the filter chain (e.g. adding its own processing method), through
+//! [`MSData::data_processing_mut`], [`MSData::source_file_mut`],
+//! [`MSData::software_mut`] and [`MSData::instrument_configuration_mut`]
+//! (copy-on-write), so spectra may still hold pre-edit copies. Filters must
+//! therefore not read reference *content* that msconvert edits after
+//! `wrap()`; they may read ids and the content of objects nobody edits.
+//! [`MSData::reference_inconsistencies`] /
+//! [`MSData::debug_assert_references_consistent`] check a spectrum's held
+//! references against the lists in tests and debug builds. Lazy lists resolve
+//! against a [`Referents`] snapshot ([`MSData::referents`]) rather than
+//! borrowing the `MSData`.
 //!
 //! **Spectra are returned as `Arc<Spectrum>` ([`SpectrumPtr`]).** This mirrors
 //! pwiz's `SpectrumPtr`: in-memory lists hand out their stored pointer, file
@@ -66,7 +86,7 @@
 
 #![warn(missing_docs)]
 
-pub mod diff;
+mod diff;
 pub mod error;
 pub mod examples;
 pub mod id;
@@ -84,7 +104,7 @@ pub use msc_cv as cv;
 pub use msc_cv::*;
 pub use msdata::*;
 pub use params::*;
-pub use references::{Resolve, resolve_msdata};
+pub use references::{Referents, Resolve, resolve_msdata};
 pub use spectrum_info::{PrecursorInfo, SpectrumInfo};
 
 #[cfg(test)]

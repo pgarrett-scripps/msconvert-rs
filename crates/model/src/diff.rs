@@ -1,6 +1,6 @@
 // Ported from ProteoWizard pwiz/data/common/diff_std.cpp, diff_std.hpp and pwiz/utility/math/round.hpp at ed8dc8a (Apache-2.0). See NOTICE.
 
-//! The subset of pwiz `Diff` needed for `ParamContainer::operator==`.
+//! Private: the subset of pwiz `Diff` needed for `ParamContainer::operator==`.
 //!
 //! pwiz counterpart: `pwiz::data::diff_impl::diff(CVParam/UserParam/ParamContainer)`.
 //! Only "same or not" is computed here; the full msdiff report lives elsewhere.
@@ -13,19 +13,11 @@ use crate::params::{CVParam, ParamContainer, ParamGroup, UserParam};
 pub struct BaseDiffConfig {
     /// Relative precision for floating-point values (pwiz default 1e-6).
     pub precision: f64,
-    /// Stop at the first difference (pwiz `partialDiffOK`).
-    pub partial_diff_ok: bool,
-    /// Ignore trailing version numbers in ids (pwiz `ignoreVersions`).
-    pub ignore_versions: bool,
 }
 
 impl Default for BaseDiffConfig {
     fn default() -> Self {
-        BaseDiffConfig {
-            precision: 1e-6,
-            partial_diff_ok: false,
-            ignore_versions: false,
-        }
+        BaseDiffConfig { precision: 1e-6 }
     }
 }
 

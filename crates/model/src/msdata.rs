@@ -1461,6 +1461,115 @@ impl MSData {
     }
 }
 
+fn find_mut<'a, T: Clone>(
+    list: &'a mut [Arc<T>],
+    id: &str,
+    get_id: impl Fn(&T) -> &str,
+) -> Option<&'a mut T> {
+    list.iter_mut().find(|x| get_id(x) == id).map(Arc::make_mut)
+}
+
+/// Editing referents by id, and checking held references.
+///
+/// Invariant (see the crate docs): writers serialize referenced content only
+/// from these lists (and [`MSData::all_data_processing_ptrs`]); `Arc`s held
+/// by spectra, scans and arrays are id carriers. Edits made through these
+/// helpers are therefore what gets written, even though spectra may still hold
+/// the pre-edit `Arc`.
+impl MSData {
+    /// Mutable `DataProcessing` with `id` in `data_processing_ptrs` (copy-on-write).
+    pub fn data_processing_mut(&mut self, id: &str) -> Option<&mut DataProcessing> {
+        find_mut(&mut self.data_processing_ptrs, id, |x| &x.id)
+    }
+
+    /// Mutable `SourceFile` with `id` in `file_description.source_file_ptrs` (copy-on-write).
+    pub fn source_file_mut(&mut self, id: &str) -> Option<&mut SourceFile> {
+        find_mut(&mut self.file_description.source_file_ptrs, id, |x| &x.id)
+    }
+
+    /// Mutable `Software` with `id` in `software_ptrs` (copy-on-write).
+    pub fn software_mut(&mut self, id: &str) -> Option<&mut Software> {
+        find_mut(&mut self.software_ptrs, id, |x| &x.id)
+    }
+
+    /// Mutable `InstrumentConfiguration` with `id` in `instrument_configuration_ptrs` (copy-on-write).
+    pub fn instrument_configuration_mut(
+        &mut self,
+        id: &str,
+    ) -> Option<&mut InstrumentConfiguration> {
+        find_mut(&mut self.instrument_configuration_ptrs, id, |x| &x.id)
+    }
+
+    /// Debugging aid: lists references held by `spectrum` whose content
+    /// differs from the `MSData` object with the same id (data processing,
+    /// source files, instrument configurations, binary-array data processing).
+    /// Content is compared by `Debug` text, so this is for tests and
+    /// debug assertions, not hot paths. Empty means consistent.
+    pub fn reference_inconsistencies(&self, spectrum: &Spectrum) -> Vec<String> {
+        fn check<T: fmt::Debug>(
+            out: &mut Vec<String>,
+            what: &str,
+            held: &Arc<T>,
+            id: &str,
+            list: &[Arc<T>],
+            get_id: impl Fn(&T) -> &str,
+        ) {
+            if let Some(canon) = list.iter().find(|x| get_id(x) == id)
+                && !Arc::ptr_eq(canon, held)
+                && format!("{:?}", canon) != format!("{:?}", held)
+            {
+                out.push(format!(
+                    "{what} \"{id}\" held by spectrum differs from MSData"
+                ));
+            }
+        }
+        let mut out = Vec::new();
+        let dps = self.all_data_processing_ptrs();
+        if let Some(dp) = &spectrum.data_processing_ptr {
+            check(&mut out, "dataProcessing", dp, &dp.id, &dps, |x| &x.id);
+        }
+        for a in &spectrum.binary_data_array_ptrs {
+            if let Some(dp) = &a.data_processing_ptr {
+                check(&mut out, "dataProcessing", dp, &dp.id, &dps, |x| &x.id);
+            }
+        }
+        let sfs = &self.file_description.source_file_ptrs;
+        if let Some(sf) = &spectrum.source_file_ptr {
+            check(&mut out, "sourceFile", sf, &sf.id, sfs, |x| &x.id);
+        }
+        for p in &spectrum.precursors {
+            if let Some(sf) = &p.source_file_ptr {
+                check(&mut out, "sourceFile", sf, &sf.id, sfs, |x| &x.id);
+            }
+        }
+        for scan in &spectrum.scan_list.scans {
+            if let Some(ic) = &scan.instrument_configuration_ptr {
+                check(
+                    &mut out,
+                    "instrumentConfiguration",
+                    ic,
+                    &ic.id,
+                    &self.instrument_configuration_ptrs,
+                    |x| &x.id,
+                );
+            }
+            if let Some(sf) = &scan.source_file_ptr {
+                check(&mut out, "sourceFile", sf, &sf.id, sfs, |x| &x.id);
+            }
+        }
+        out
+    }
+
+    /// `debug_assert!` that [`reference_inconsistencies`](Self::reference_inconsistencies)
+    /// is empty; compiled out in release builds.
+    pub fn debug_assert_references_consistent(&self, spectrum: &Spectrum) {
+        if cfg!(debug_assertions) {
+            let problems = self.reference_inconsistencies(spectrum);
+            debug_assert!(problems.is_empty(), "inconsistent references: {problems:?}");
+        }
+    }
+}
+
 impl fmt::Debug for MSData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("MSData")

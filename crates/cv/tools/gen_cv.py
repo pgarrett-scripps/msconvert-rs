@@ -6,7 +6,9 @@ ProteoWizard commits the output of its `cvgen` program (pwiz/data/common/cv.hpp
 and cv.cpp, generated from psi-ms.obo, unit.obo and unimod.obo). Reading that
 output, instead of re-running an OBO parser, reproduces pwiz's CVID enum names
 (including its escaping and de-duplication rules), its term table, relations,
-synonyms and UNIMOD property values exactly. psi-ms.obo is read only for the
+synonyms exactly. UNIMOD rows keep accession, name and relations only
+(definitions and property values are dropped until UNIMOD's licence terms
+are confirmed). psi-ms.obo is read only for the
 `has_value_type` relationship, which cvgen does not keep.
 
 Usage (stdlib only, no network):
@@ -241,6 +243,13 @@ def main():
     for line in array_lines(cpp_text, "PropertyValuePair propertyValue_[] =", "}; // propertyValue_"):
         a, name, value = tokenize_initializer(line)
         by_enum[a[1]]["prop"].append((name[1], value[1]))
+
+    # UNIMOD redistribution terms are unconfirmed: keep accession, name and
+    # is_a for UNIMOD rows, but emit no definition and no property values.
+    for t in terms:
+        if t["id"].startswith("UNIMOD:"):
+            t["def"] = ""
+            t["prop"] = []
 
     # pwiz stores otherRelations and propertyValues in std::multimap: ordered by
     # key, insertion order kept within a key. Python's sort is stable.
