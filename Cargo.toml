@@ -1,5 +1,13 @@
 [workspace]
-members = ["crates/core", "crates/cli"]
+members = [
+    "crates/core",
+    "crates/cli",
+    # Clone workspace (docs/CLONE-PLAN.md). One owner per crate, see docs/clone/WORKBOARD.md.
+    "crates/cv",
+    "crates/model",
+    "crates/numcodec",
+    "crates/cli-msconvert",
+]
 resolver = "2"
 
 [workspace.package]
