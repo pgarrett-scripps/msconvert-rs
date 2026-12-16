@@ -2116,6 +2116,10 @@ dependencies = [
 [[package]]
 name = "msc-cli"
 version = "0.1.0"
+dependencies = [
+ "msc-io",
+ "msc-numcodec",
+]
 
 [[package]]
 name = "msc-convert"

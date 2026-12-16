@@ -1,0 +1,19 @@
+format: mzML 
+    m/z: Compression-Zlib, 64-bit
+    intensity: Compression-Zlib, 32-bit
+    rt: Compression-Zlib, 64-bit
+ByteOrder_LittleEndian
+ indexed="true"
+outputPath: /tmp/out9
+extension: .mzML
+contactFilename: 
+runIndexSet: [3,3]
+
+spectrum list filters:
+  
+chromatogram list filters:
+  
+filenames:
+  tiny.mzML
+  
+processing file: tiny.mzML

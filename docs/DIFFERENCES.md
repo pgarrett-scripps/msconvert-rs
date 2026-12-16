@@ -10,3 +10,8 @@ Append-only. One entry per difference: area, what differs, measured effect, caus
 - **Strict base64 on read.** pwiz's `Base64::textToBinary` treats bytes outside the alphabet as zero bits and accepts `=` anywhere. msc-numcodec skips ASCII whitespace and rejects any other byte or misplaced `=`. Effect: a corrupted `<binary>` that pwiz would read as silently wrong values is an error here. Cause: fail-closed policy.
 - **Unknown encoding terms.** pwiz throws on an unknown binary-data-compression child, and on an unknown data type such as MS:1000520 (16-bit float). msc-numcodec does the same when given a CV-backed classifier (`config_from_terms`). `builtin_term_class` knows only the terms implemented here.
 - **zlib bytes.** zlib output from zlib-rs can differ byte for byte from pwiz's zlib (8 of the 10 zlib cases in BinaryDataEncoderTest differ), but it always decodes to identical values; `encodedLength` may differ. zstd output matched pwiz in all 6 regression strings.
+
+## cli
+
+- **Filemasks and output names on non-Windows.** The clone follows pwiz's POSIX code path (case-sensitive glob with `[...]`, `/` separators, `:` is not a drive), so `--outfile a:b*c?.mzXML` gives `a_b_c_.mzML` where the Windows oracle gives `b_c_.mzML`. Cause: the oracle is the Windows build. Asserted in `crates/cli-msconvert/tests/oracle_contract.rs` (`output_names_match_oracle`).
+- **Exit code with 256 or more failed files.** pwiz returns the failed-file count and the OS keeps its low 8 bits, so 256 failures exit 0. The clone clamps the count to 255. Cause: fail-closed policy (a failed batch must not look successful).

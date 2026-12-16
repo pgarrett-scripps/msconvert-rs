@@ -1,0 +1,6 @@
+invalid syntax "abc" for IntegerSet interval; should be [Start,End], Start-End, Start- or just Start, where Start and End are integers
+Please report this error to support@proteowizard.org.
+Attach the command output and this version information in your report:
+
+ProteoWizard release: 3.0.26121 (ed8dc8a)
+Build date: May  1 2026 15:05:59

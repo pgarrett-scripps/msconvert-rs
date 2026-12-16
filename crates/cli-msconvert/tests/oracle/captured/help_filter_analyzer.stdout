@@ -1,0 +1,11 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+analyzer <analyzer>
+This filter keeps only spectra with the indicated mass analyzer type. 
+  <analyzer> is any one of "quad" "orbi" "FT" "IT" or "TOF".
+Sometimes people use the terms FT and Orbi interchangeably, which is OK because there are no hybrid FT+Orbi instruments - so this filter does too.
+
+

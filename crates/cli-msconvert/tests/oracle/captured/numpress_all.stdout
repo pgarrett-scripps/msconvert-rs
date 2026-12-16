@@ -1,0 +1,22 @@
+format: mzML 
+    m/z: Compression-Numpress-Linear, Compression-Zlib, 64-bit
+    intensity: Compression-Numpress-Slof, Compression-Zlib, 32-bit
+    rt: Compression-Numpress-Linear, Compression-Zlib, 64-bit
+ByteOrder_LittleEndian
+ indexed="true"
+outputPath: .
+extension: .mzML
+contactFilename: 
+runIndexSet: 
+
+spectrum list filters:
+  
+chromatogram list filters:
+  
+filenames:
+  a.txt
+  
+processing file: a.txt
+[ReaderFail]  don't know how to read a.txt
+Error processing file a.txt
+

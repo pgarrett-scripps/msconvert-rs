@@ -1,0 +1,2 @@
+mzXML=true
+zlib=off

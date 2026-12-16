@@ -1,0 +1,9 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+isolationWidth <isolation_width_list> [mzTol=<mzTol (10 ppm)>] [mode=<include|exclude (include)>]
+Filters spectra based on precursor isolation width values found in the <isolation_width_list>, with <mzTol> m/z tolerance. To retain only spectra with isolation width values of 1.5 and 2.3, use --filter "isolationWidth [1.5,2.3]". Note that this filter will drop MS1 scans unless you include 0.0 in the list of isolation width values.   <mzTol> is optional and must be specified as a number and units (PPM or MZ). For example, "5 PPM" or "2.1 MZ".
+   <mode> is optional and must be either "include" (the default) or "exclude".  If "exclude" is used, the filter drops spectra that match the various criteria instead of keeping them.
+

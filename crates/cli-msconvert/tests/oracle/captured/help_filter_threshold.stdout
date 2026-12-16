@@ -1,0 +1,19 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+threshold <type> <threshold> <orientation> [<mslevels>]
+This filter keeps data whose values meet various threshold criteria.
+   <type> must be one of:
+      count - keep the n=<threshold> [most|least] intense data points, where n is an integer.  Any data points with the same intensity as the nth [most|least] intense data point are removed.
+      count-after-ties - like "count", except that any data points with the same intensity as the nth [most|least] data point are retained.
+      absolute - keep data whose absolute intensity is [more|less] than <threshold>
+      bpi-relative - keep data whose intensity is [more|less] than <threshold> percent of the base peak intensity.  Percentage is expressed as a number between 0 and 1, for example 75 percent is "0.75".
+      tic-relative - keep data whose individual intensities are [more|less] than <threshold> percent of the total ion current for the scan. Again, precentage is expressed as a number between 0 and 1.
+      tic-cutoff - keep the [most|least] intense data points up to <threshold> percent of the total ion current.  That is, the TIC of the retained points is <threshold> percent (expressed as a number between 0 and 1) of the original TIC.
+   <orientation> must be one of:
+      most-intense (keep m/z-intensity pairs above the threshold)
+      least-intense (keep m/z-intensity pairs below the threshold)
+   <mslevels> is an optional int_set of MS levels - if provided, only scans with those MS levels will be filtered, and others left untouched.
+

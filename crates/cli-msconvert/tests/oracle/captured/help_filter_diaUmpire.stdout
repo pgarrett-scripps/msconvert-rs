@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+diaUmpire params=<filepath to DiaUmpire .params file>
+Separates DIA spectra into pseudo-DDA spectra using the DIA Umpire algorithm.
+

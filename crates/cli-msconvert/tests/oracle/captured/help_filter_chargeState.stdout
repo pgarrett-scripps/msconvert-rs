@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+chargeState <charge_states>
+This filter keeps spectra that match the listed charge state(s), expressed as an int_set.  Both known/single and possible/multiple charge states are tested.  Use 0 to include spectra with no charge state at all.
+

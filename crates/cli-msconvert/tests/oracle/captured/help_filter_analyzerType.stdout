@@ -1,0 +1,9 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+analyzerType <analyzer>
+This is deprecated syntax for filtering by mass analyzer type.
+  <analyzer> can be "FTMS" or "ITMS".
+

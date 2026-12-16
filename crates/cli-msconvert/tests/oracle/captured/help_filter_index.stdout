@@ -1,0 +1,9 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+index <index_value_set>
+Selects spectra by index - an index value 0-based numerical order in which the spectrum appears in the input.
+  <index_value_set> is an int_set of indexes.
+

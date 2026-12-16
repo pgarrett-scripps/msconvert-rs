@@ -1,0 +1,38 @@
+format: mzML 
+    m/z: Compression-Zlib, 64-bit
+    intensity: Compression-Zlib, 32-bit
+    rt: Compression-Zlib, 64-bit
+ByteOrder_LittleEndian
+ indexed="true"
+outputPath: .
+extension: .mzML
+contactFilename: 
+runIndexSet: 
+
+spectrum list filters:
+  
+chromatogram list filters:
+  
+filenames:
+  a.txt
+  b.txt
+  list.txt
+  list2.txt
+  
+Warning: when running on Wine it is recommended to only process one file at a time
+processing file: a.txt
+[ReaderFail]  don't know how to read a.txt
+Error processing file a.txt
+
+processing file: b.txt
+[ReaderFail]  don't know how to read b.txt
+Error processing file b.txt
+
+processing file: list.txt
+[ReaderFail]  don't know how to read list.txt
+Error processing file list.txt
+
+processing file: list2.txt
+[ReaderFail]  don't know how to read list2.txt
+Error processing file list2.txt
+

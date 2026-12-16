@@ -1,0 +1,6 @@
+boost::filesystem::create_directories: Invalid argument [generic:22]
+Please report this error to support@proteowizard.org.
+Attach the command output and this version information in your report:
+
+ProteoWizard release: 3.0.26121 (ed8dc8a)
+Build date: May  1 2026 15:05:59

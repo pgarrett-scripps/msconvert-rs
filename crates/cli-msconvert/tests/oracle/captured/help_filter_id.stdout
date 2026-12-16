@@ -1,0 +1,9 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+id <id_set>
+Selects one or more spectra by native IDs separated by semicolon (;).
+  <id_set> is a semicolon-delimited set of ids.
+

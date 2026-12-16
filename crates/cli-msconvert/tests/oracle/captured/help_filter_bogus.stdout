@@ -1,0 +1,48 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+Invalid filter name: bogus
+
+Supported filters are:
+index
+id
+msLevel
+chargeState
+precursorRecalculation
+mzRefiner
+lockmassRefiner
+precursorRefine
+peakPicking
+scanNumber
+scanEvent
+scanTime
+sortByScanTime
+stripIT
+metadataFixer
+titleMaker
+threshold
+mzWindow
+mzPrecursors
+isolationWindows
+isolationWidth
+defaultArrayLength
+zeroSamples
+mzPresent
+scanSumming
+thermoScanFilter
+mzShift
+MS2Denoise
+MS2Deisotope
+ETDFilter
+demultiplex
+chargeStatePredictor
+turbocharger
+activation
+collisionEnergy
+analyzer
+analyzerType
+polarity
+diaUmpire
+

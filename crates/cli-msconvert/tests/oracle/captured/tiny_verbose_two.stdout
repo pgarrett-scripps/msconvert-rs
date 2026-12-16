@@ -1,0 +1,32 @@
+format: mzML 
+    m/z: Compression-Zlib, 64-bit
+    intensity: Compression-Zlib, 32-bit
+    rt: Compression-Zlib, 64-bit
+ByteOrder_LittleEndian
+ indexed="true"
+outputPath: /tmp/out17
+extension: .mzML
+contactFilename: 
+runIndexSet: 
+
+spectrum list filters:
+  
+chromatogram list filters:
+  
+filenames:
+  tiny.mzML
+  a.txt
+  
+Warning: when running on Wine it is recommended to only process one file at a time
+processing file: tiny.mzML
+calculating source file checksums
+
+writing output file: /tmp/out17\source_cid_test_3scans.mzML
+
+writing spectra: 1/3writing spectra: 3/3
+writing chromatograms: 1/1
+writing indexes: 1/0      
+processing file: a.txt
+[ReaderFail]  don't know how to read a.txt
+Error processing file a.txt
+
