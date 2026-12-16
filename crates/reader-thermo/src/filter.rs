@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(fixed(895.28125, 4), "895.2813");
         assert_eq!(fixed(-50.0, 2), "-50.00");
         assert_eq!(fixed(9.995, 2), "9.99"); // 9.995 is below the tie in binary
-        assert_eq!(fixed(99.995000000000005, 2), "100.00");
+        assert_eq!(fixed("99.995000000000005".parse().unwrap(), 2), "100.00");
         assert_eq!(fixed(0.125, 2), "0.13");
         assert_eq!(fixed(-0.001, 2), "-0.00"); // .NET Core keeps the sign
     }
