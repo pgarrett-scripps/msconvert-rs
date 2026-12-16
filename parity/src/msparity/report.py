@@ -220,7 +220,8 @@ RULES: list[Rule] = [
         "Input location in the output",
         "`sourceFile/@location` (text: `location:`) names the input directory: `file:///Z:\\in` under the "
         "oracle's Wine, the staging directory natively. Index offsets, `indexListOffset` and `fileChecksum` "
-        "shift with it. Everything else is byte-identical, including the zlib streams.",
+        "shift with it. Everything else is byte-identical, including the zlib streams "
+        "(C zlib backend; see the zlib note in DIFFERENCES.md).",
         "../../parity/README.md",
         lambda c, t: True,
     ),

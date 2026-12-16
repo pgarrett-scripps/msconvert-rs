@@ -58,3 +58,6 @@ repository, commit and SPDX licence.
 - crates/reader-agilent: depends on openreadout-agilent-ms 0.4.0 and openreadout-core 0.4.0
   (https://github.com/openreadout/openreadout, MIT OR Apache-2.0); the quadrupole profile m/z grid in
   src/data.rs follows its AgilentDataset::quad_profile
+- crates/app/tests/data/mini-parity/inputs: mzML test data from ProteoWizard at ed8dc8a
+  (pwiz/data/vendor_readers/{Thermo,Waters}/Reader_*_Test.data, Apache-2.0); oracle/ holds the output of
+  ProteoWizard msconvert 3.0.26121 (ed8dc8a) for those inputs. Exported by parity/tools/export_mini_parity.py.

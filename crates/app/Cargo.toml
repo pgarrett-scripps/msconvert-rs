@@ -29,3 +29,8 @@ msc-reader-sciex = { path = "../reader-sciex" }
 msc-reader-shimadzu = { path = "../reader-shimadzu" }
 msc-reader-waters = { path = "../reader-waters" }
 msc-reader-agilent = { path = "../reader-agilent" }
+
+[dev-dependencies]
+# Mini parity set (tests/mini_parity.rs): semantic compare with msc-diff strict.
+msc-diff = { path = "../diff" }
+serde_json = { workspace = true }

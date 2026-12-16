@@ -10,6 +10,8 @@ Every parity cell below tier C, with its cause, and every mode that fails closed
 
 Matrix of 2026-12-16 (candidate `8d1f812ee385`, 1084 cells): 42 C, 831 B, 35 A, 106 E, 12 UB, 58 fail. The candidate binary predates the last Waters change (679cea5), which makes the 4 HDMSe `peakPicking vendor` cells fail closed instead of differing.
 
+**zlib bytes depend on how the binary is built.** The matrix candidate was built with the whole workspace, where the legacy `msconvert-rs-core` (through mzdata's `zlib` feature) switches flate2 to C zlib; C zlib reproduces pwiz's zlib streams byte for byte, so zlib cells reach B/C. `cargo build -p msconvert` alone gives flate2's zlib-rs backend (msc-numcodec's own setting), whose streams differ from pwiz (same values; `encodedLength` differs), so those cells drop to tier A. Fix belongs to msc-numcodec (frozen): pin the C zlib backend there. The CI mini parity test masks zlib payloads for this reason.
+
 ## Causes below tier C
 
 | Cause | Tier | Cells | Why | Detail |

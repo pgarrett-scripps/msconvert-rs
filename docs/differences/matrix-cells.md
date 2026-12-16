@@ -534,7 +534,7 @@ Explained in [ms12.md](ms12.md).
 
 ## Input location in the output (README.md, 783 cells)
 
-`sourceFile/@location` (text: `location:`) names the input directory: `file:///Z:\in` under the oracle's Wine, the staging directory natively. Index offsets, `indexListOffset` and `fileChecksum` shift with it. Everything else is byte-identical, including the zlib streams.
+`sourceFile/@location` (text: `location:`) names the input directory: `file:///Z:\in` under the oracle's Wine, the staging directory natively. Index offsets, `indexListOffset` and `fileChecksum` shift with it. Everything else is byte-identical, including the zlib streams (C zlib backend; see the zlib note in DIFFERENCES.md).
 
 Explained in [../../parity/README.md](../../parity/README.md).
 
