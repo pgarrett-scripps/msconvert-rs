@@ -830,9 +830,15 @@ fn filter_dp_with_same_id_writes_list_entry_with_command_line() {
 
 #[test]
 fn non_ascii_paths() {
+    // POSIX keeps the root; Windows trims it as pwiz does.
+    let expected = if cfg!(windows) {
+        PathBuf::from("home/\u{fc}nal/x.raw")
+    } else {
+        PathBuf::from("/home/\u{fc}nal/x.raw")
+    };
     assert_eq!(
         edits::source_file_path("file:////home/\u{fc}nal", "x.raw").unwrap(),
-        PathBuf::from("/home/\u{fc}nal/x.raw")
+        expected
     );
     // multibyte character inside the first 7 bytes must not panic
     assert!(edits::source_file_path("/home/\u{fc}nal/x.raw", "").is_none());
@@ -844,6 +850,8 @@ fn non_ascii_paths() {
     );
 }
 
+// POSIX only: symlinks and read-only files behave differently on Windows.
+#[cfg(unix)]
 #[test]
 fn output_through_symlink_readonly_and_long_names() {
     let s = Scratch::new("outfs");

@@ -188,6 +188,12 @@ def cmd_selftest(args) -> int:
     return 1 if bad_ovo or res["summary"]["perturbation_unexpected"] else 0
 
 
+def cmd_report_differences(args) -> int:
+    from .report import report_differences
+
+    return report_differences(args.matrix, args.out, args.label)
+
+
 def cmd_cache(args) -> int:
     print(f"{config.ORACLE_CACHE}: {oracle.cache_size_bytes() / 1e9:.3f} GB")
     if args.orphans or args.prune:
@@ -287,6 +293,14 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--prune", action="store_true", help="delete those entries")
     ca.add_argument("--manifest", type=Path, default=config.MANIFEST)
     ca.set_defaults(fn=cmd_cache)
+
+    rd = sub.add_parser(
+        "report-differences", help="write the appendix of cells below tier C, grouped by cause, from a matrix.json"
+    )
+    rd.add_argument("matrix", type=Path)
+    rd.add_argument("--out", type=Path, help="output file (default: stdout)")
+    rd.add_argument("--label", help="matrix path shown in the regeneration command (default: as given)")
+    rd.set_defaults(fn=cmd_report_differences)
     return p
 
 

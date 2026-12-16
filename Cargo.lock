@@ -2640,6 +2640,7 @@ version = "0.1.0"
 dependencies = [
  "msc-cli",
  "msc-convert",
+ "msc-diff",
  "msc-filters",
  "msc-hdf5fmt",
  "msc-io",
@@ -2656,6 +2657,7 @@ dependencies = [
  "msc-reader-thermo",
  "msc-reader-waters",
  "msc-text",
+ "serde_json",
 ]
 
 [[package]]

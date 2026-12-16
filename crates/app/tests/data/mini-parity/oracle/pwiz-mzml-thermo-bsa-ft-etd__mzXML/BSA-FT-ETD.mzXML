@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<mzXML xmlns="http://sashimi.sourceforge.net/schema_revision/mzXML_3.2"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://sashimi.sourceforge.net/schema_revision/mzXML_3.2 http://sashimi.sourceforge.net/schema_revision/mzXML_3.2/mzXML_idx_3.2.xsd">
+  <msRun scanCount="1" startTime="PT963.717S" endTime="PT963.717S">
+    <parentFile fileName="file:///C:\dev\pwiz\pwiz\data\vendor_readers\Thermo\Reader_Thermo_Test.data\BSA-FT-ETD.raw"
+                fileType="RAWData"
+                fileSha1="a778e19dee487f78697e5445b9a601286f7e63ab"/>
+    <msInstrument msInstrumentID="1">
+      <msManufacturer category="msManufacturer" value="Thermo Fisher Scientific"/>
+      <msModel category="msModel" value="Thermo Electron instrument model"/>
+      <msIonisation category="msIonisation" value="nanoelectrospray"/>
+      <msMassAnalyzer category="msMassAnalyzer" value="fourier transform ion cyclotron resonance"/>
+      <msDetector category="msDetector" value="inductive detector"/>
+      <software type="acquisition" name="Xcalibur" version=""/>
+    </msInstrument>
+    <dataProcessing>
+      <software type="conversion" name="ProteoWizard software" version="3.0.23188"/>
+      <processingOperation name="Conversion to mzML"/>
+    </dataProcessing>
+    <dataProcessing>
+      <software type="conversion" name="ProteoWizard software" version="3.0.26121"/>
+      <processingOperation name="Conversion to mzML"/>
+    </dataProcessing>
+    <scan num="1"
+          scanType="Full"
+          centroided="0"
+          msLevel="2"
+          peaksCount="426"
+          polarity="+"
+          retentionTime="PT963.717S"
+          lowMz="118.805290230512"
+          highMz="1469.870304043253"
+          startMz="120.0"
+          endMz="1455.0"
+          basePeakMz="1444.64697265625"
+          basePeakIntensity="2.9208421875e05"
+          totIonCurrent="1.0089703125e06"
+          msInstrumentID="1">
+      <precursorMz precursorIntensity="0" precursorCharge="2" activationMethod="ETD" windowWideness="1.0">722.32421875</precursorMz>
+      <peaks compressionType="zlib"
+             compressedLen="2526"
+             precision="64"
+             byteOrder="network"
+             contentType="m/z-int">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</peaks>
+    </scan>
+  </msRun>
+  <index name="scan">
+    <offset id="1">1521</offset>
+  </index>
+  <indexOffset>5677</indexOffset>
+  <sha1>4be0a6bb643b9ac79deb2e583198d96e785d0347</sha1>
+</mzXML>
