@@ -2146,7 +2146,11 @@ version = "0.1.0"
 dependencies = [
  "msc-cv",
  "msc-io",
+ "msc-mgf",
  "msc-model",
+ "msc-ms12",
+ "msc-mzml",
+ "msc-mzxml",
  "msc-text",
  "serde_json",
 ]

@@ -11,6 +11,12 @@ msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
 msc-io = { path = "../io" }
 msc-text = { path = "../text" }
+# Readers for msc-msdiff (pwiz DefaultReaderList). These crates dev-depend on
+# msc-diff for their tests; cargo allows that cycle.
+msc-mzml = { path = "../mzml" }
+msc-mzxml = { path = "../mzxml" }
+msc-mgf = { path = "../mgf" }
+msc-ms12 = { path = "../ms12" }
 
 [[bin]]
 name = "msc-msdiff"
