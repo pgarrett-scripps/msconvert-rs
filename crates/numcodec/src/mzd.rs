@@ -34,12 +34,27 @@ pub fn compress(bytes: &[u8]) -> Result<Vec<u8>, ZstdError> {
     zstd::bulk::compress(bytes, ZSTD_LEVEL).map_err(|e| err(e.to_string()))
 }
 
-/// Decompress all Zstandard frames in `bytes`. An empty input decodes to nothing.
-pub fn decompress(bytes: &[u8]) -> Result<Vec<u8>, ZstdError> {
+/// Decompress all Zstandard frames in `bytes`. An empty input decodes to nothing. With
+/// `limit`, output beyond that many bytes is an error and is never materialised.
+pub fn decompress(bytes: &[u8], limit: Option<usize>) -> Result<Vec<u8>, ZstdError> {
+    use std::io::Read;
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
-    zstd::stream::decode_all(bytes).map_err(|e| err(e.to_string()))
+    let decoder = zstd::stream::read::Decoder::new(bytes).map_err(|e| err(e.to_string()))?;
+    let mut out = Vec::with_capacity(limit.unwrap_or(bytes.len() * 4));
+    decoder
+        .take(limit.map_or(u64::MAX, |l| l as u64 + 1))
+        .read_to_end(&mut out)
+        .map_err(|e| err(e.to_string()))?;
+    if let Some(l) = limit
+        && out.len() > l
+    {
+        return Err(err(format!(
+            "stream decompresses beyond the {l} bytes the array length allows"
+        )));
+    }
+    Ok(out)
 }
 
 /// Byte-shuffle: all first bytes of every element, then all second bytes, and so on.
@@ -75,11 +90,15 @@ pub fn byteshuffle_compress(bytes: &[u8], width: usize) -> Result<Vec<u8>, ZstdE
 }
 
 /// Reverse of [`byteshuffle_compress`].
-pub fn byteshuffle_decompress(buffer: &[u8], width: usize) -> Result<Vec<u8>, ZstdError> {
+pub fn byteshuffle_decompress(
+    buffer: &[u8],
+    width: usize,
+    limit: Option<usize>,
+) -> Result<Vec<u8>, ZstdError> {
     if buffer.is_empty() {
         return Ok(Vec::new());
     }
-    reverse_transpose(&decompress(buffer)?, width)
+    reverse_transpose(&decompress(buffer, limit)?, width)
 }
 
 fn read_le(bytes: &[u8]) -> u64 {
@@ -140,12 +159,16 @@ pub fn dict_compress(bytes: &[u8], width: usize) -> Result<Vec<u8>, ZstdError> {
     compress(&dict)
 }
 
-/// Reverse of [`dict_compress`].
-pub fn dict_decompress(buffer: &[u8], width: usize) -> Result<Vec<u8>, ZstdError> {
+/// Reverse of [`dict_compress`]. `limit` caps the decompressed dictionary stream.
+pub fn dict_decompress(
+    buffer: &[u8],
+    width: usize,
+    limit: Option<usize>,
+) -> Result<Vec<u8>, ZstdError> {
     if buffer.is_empty() {
         return Ok(Vec::new());
     }
-    let data = decompress(buffer)?;
+    let data = decompress(buffer, limit)?;
     if data.len() < 16 {
         if data.is_empty() {
             return Ok(Vec::new());
@@ -201,13 +224,20 @@ mod tests {
     }
 
     #[test]
+    fn decompression_is_capped() {
+        let c = compress(&[0u8; 4096]).unwrap();
+        assert_eq!(decompress(&c, Some(4096)).unwrap().len(), 4096);
+        assert!(decompress(&c, Some(4095)).is_err());
+    }
+
+    #[test]
     fn dict_round_trip_at_index_width_boundaries() {
         for n in [1usize, 254, 255, 256, 300] {
             let bytes: Vec<u8> = (0..n * 3)
                 .flat_map(|i| ((i % n) as f32).to_le_bytes())
                 .collect();
             let c = dict_compress(&bytes, 4).unwrap();
-            assert_eq!(dict_decompress(&c, 4).unwrap(), bytes, "n = {n}");
+            assert_eq!(dict_decompress(&c, 4, None).unwrap(), bytes, "n = {n}");
         }
     }
 }

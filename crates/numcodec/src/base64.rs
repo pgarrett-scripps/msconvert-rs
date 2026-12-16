@@ -1,15 +1,18 @@
 // Ported from ProteoWizard pwiz/utility/misc/Base64.cpp at ed8dc8a (Apache-2.0). See NOTICE.
 
-//! Base64 as pwiz writes and reads it.
+//! Base64 as pwiz writes it, read strictly.
 //!
-//! Encoding is standard RFC 4648 with `=` padding. Decoding is deliberately as lenient as
-//! pwiz's: characters outside the alphabet count as zero bits rather than errors, `=` reduces
-//! the byte count of its 4-character group, and a short final group still yields bytes.
+//! Encoding is standard RFC 4648 with `=` padding, byte-identical to pwiz. Decoding skips
+//! ASCII whitespace and accepts an unpadded final group, but rejects any other byte outside
+//! the alphabet and any `=` that is not final padding. (pwiz's own decoder silently treats
+//! such bytes as zero bits; failing closed is deliberate here.)
 
 const CHAR_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+const INVALID: u8 = 0xff;
+
 const fn byte_table() -> [u8; 256] {
-    let mut t = [0u8; 256];
+    let mut t = [INVALID; 256];
     let mut i = 0;
     while i < 64 {
         t[CHAR_TABLE[i] as usize] = i as u8;
@@ -19,6 +22,18 @@ const fn byte_table() -> [u8; 256] {
 }
 
 const BYTE_TABLE: [u8; 256] = byte_table();
+
+/// Invalid base64 input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Base64Error(pub String);
+
+impl std::fmt::Display for Base64Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "base64: {}", self.0)
+    }
+}
+
+impl std::error::Error for Base64Error {}
 
 /// Encoded length for `byte_count` input bytes.
 pub fn encoded_len(byte_count: usize) -> usize {
@@ -51,24 +66,51 @@ pub fn encode(bytes: &[u8]) -> String {
     String::from_utf8(out).expect("base64 output is ASCII")
 }
 
-/// Decode base64 text the way pwiz's `Base64::textToBinary` does.
-pub fn decode(text: &[u8]) -> Vec<u8> {
+/// Decode base64 text: ASCII whitespace is skipped, `=` is allowed only as final padding,
+/// and every other byte must be in the alphabet.
+pub fn decode(text: &[u8]) -> Result<Vec<u8>, Base64Error> {
     let mut out = Vec::with_capacity(text.len().div_ceil(4) * 3);
-    for group in text.chunks(4) {
-        let mut int24 = 0u32;
-        let mut padding = 0usize;
-        for (i, &c) in group.iter().enumerate() {
-            if c == b'=' {
-                padding += 1;
-            } else {
-                int24 |= (BYTE_TABLE[c as usize] as u32) << ((3 - i) * 6);
-            }
+    let mut acc = 0u32;
+    let mut sextets = 0usize; // sextets in the current group
+    let mut padding = 0usize;
+    for (pos, &c) in text.iter().enumerate() {
+        if c.is_ascii_whitespace() {
+            continue;
         }
-        for i in 0..3usize.saturating_sub(padding) {
-            out.push((int24 >> ((2 - i) * 8)) as u8);
+        if c == b'=' {
+            padding += 1;
+            if sextets < 2 || sextets + padding > 4 {
+                return Err(Base64Error(format!("misplaced '=' at byte {pos}")));
+            }
+            continue;
+        }
+        if padding > 0 {
+            return Err(Base64Error(format!("data after '=' padding at byte {pos}")));
+        }
+        let v = BYTE_TABLE[c as usize];
+        if v == INVALID {
+            return Err(Base64Error(format!(
+                "invalid character 0x{c:02x} at byte {pos}"
+            )));
+        }
+        acc = (acc << 6) | v as u32;
+        sextets += 1;
+        if sextets == 4 {
+            out.extend_from_slice(&[(acc >> 16) as u8, (acc >> 8) as u8, acc as u8]);
+            acc = 0;
+            sextets = 0;
         }
     }
-    out
+    if padding > 0 && sextets + padding != 4 {
+        return Err(Base64Error("incomplete padding".into()));
+    }
+    match sextets {
+        0 => {}
+        2 => out.push((acc >> 4) as u8),
+        3 => out.extend_from_slice(&[(acc >> 10) as u8, (acc >> 2) as u8]),
+        _ => return Err(Base64Error("truncated final group".into())),
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -88,15 +130,24 @@ mod tests {
         ];
         for (plain, enc) in cases {
             assert_eq!(encode(plain.as_bytes()), enc);
-            assert_eq!(decode(enc.as_bytes()), plain.as_bytes());
+            assert_eq!(decode(enc.as_bytes()).unwrap(), plain.as_bytes());
         }
     }
 
     #[test]
-    fn lenient_like_pwiz() {
-        // A short final group still produces three bytes, as in pwiz.
-        assert_eq!(decode(b"Zm9vYg").len(), 6);
-        // Characters outside the alphabet decode as zero bits.
-        assert_eq!(decode(b"A\nAA"), vec![0, 0, 0]);
+    fn whitespace_skipped_and_unpadded_tail_accepted() {
+        assert_eq!(decode(b" Zm9v\n\tYmE=\r\n").unwrap(), b"fooba");
+        assert_eq!(decode(b"Zm9vYg").unwrap(), b"foob");
+    }
+
+    #[test]
+    fn rejects_garbage() {
+        assert!(decode(b"Zm9v!mFy").is_err());
+        assert!(decode(b"Zm=vYmFy").is_err());
+        assert!(decode(b"Zg==Zm9v").is_err());
+        assert!(decode(b"Zg=").is_err());
+        assert!(decode(b"Z").is_err());
+        assert!(decode(b"Zm9vY").is_err());
+        assert!(decode(b"=").is_err());
     }
 }

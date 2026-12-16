@@ -151,8 +151,12 @@ fn test_configuration(config: &Config) -> bool {
             Compression::None,
             "uncompressed encoding differs from pwiz for {config:?}"
         );
-        let ours = decoder.decode(encoded.as_bytes()).unwrap();
-        let theirs = decoder.decode(expected.as_bytes()).unwrap();
+        let ours = decoder
+            .decode(encoded.as_bytes(), Some(binary.len()))
+            .unwrap();
+        let theirs = decoder
+            .decode(expected.as_bytes(), Some(binary.len()))
+            .unwrap();
         assert_eq!(
             bits(&ours),
             bits(&theirs),
@@ -161,8 +165,12 @@ fn test_configuration(config: &Config) -> bool {
     }
 
     let (encoded_int, _, _) = encoder.encode_integers(&binary_int).unwrap();
-    let decoded = decoder.decode(encoded.as_bytes()).unwrap();
-    let decoded_int = decoder.decode_integers(&encoded_int).unwrap();
+    let decoded = decoder
+        .decode(encoded.as_bytes(), Some(binary.len()))
+        .unwrap();
+    let decoded_int = decoder
+        .decode_integers(&encoded_int, Some(binary_int.len()))
+        .unwrap();
     assert_eq!(binary.len(), decoded.len());
     assert_eq!(binary_int.len(), decoded_int.len());
     assert_eq!(binary_int, decoded_int);
@@ -291,7 +299,7 @@ fn bad_file_round_trips() {
     );
     let encoder = Encoder::new(config);
     let (encoded, _, _) = encoder.encode(&data).unwrap();
-    let decoded = encoder.decode(&encoded).unwrap();
+    let decoded = encoder.decode(&encoded, Some(data.len())).unwrap();
     assert_eq!(decoded.len(), data.len());
     for (d, x) in decoded.iter().zip(&data) {
         assert_eq!(d, x);

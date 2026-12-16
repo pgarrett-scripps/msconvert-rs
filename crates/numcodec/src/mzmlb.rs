@@ -8,7 +8,7 @@
 //! `--intenDelta` and `--intenLinear`. Readers undo the prediction with [`unpredict`]
 //! whenever the array carries MS:1003089 or MS:1003090, in mzML or mzMLb.
 
-use crate::{Precision, Prediction};
+use crate::{Error, Precision, Prediction};
 
 /// Values to store in an mzMLb `_float` or `_double` dataset.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,13 +21,25 @@ pub enum TypedArray {
 
 /// Truncate the mantissa (or round to integers when `truncation == -1`), then apply the
 /// prediction, exactly as pwiz's mzMLb writer does.
+///
+/// A truncation of at least the element width (32 or 64 bits) is undefined behaviour in pwiz
+/// and an error here.
 pub fn truncate_and_predict(
     data: &[f64],
     precision: Precision,
     truncation: i32,
     prediction: Prediction,
-) -> TypedArray {
-    match precision {
+) -> Result<TypedArray, Error> {
+    let bits = match precision {
+        Precision::Bits32 => 32,
+        Precision::Bits64 => 64,
+    };
+    if truncation >= bits {
+        return Err(Error::UnsupportedMode(format!(
+            "--mzTruncation/--intenTruncation {truncation} must be less than {bits} for {bits}-bit arrays"
+        )));
+    }
+    Ok(match precision {
         Precision::Bits32 => {
             let mut v: Vec<f32> = if truncation > 0 {
                 // pwiz's mask is an `unsigned long`, 32 bits on Windows.
@@ -103,7 +115,7 @@ pub fn truncate_and_predict(
             }
             TypedArray::Double(v)
         }
-    }
+    })
 }
 
 /// Undo delta or linear prediction in place, as pwiz's reader does after decoding.
@@ -151,7 +163,7 @@ mod tests {
         let data: Vec<f64> = (0..50).map(|i| (100 + i * i) as f64).collect();
         for precision in [Precision::Bits32, Precision::Bits64] {
             for prediction in [Prediction::Delta, Prediction::Linear] {
-                let mut v = widen(truncate_and_predict(&data, precision, 0, prediction));
+                let mut v = widen(truncate_and_predict(&data, precision, 0, prediction).unwrap());
                 unpredict(&mut v, precision, prediction);
                 assert_eq!(v, data, "{precision:?} {prediction:?}");
             }
@@ -160,19 +172,22 @@ mod tests {
 
     #[test]
     fn truncation_masks_low_mantissa_bits() {
-        let v = widen(truncate_and_predict(
-            &[1.0 + f64::EPSILON],
-            Precision::Bits64,
-            1,
-            Prediction::None,
-        ));
+        let v = widen(
+            truncate_and_predict(
+                &[1.0 + f64::EPSILON],
+                Precision::Bits64,
+                1,
+                Prediction::None,
+            )
+            .unwrap(),
+        );
         assert_eq!(v, [1.0]);
-        let v = widen(truncate_and_predict(
-            &[2.5, -2.5],
-            Precision::Bits32,
-            -1,
-            Prediction::None,
-        ));
+        let v = widen(
+            truncate_and_predict(&[2.5, -2.5], Precision::Bits32, -1, Prediction::None).unwrap(),
+        );
         assert_eq!(v, [3.0, -3.0]);
+        assert!(truncate_and_predict(&[1.0], Precision::Bits32, 32, Prediction::None).is_err());
+        assert!(truncate_and_predict(&[1.0], Precision::Bits64, 64, Prediction::None).is_err());
+        assert!(truncate_and_predict(&[1.0], Precision::Bits64, 63, Prediction::None).is_ok());
     }
 }

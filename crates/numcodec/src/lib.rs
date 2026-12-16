@@ -12,14 +12,15 @@
 //! Typical use:
 //!
 //! ```
-//! use msc_numcodec::{accession, decode, encode, Compression, Config};
+//! use msc_numcodec::{accession, builtin_term_class, decode, encode, Compression, Config, Format};
 //!
 //! let config = Config { compression: Compression::Zlib, ..Config::default() };
 //! let mz = [100.0, 200.5, 300.25];
 //! let encoded = encode(&mz, &config, accession::M_Z_ARRAY).unwrap();
 //! let terms: Vec<&str> = encoded.cv_terms.iter().map(|t| t.accession).collect();
 //! assert_eq!(terms, ["MS:1000523", "MS:1000574"]);
-//! let decoded = decode(encoded.text().as_bytes(), terms, msc_numcodec::Format::MzML).unwrap();
+//! // Readers pass a CV-backed classifier; builtin_term_class knows only this crate's terms.
+//! let decoded = decode(&encoded.data, terms, Format::MzML, builtin_term_class, Some(3)).unwrap();
 //! assert_eq!(decoded.as_f64().unwrap(), &mz);
 //! ```
 
@@ -355,13 +356,25 @@ impl fmt::Display for Config {
     }
 }
 
-/// Codec failure. The message names the mode, following pwiz's wording where it has one.
+/// Codec failure. Messages follow pwiz's wording where it has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Error(pub String);
+pub enum Error {
+    /// A mode, mode combination or CV term this codec (or pwiz) does not support.
+    UnsupportedMode(String),
+    /// The payload is not a valid encoding: bad base64, truncated numpress stream, wrong
+    /// byte count, or an array length different from the one expected.
+    Malformed(String),
+    /// zlib or Zstandard failed, or decompressed beyond the expected size.
+    Compression(String),
+}
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        match self {
+            Error::UnsupportedMode(m) => write!(f, "unsupported binary encoding: {m}"),
+            Error::Malformed(m) => write!(f, "malformed binary data: {m}"),
+            Error::Compression(m) => write!(f, "binary data compression: {m}"),
+        }
     }
 }
 
@@ -369,12 +382,22 @@ impl std::error::Error for Error {}
 
 impl From<mzd::ZstdError> for Error {
     fn from(e: mzd::ZstdError) -> Self {
-        Error(e.to_string())
+        Error::Compression(e.to_string())
     }
 }
 
-fn error(msg: impl Into<String>) -> Error {
-    Error(msg.into())
+impl From<base64::Base64Error> for Error {
+    fn from(e: base64::Base64Error) -> Self {
+        Error::Malformed(e.to_string())
+    }
+}
+
+fn unsupported(msg: impl Into<String>) -> Error {
+    Error::UnsupportedMode(msg.into())
+}
+
+fn malformed(msg: impl Into<String>) -> Error {
+    Error::Malformed(msg.into())
 }
 
 /// A CV term pwiz writes on a `<binaryDataArray>`.
@@ -549,11 +572,19 @@ pub fn cv_terms(used: &Config, kind: ArrayKind) -> Vec<CvTerm> {
 }
 
 /// Result of encoding one array.
+///
+/// Writer flow, as in pwiz's IO.cpp `writeBinaryDataArray`:
+/// - mzML: write `cv_terms`, `encodedLength = encoded_length()`, and `text()` in `<binary>`.
+/// - mzMLb: when `config.numpress` is not `None`, store `data` as an opaque dataset
+///   (`..._numpress_linear` etc.) with `encodedLength = encoded_length()`. Otherwise `data`
+///   is empty and `encodedLength` is 0: pwiz never runs the encoder for these arrays, so the
+///   writer stores a typed `_float`/`_double`/`_int64` dataset itself, using
+///   [`mzmlb::truncate_and_predict`] for float arrays. This includes numpress arrays that
+///   fell back because their error exceeded the tolerance.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EncodedArray {
-    /// Base64 text (mzML) or raw bytes (mzMLb). Empty for an empty array, and for an mzMLb
-    /// numpress array that fell back to plain storage (the writer then stores a typed
-    /// dataset, see [`mzmlb::truncate_and_predict`]).
+    /// Base64 text (mzML) or raw numpress bytes (mzMLb); see the type docs for when it is
+    /// empty.
     pub data: Vec<u8>,
     /// Bytes before base64 encoding (pwiz's `binaryByteCount`).
     pub binary_byte_count: usize,
@@ -564,9 +595,12 @@ pub struct EncodedArray {
 }
 
 impl EncodedArray {
-    /// The base64 text. Raw mzMLb bytes are not text; use `data` for those.
-    pub fn text(&self) -> &str {
-        std::str::from_utf8(&self.data).unwrap_or("")
+    /// The base64 text, for mzML. `None` for mzMLb, whose payload is raw bytes.
+    pub fn text(&self) -> Option<&str> {
+        match self.config.format {
+            Format::MzML => std::str::from_utf8(&self.data).ok(),
+            Format::MzMLb => None,
+        }
     }
 
     /// The `encodedLength` attribute value.
@@ -576,11 +610,15 @@ impl EncodedArray {
 }
 
 /// Encode a float array of type `array_type` (an accession) the way pwiz's mzML/mzMLb writer
-/// does: resolve per-array overrides, encode, and pick the CV terms.
+/// does: resolve per-array overrides, encode, and pick the CV terms. mzXML writers, which
+/// need big-endian output, use [`Encoder`] directly.
 pub fn encode(data: &[f64], config: &Config, array_type: &str) -> Result<EncodedArray, Error> {
-    check_complex_zstd(config, array_type)?;
-    let (data, binary_byte_count, used) =
-        Encoder::new(config.for_array(array_type)).encode(data)?;
+    let resolved = check_writer_config(config, array_type)?;
+    let (data, binary_byte_count, used) = if skip_encoder(&resolved) {
+        (Vec::new(), 0, resolved)
+    } else {
+        Encoder::new(resolved).encode(data)?
+    };
     let cv_terms = cv_terms(&used, ArrayKind::Float);
     Ok(EncodedArray {
         data,
@@ -596,9 +634,12 @@ pub fn encode_integers(
     config: &Config,
     array_type: &str,
 ) -> Result<EncodedArray, Error> {
-    check_complex_zstd(config, array_type)?;
-    let (data, binary_byte_count, used) =
-        Encoder::new(config.for_array(array_type)).encode_integers(data)?;
+    let resolved = check_writer_config(config, array_type)?;
+    let (data, binary_byte_count, used) = if skip_encoder(&resolved) {
+        (Vec::new(), 0, resolved)
+    } else {
+        Encoder::new(resolved).encode_integers(data)?
+    };
     let cv_terms = cv_terms(&used, ArrayKind::Integer);
     Ok(EncodedArray {
         data,
@@ -608,26 +649,38 @@ pub fn encode_integers(
     })
 }
 
-/// IO.cpp refuses byte-shuffled or dictionary Zstandard with numpress, checking the
-/// writer-level (not per-array) numpress setting.
-fn check_complex_zstd(config: &Config, array_type: &str) -> Result<(), Error> {
-    let compression = config.for_array(array_type).compression;
+/// pwiz's mzMLb writer runs the encoder only for numpress arrays (IO.cpp
+/// `if (!mzMLb_os || usedConfig.numpress != Numpress_None)`).
+fn skip_encoder(used: &Config) -> bool {
+    used.format == Format::MzMLb && used.numpress == Numpress::None
+}
+
+/// Writer-level checks from IO.cpp: little-endian only, and no byte-shuffled or dictionary
+/// Zstandard with numpress (checked against the writer-level, not per-array, numpress
+/// setting, as pwiz does). Returns the per-array config.
+fn check_writer_config(config: &Config, array_type: &str) -> Result<Config, Error> {
+    let resolved = config.for_array(array_type);
+    if resolved.byte_order == ByteOrder::BigEndian {
+        return Err(unsupported(
+            "[IO::write()] mzML: must use little endian encoding.",
+        ));
+    }
     if config.numpress != Numpress::None {
-        match compression {
+        match resolved.compression {
             Compression::ByteShuffleZstd => {
-                return Err(error(
+                return Err(unsupported(
                     "[IO::write()] Cannot combine byte-shuffling encoding Zstd with MS-Numpress.",
                 ));
             }
             Compression::DictZstd => {
-                return Err(error(
+                return Err(unsupported(
                     "[IO::write()] Cannot combine dictionary encoding Zstd with MS-Numpress.",
                 ));
             }
             _ => {}
         }
     }
-    Ok(())
+    Ok(resolved)
 }
 
 /// A decoded array, routed the way pwiz's reader routes it.
@@ -670,12 +723,41 @@ impl DecodedArray {
     }
 }
 
+/// Where a cvParam sits in the PSI-MS ontology, as far as decoding cares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TermClass {
+    /// A child of MS:1000518 "binary data type".
+    DataType,
+    /// A child of MS:1000572 "binary data compression type".
+    Compression,
+    /// Anything else (array type, units, user terms): ignored by the codec.
+    Other,
+}
+
+/// Classifier that knows only the terms this crate implements plus MS:1000520 (16-bit
+/// float). Readers should pass a CV-backed classifier to [`config_from_terms`] so that every
+/// unimplemented data type or compression term is rejected; this one is for tests and for
+/// callers without a CV.
+pub fn builtin_term_class(acc: &str) -> TermClass {
+    match acc {
+        accession::INTEGER_32
+        | accession::FLOAT_32
+        | accession::INTEGER_64
+        | accession::FLOAT_64
+        | "MS:1000520" => TermClass::DataType,
+        _ if term_name(acc).is_some() => TermClass::Compression,
+        _ => TermClass::Other,
+    }
+}
+
 /// Build the decoding config from a `<binaryDataArray>`'s cvParam accessions (IO.cpp
-/// `getConfig`). Accessions that are not encoding terms are ignored. Returns the config and
-/// whether the array is read as floats or integers.
+/// `getConfig`). `classify` places each accession in the CV; a data type or compression term
+/// this codec does not implement is an error, as in pwiz, and other terms are ignored.
+/// Returns the config and whether the array is read as floats or integers.
 pub fn config_from_terms<'a>(
     accessions: impl IntoIterator<Item = &'a str>,
     format: Format,
+    classify: impl Fn(&str) -> TermClass,
 ) -> Result<(Config, ArrayKind), Error> {
     let mut config = Config {
         format,
@@ -734,7 +816,19 @@ pub fn config_from_terms<'a>(
                 config.numpress = Numpress::Slof;
                 config.compression = Compression::Zstd;
             }
-            _ => {}
+            other => match classify(other) {
+                TermClass::DataType => {
+                    return Err(unsupported(format!(
+                        "[IO::HandlerBinaryDataArray] Unknown binary data type: {other}"
+                    )));
+                }
+                TermClass::Compression => {
+                    return Err(unsupported(format!(
+                        "[IO::HandlerBinaryDataArray] Unknown compression type: {other}"
+                    )));
+                }
+                TermClass::Other => {}
+            },
         }
     }
 
@@ -749,12 +843,12 @@ pub fn config_from_terms<'a>(
         Compression::ByteShuffleZstd | Compression::DictZstd
     );
     if complex_zstd && config.numpress != Numpress::None {
-        return Err(error(
+        return Err(unsupported(
             "[IO::HandlerBinaryDataArray] Cannot combine complex Zstd compression with Numpress!",
         ));
     }
     if complex_zstd && format == Format::MzMLb {
-        return Err(error(
+        return Err(unsupported(
             "[IO::HandlerBinaryDataArray] Cannot combine advanced Zstd compression with Numpress or mzMLb.",
         ));
     }
@@ -766,7 +860,7 @@ pub fn config_from_terms<'a>(
             Some(accession::INTEGER_32) => Some(accession::FLOAT_32),
             Some(accession::INTEGER_64) => Some(accession::FLOAT_64),
             None => {
-                return Err(error(
+                return Err(unsupported(
                     "[IO::HandlerBinaryDataArray] Unknown binary data type.",
                 ));
             }
@@ -795,7 +889,7 @@ pub fn config_from_terms<'a>(
         }
         None => {
             if config.numpress == Numpress::None {
-                return Err(error(
+                return Err(unsupported(
                     "[IO::HandlerBinaryDataArray] Missing binary data type.",
                 ));
             }
@@ -806,26 +900,33 @@ pub fn config_from_terms<'a>(
 }
 
 /// Decode a `<binary>` payload given its array's cvParam accessions: parse the terms, decode,
-/// and undo any prediction (float arrays only, as pwiz does).
+/// and undo any prediction (float arrays only, as pwiz does). `expected_len` is the array
+/// length (`arrayLength` or the spectrum's `defaultArrayLength`); when given, decompression
+/// is capped to what that many values can need and the decoded length must equal it.
 pub fn decode<'a>(
     encoded: &[u8],
     accessions: impl IntoIterator<Item = &'a str>,
     format: Format,
+    classify: impl Fn(&str) -> TermClass,
+    expected_len: Option<usize>,
 ) -> Result<DecodedArray, Error> {
-    let (config, kind) = config_from_terms(accessions, format)?;
+    let (config, kind) = config_from_terms(accessions, format, classify)?;
     let encoder = Encoder::new(config);
     match kind {
         ArrayKind::Float => {
-            let mut v = encoder.decode(encoded)?;
+            let mut v = encoder.decode(encoded, expected_len)?;
             mzmlb::unpredict(&mut v, encoder.config.precision, encoder.config.prediction);
             Ok(DecodedArray::Float(v))
         }
-        ArrayKind::Integer => Ok(DecodedArray::Integer(encoder.decode_integers(encoded)?)),
+        ArrayKind::Integer => Ok(DecodedArray::Integer(
+            encoder.decode_integers(encoded, expected_len)?,
+        )),
     }
 }
 
 /// The per-array codec, pwiz's `BinaryDataEncoder`. Its config is used as given: resolve
-/// per-array overrides first with [`Config::for_array`].
+/// per-array overrides first with [`Config::for_array`]. Unlike [`encode`], it accepts
+/// big-endian byte order (mzXML).
 #[derive(Debug, Clone)]
 pub struct Encoder {
     config: Config,
@@ -837,17 +938,28 @@ fn zlib_compress(bytes: &[u8]) -> Result<Vec<u8>, Error> {
         flate2::Compression::default(),
     );
     e.write_all(bytes).and_then(|_| e.finish()).map_err(|err| {
-        error(format!(
+        Error::Compression(format!(
             "[BinaryDataEncoder::encode()] Compression error? {err}"
         ))
     })
 }
 
-fn zlib_decompress(bytes: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut out = Vec::with_capacity(bytes.len() * 4);
+fn zlib_decompress(bytes: &[u8], limit: Option<usize>) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::with_capacity(limit.unwrap_or(bytes.len() * 4));
+    let cap = limit.map_or(u64::MAX, |l| l as u64 + 1);
     flate2::read::ZlibDecoder::new(bytes)
+        .take(cap)
         .read_to_end(&mut out)
-        .map_err(|err| error(format!("[BinaryDataEncoder::decode()] zlib error: {err}")))?;
+        .map_err(|err| {
+            Error::Compression(format!("[BinaryDataEncoder::decode()] zlib error: {err}"))
+        })?;
+    if let Some(l) = limit
+        && out.len() > l
+    {
+        return Err(Error::Compression(format!(
+            "zlib stream inflates beyond the {l} bytes the array length allows"
+        )));
+    }
     Ok(out)
 }
 
@@ -879,7 +991,7 @@ impl Encoder {
             Compression::Zstd => mzd::compress(&bytes)?,
             Compression::ByteShuffleZstd => {
                 if numpress != Numpress::None {
-                    return Err(error(
+                    return Err(unsupported(
                         "[BinaryDataEncoder::encode()] Compression_ByteShuffleZstd not compatible with Numpress",
                     ));
                 }
@@ -887,7 +999,7 @@ impl Encoder {
             }
             Compression::DictZstd => {
                 if numpress != Numpress::None {
-                    return Err(error(
+                    return Err(unsupported(
                         "[BinaryDataEncoder::encode()] Compression_DictZstd not compatible with Numpress",
                     ));
                 }
@@ -1004,73 +1116,104 @@ impl Encoder {
         Ok((payload, n, used))
     }
 
+    /// Largest decompressed size `n` values can need under this config.
+    fn byte_limit(&self, n: usize, numpress: bool) -> usize {
+        let width = self.config.element_width();
+        if numpress {
+            // linear: 16 + 4.5 bytes per value; pic: 4.5; slof: 8 + 2.
+            16 + n.saturating_mul(5)
+        } else if self.config.compression == Compression::DictZstd {
+            // header, dictionary values, and indices of at most 8 bytes each
+            16 + n.saturating_mul(width + 8)
+        } else {
+            n.saturating_mul(width)
+        }
+    }
+
     /// Undo base64 and general-purpose compression. Returns bytes and whether they are
     /// already little-endian (the Zstandard codecs always are).
-    fn decompress(&self, encoded: &[u8]) -> Result<(Vec<u8>, bool), Error> {
+    fn decompress(
+        &self,
+        encoded: &[u8],
+        expected_len: Option<usize>,
+        integers: bool,
+    ) -> Result<(Vec<u8>, bool), Error> {
         let bytes = match self.config.format {
             Format::MzMLb => encoded.to_vec(),
-            Format::MzML => base64::decode(encoded),
+            Format::MzML => base64::decode(encoded)?,
         };
         let numpress = self.config.numpress;
+        let limit =
+            expected_len.map(|n| self.byte_limit(n, !integers && numpress != Numpress::None));
+        let width = self.config.element_width();
         Ok(match self.config.compression {
             Compression::None => (bytes, false),
-            Compression::Zlib => (zlib_decompress(&bytes)?, false),
+            Compression::Zlib => (zlib_decompress(&bytes, limit)?, false),
             // pwiz 3.0.26121 decompresses numpress+zstd into a buffer it then ignores, so it
             // cannot read MS:1003783-5 arrays back; this decodes them correctly.
-            Compression::Zstd => (mzd::decompress(&bytes)?, true),
+            Compression::Zstd => (mzd::decompress(&bytes, limit)?, true),
             Compression::ByteShuffleZstd => {
                 if numpress != Numpress::None {
-                    return Err(error(
+                    return Err(unsupported(
                         "[BinaryDataEncoder::decode()] Compression_ByteShuffleZstd is not compatible with Numpress",
                     ));
                 }
-                (
-                    mzd::byteshuffle_decompress(&bytes, self.config.element_width())?,
-                    true,
-                )
+                (mzd::byteshuffle_decompress(&bytes, width, limit)?, true)
             }
             Compression::DictZstd => {
                 if numpress != Numpress::None {
-                    return Err(error(
+                    return Err(unsupported(
                         "[BinaryDataEncoder::decode()] Compression_DictZstd is not compatible with Numpress",
                     ));
                 }
-                (
-                    mzd::dict_decompress(&bytes, self.config.element_width())?,
-                    true,
-                )
+                (mzd::dict_decompress(&bytes, width, limit)?, true)
             }
         })
     }
 
     fn check_byte_count(&self, n: usize) -> Result<(), Error> {
         if !n.is_multiple_of(self.config.element_width()) {
-            return Err(error("[BinaryDataEncoder::copyBuffer()] Bad byteCount."));
+            return Err(malformed(
+                "[BinaryDataEncoder::copyBuffer()] Bad byteCount.",
+            ));
         }
         Ok(())
     }
 
-    /// Decode floats.
-    pub fn decode(&self, encoded: &[u8]) -> Result<Vec<f64>, Error> {
+    fn check_len(actual: usize, expected_len: Option<usize>) -> Result<(), Error> {
+        match expected_len {
+            Some(n) if n != actual => Err(malformed(format!(
+                "[IO::HandlerBinaryDataArray] expected array of size {n}, but decoded array is actually size {actual}."
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    /// Decode floats. With `expected_len`, decompression is capped and the decoded length
+    /// must match.
+    pub fn decode(&self, encoded: &[u8], expected_len: Option<usize>) -> Result<Vec<f64>, Error> {
         if encoded.is_empty() {
+            Self::check_len(0, expected_len)?;
             return Ok(Vec::new());
         }
-        let (bytes, little_endian) = self.decompress(encoded)?;
+        let (bytes, little_endian) = self.decompress(encoded, expected_len, false)?;
         let numpress_error = |mode: &str, e: numpress::NumpressError| {
-            error(format!(
+            malformed(format!(
                 "BinaryDataEncoder::Impl::decode  error in numpress {mode} decompression: {e}"
             ))
         };
-        match self.config.numpress {
+        let values = match self.config.numpress {
             Numpress::Linear => {
-                numpress::decode_linear(&bytes).map_err(|e| numpress_error("linear", e))
+                numpress::decode_linear(&bytes).map_err(|e| numpress_error("linear", e))?
             }
-            Numpress::Pic => numpress::decode_pic(&bytes).map_err(|e| numpress_error("pic", e)),
-            Numpress::Slof => numpress::decode_slof(&bytes).map_err(|e| numpress_error("slof", e)),
+            Numpress::Pic => numpress::decode_pic(&bytes).map_err(|e| numpress_error("pic", e))?,
+            Numpress::Slof => {
+                numpress::decode_slof(&bytes).map_err(|e| numpress_error("slof", e))?
+            }
             Numpress::None => {
                 self.check_byte_count(bytes.len())?;
                 let big = self.config.byte_order == ByteOrder::BigEndian && !little_endian;
-                Ok(match self.config.precision {
+                match self.config.precision {
                     Precision::Bits32 => bytes
                         .chunks_exact(4)
                         .map(|c| {
@@ -1093,20 +1236,28 @@ impl Encoder {
                             }
                         })
                         .collect(),
-                })
+                }
             }
-        }
+        };
+        Self::check_len(values.len(), expected_len)?;
+        Ok(values)
     }
 
-    /// Decode integers. Numpress is ignored, as in pwiz.
-    pub fn decode_integers(&self, encoded: &[u8]) -> Result<Vec<i64>, Error> {
+    /// Decode integers. Numpress is ignored, as in pwiz. With `expected_len`, decompression
+    /// is capped and the decoded length must match.
+    pub fn decode_integers(
+        &self,
+        encoded: &[u8],
+        expected_len: Option<usize>,
+    ) -> Result<Vec<i64>, Error> {
         if encoded.is_empty() {
+            Self::check_len(0, expected_len)?;
             return Ok(Vec::new());
         }
-        let (bytes, little_endian) = self.decompress(encoded)?;
+        let (bytes, little_endian) = self.decompress(encoded, expected_len, true)?;
         self.check_byte_count(bytes.len())?;
         let big = self.config.byte_order == ByteOrder::BigEndian && !little_endian;
-        Ok(match self.config.precision {
+        let values: Vec<i64> = match self.config.precision {
             Precision::Bits32 => bytes
                 .chunks_exact(4)
                 .map(|c| {
@@ -1129,7 +1280,9 @@ impl Encoder {
                     }
                 })
                 .collect(),
-        })
+        };
+        Self::check_len(values.len(), expected_len)?;
+        Ok(values)
     }
 }
 

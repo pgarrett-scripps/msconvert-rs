@@ -2,12 +2,16 @@
 
 use msc_numcodec::{
     ArrayKind, ByteOrder, Compression, Config, DecodedArray, Format, Numpress, Precision,
-    Prediction, accession as acc, config_from_terms, cv_terms, decode, encode, encode_integers,
-    mzmlb,
+    Prediction, accession as acc, builtin_term_class, config_from_terms, cv_terms, decode, encode,
+    encode_integers, mzmlb,
 };
 
 fn accs(e: &msc_numcodec::EncodedArray) -> Vec<&'static str> {
     e.cv_terms.iter().map(|t| t.accession).collect()
+}
+
+fn dec(e: &msc_numcodec::EncodedArray) -> Result<DecodedArray, msc_numcodec::Error> {
+    decode(&e.data, accs(e), e.config.format, builtin_term_class, None)
 }
 
 /// splitmix64, for cheap deterministic property tests.
@@ -79,7 +83,7 @@ fn numpress_zlib_terms_and_round_trip() {
         e.cv_terms[1].name,
         "MS-Numpress linear prediction compression followed by zlib compression"
     );
-    let d = decode(e.text().as_bytes(), accs(&e), Format::MzML).unwrap();
+    let d = dec(&e).unwrap();
     for (a, b) in m.iter().zip(d.as_f64().unwrap()) {
         assert!((1.0 - a / b).abs() <= 2e-9);
     }
@@ -124,7 +128,7 @@ fn numpress_without_compression_and_with_zstd() {
             };
             let e = encode(data, &c, acc::M_Z_ARRAY).unwrap();
             assert_eq!(accs(&e), [acc::FLOAT_32, want], "{n:?} {compression:?}");
-            let d = decode(e.text().as_bytes(), accs(&e), Format::MzML).unwrap();
+            let d = dec(&e).unwrap();
             assert_eq!(d.len(), data.len());
         }
     }
@@ -141,7 +145,7 @@ fn numpress_falls_back_when_error_exceeds_tolerance() {
     let e = encode(&[-5.0, 3.0], &c, acc::INTENSITY_ARRAY).unwrap();
     assert_eq!(e.config.numpress, Numpress::None);
     assert_eq!(accs(&e), [acc::FLOAT_64, acc::ZLIB]);
-    let d = decode(e.text().as_bytes(), accs(&e), Format::MzML).unwrap();
+    let d = dec(&e).unwrap();
     assert_eq!(d.as_f64().unwrap(), &[-5.0, 3.0]);
 
     // pic: absolute error must stay below 1.
@@ -178,12 +182,12 @@ fn linear_absolute_tolerance() {
     };
     let e = encode(&m, &c, acc::M_Z_ARRAY).unwrap();
     assert_eq!(e.config.numpress, Numpress::Linear);
-    let fp = msc_numcodec::numpress::decode_fixed_point(&msc_numcodec::base64::decode(
-        e.text().as_bytes(),
-    ))
+    let fp = msc_numcodec::numpress::decode_fixed_point(
+        &msc_numcodec::base64::decode(e.text().unwrap().as_bytes()).unwrap(),
+    )
     .unwrap();
     assert_eq!(fp, 0.5 / 1e-4);
-    let d = decode(e.text().as_bytes(), accs(&e), Format::MzML).unwrap();
+    let d = dec(&e).unwrap();
     for (a, b) in m.iter().zip(d.as_f64().unwrap()) {
         assert!((a - b).abs() <= 1e-4);
     }
@@ -208,7 +212,8 @@ fn complex_zstd_and_numpress_are_rejected() {
     assert!(
         config_from_terms(
             [acc::FLOAT_32, acc::DICTIONARY_ZSTD, acc::NUMPRESS_PIC],
-            Format::MzML
+            Format::MzML,
+            builtin_term_class
         )
         .is_err()
     );
@@ -216,7 +221,12 @@ fn complex_zstd_and_numpress_are_rejected() {
 
 #[test]
 fn config_from_terms_follows_pwiz() {
-    let (c, k) = config_from_terms(["MS:1000514", acc::FLOAT_32, acc::ZLIB], Format::MzML).unwrap();
+    let (c, k) = config_from_terms(
+        ["MS:1000514", acc::FLOAT_32, acc::ZLIB],
+        Format::MzML,
+        builtin_term_class,
+    )
+    .unwrap();
     assert_eq!(
         (c.precision, c.compression, c.numpress, k),
         (
@@ -227,18 +237,28 @@ fn config_from_terms_follows_pwiz() {
         )
     );
     // numpress pic with an integer data type is still a float array in mzML
-    let (c, k) =
-        config_from_terms([acc::INTEGER_32, acc::NUMPRESS_PIC_ZLIB], Format::MzML).unwrap();
+    let (c, k) = config_from_terms(
+        [acc::INTEGER_32, acc::NUMPRESS_PIC_ZLIB],
+        Format::MzML,
+        builtin_term_class,
+    )
+    .unwrap();
     assert_eq!(
         (c.numpress, c.compression, k),
         (Numpress::Pic, Compression::Zlib, ArrayKind::Float)
     );
-    let (c, k) = config_from_terms([acc::INTEGER_64, acc::NO_COMPRESSION], Format::MzML).unwrap();
+    let (c, k) = config_from_terms(
+        [acc::INTEGER_64, acc::NO_COMPRESSION],
+        Format::MzML,
+        builtin_term_class,
+    )
+    .unwrap();
     assert_eq!((c.precision, k), (Precision::Bits64, ArrayKind::Integer));
-    assert!(config_from_terms([acc::ZLIB], Format::MzML).is_err());
+    assert!(config_from_terms([acc::ZLIB], Format::MzML, builtin_term_class).is_err());
     let (c, _) = config_from_terms(
         [acc::FLOAT_64, acc::TRUNCATION_DELTA_ZLIB, acc::ZLIB],
         Format::MzML,
+        builtin_term_class,
     )
     .unwrap();
     assert_eq!(c.prediction, Prediction::Delta);
@@ -260,7 +280,7 @@ fn integer_arrays() {
         };
         let e = encode_integers(&data, &c, "MS:1000786").unwrap();
         assert_eq!(e.cv_terms[0].accession, acc::INTEGER_64);
-        let d = decode(e.text().as_bytes(), accs(&e), Format::MzML).unwrap();
+        let d = dec(&e).unwrap();
         assert_eq!(d, DecodedArray::Integer(data.clone()));
     }
     // 32-bit goes through float in pwiz: 2^24 + 1 is not representable.
@@ -270,7 +290,7 @@ fn integer_arrays() {
     };
     let e = encode_integers(&[16_777_217, 5], &c, "MS:1000786").unwrap();
     assert_eq!(accs(&e), [acc::INTEGER_32, acc::NO_COMPRESSION]);
-    let d = decode(e.text().as_bytes(), accs(&e), Format::MzML).unwrap();
+    let d = dec(&e).unwrap();
     assert_eq!(d.as_i64().unwrap(), &[16_777_216, 5]);
 }
 
@@ -309,8 +329,6 @@ fn every_plain_mode_round_trips() {
                             format,
                             ..Config::default()
                         };
-                        let e = encode(&data, &c, acc::M_Z_ARRAY).unwrap();
-                        let d = decode(&e.data, accs(&e), format).unwrap();
                         let want: Vec<u64> = data
                             .iter()
                             .map(|&x| match precision {
@@ -318,15 +336,27 @@ fn every_plain_mode_round_trips() {
                                 Precision::Bits64 => x.to_bits(),
                             })
                             .collect();
-                        // Byte order is not recorded in the terms; mzML is little-endian.
-                        let d = if byte_order == ByteOrder::BigEndian {
-                            let (mut cfg, _) = config_from_terms(accs(&e), format).unwrap();
-                            cfg.byte_order = ByteOrder::BigEndian;
-                            msc_numcodec::Encoder::new(cfg).decode(&e.data).unwrap()
-                        } else {
-                            d.as_f64().unwrap().to_vec()
-                        };
+                        // Codec level: every byte order and container.
+                        let encoder = msc_numcodec::Encoder::new(c.clone());
+                        let (payload, _, _) = encoder.encode(&data).unwrap();
+                        let d = encoder.decode(&payload, Some(n)).unwrap();
                         let got: Vec<u64> = d.iter().map(|x| x.to_bits()).collect();
+                        assert_eq!(got, want, "{c:?} n={n}");
+                        // Writer level: mzML only, little-endian only.
+                        let e = encode(&data, &c, acc::M_Z_ARRAY);
+                        if byte_order == ByteOrder::BigEndian {
+                            assert!(matches!(e, Err(msc_numcodec::Error::UnsupportedMode(_))));
+                            continue;
+                        }
+                        let e = e.unwrap();
+                        if format == Format::MzMLb {
+                            assert!(e.data.is_empty() && e.binary_byte_count == 0);
+                            continue;
+                        }
+                        let d =
+                            decode(&e.data, accs(&e), format, builtin_term_class, Some(n)).unwrap();
+                        let got: Vec<u64> =
+                            d.as_f64().unwrap().iter().map(|x| x.to_bits()).collect();
                         assert_eq!(got, want, "{c:?} n={n}");
                     }
                 }
@@ -356,7 +386,7 @@ fn numpress_property_bounds() {
                 acc::M_Z_ARRAY,
             )
             .unwrap();
-            let d = decode(&e.data, accs(&e), Format::MzML).unwrap();
+            let d = dec(&e).unwrap();
             for (a, b) in m.iter().zip(d.as_f64().unwrap()) {
                 assert!((1.0 - a / b).abs() <= 2e-9);
             }
@@ -369,7 +399,7 @@ fn numpress_property_bounds() {
                 acc::INTENSITY_ARRAY,
             )
             .unwrap();
-            let d = decode(&e.data, accs(&e), Format::MzML).unwrap();
+            let d = dec(&e).unwrap();
             for (a, b) in i.iter().zip(d.as_f64().unwrap()) {
                 assert!((a - b).abs() < 1.0);
             }
@@ -382,7 +412,7 @@ fn numpress_property_bounds() {
                 acc::INTENSITY_ARRAY,
             )
             .unwrap();
-            let d = decode(&e.data, accs(&e), Format::MzML).unwrap();
+            let d = dec(&e).unwrap();
             for (a, b) in i.iter().zip(d.as_f64().unwrap()) {
                 if *a == 0.0 || *b == 0.0 {
                     assert!((a - b).abs() <= 2e-4);
@@ -424,10 +454,11 @@ fn prediction_terms_only_for_mzmlb() {
         ]
     );
     let data: Vec<f64> = (0..20).map(|i| 100.0 + i as f64 * 0.25).collect();
-    let stored = match mzmlb::truncate_and_predict(&data, used.precision, 0, used.prediction) {
-        mzmlb::TypedArray::Double(v) => v,
-        mzmlb::TypedArray::Float(_) => unreachable!(),
-    };
+    let stored =
+        match mzmlb::truncate_and_predict(&data, used.precision, 0, used.prediction).unwrap() {
+            mzmlb::TypedArray::Double(v) => v,
+            mzmlb::TypedArray::Float(_) => unreachable!(),
+        };
     let mut back = stored.clone();
     mzmlb::unpredict(&mut back, used.precision, used.prediction);
     assert_eq!(back, data);
@@ -450,5 +481,107 @@ fn display_matches_pwiz_writeconfig() {
          \n    intensity: Compression-None, 32-bit\
          \n    rt: Compression-None, 64-bit\
          \nByteOrder_LittleEndian\n"
+    );
+}
+
+#[test]
+fn unknown_encoding_terms_fail_closed() {
+    use msc_numcodec::TermClass;
+    // 16-bit float is a binary data type pwiz does not implement.
+    let r = config_from_terms(
+        ["MS:1000520", acc::NO_COMPRESSION],
+        Format::MzML,
+        builtin_term_class,
+    );
+    assert!(matches!(r, Err(msc_numcodec::Error::UnsupportedMode(m)) if m.contains("data type")));
+    // A compression child the codec does not know, as classified by a CV.
+    let cv = |a: &str| match a {
+        "MS:9999999" => TermClass::Compression,
+        other => builtin_term_class(other),
+    };
+    let r = config_from_terms([acc::FLOAT_64, "MS:9999999"], Format::MzML, cv);
+    assert!(
+        matches!(r, Err(msc_numcodec::Error::UnsupportedMode(m)) if m.contains("compression type"))
+    );
+    // Non-encoding terms pass through.
+    assert!(
+        config_from_terms(
+            [acc::FLOAT_64, acc::ZLIB, "MS:1000514", "UO:0000010"],
+            Format::MzML,
+            cv
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn length_checks_and_decompression_caps() {
+    let data: Vec<f64> = (0..100).map(|i| i as f64).collect();
+    for compression in [
+        Compression::Zlib,
+        Compression::Zstd,
+        Compression::ByteShuffleZstd,
+        Compression::DictZstd,
+    ] {
+        let c = Config {
+            compression,
+            ..Config::default()
+        };
+        let e = encode(&data, &c, acc::M_Z_ARRAY).unwrap();
+        let ok = decode(
+            &e.data,
+            accs(&e),
+            Format::MzML,
+            builtin_term_class,
+            Some(100),
+        );
+        assert!(ok.is_ok(), "{compression:?}");
+        // Claimed length too short: the cap stops decompression (or the length check fires).
+        assert!(
+            decode(
+                &e.data,
+                accs(&e),
+                Format::MzML,
+                builtin_term_class,
+                Some(10)
+            )
+            .is_err()
+        );
+        assert!(
+            decode(
+                &e.data,
+                accs(&e),
+                Format::MzML,
+                builtin_term_class,
+                Some(101)
+            )
+            .is_err()
+        );
+    }
+    // A zlib bomb claimed to hold 10 doubles is refused without inflating it.
+    let bomb = {
+        use std::io::Write;
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        z.write_all(&vec![0u8; 50_000_000]).unwrap();
+        msc_numcodec::base64::encode(&z.finish().unwrap())
+    };
+    let r = decode(
+        bomb.as_bytes(),
+        [acc::FLOAT_64, acc::ZLIB],
+        Format::MzML,
+        builtin_term_class,
+        Some(10),
+    );
+    assert!(matches!(r, Err(msc_numcodec::Error::Compression(_))));
+    // Bad base64 is an error, not zero bits.
+    assert!(
+        decode(
+            b"AAAA!AAA",
+            [acc::FLOAT_32, acc::NO_COMPRESSION],
+            Format::MzML,
+            builtin_term_class,
+            None
+        )
+        .is_err()
     );
 }
