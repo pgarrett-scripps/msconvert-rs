@@ -2114,6 +2114,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "msc-cli"
+version = "0.1.0"
+
+[[package]]
+name = "msc-cv"
+version = "0.1.0"
+
+[[package]]
+name = "msc-model"
+version = "0.1.0"
+
+[[package]]
+name = "msc-numcodec"
+version = "0.1.0"
+
+[[package]]
 name = "msconvert-rs"
 version = "0.1.0"
 dependencies = [

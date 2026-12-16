@@ -1,0 +1,13 @@
+MSConvert RS
+Copyright 2026 the MSConvert RS contributors. Licensed under the Apache License, Version 2.0.
+
+This product includes software ported from ProteoWizard
+(https://github.com/ProteoWizard/pwiz), commit ed8dc8ae3592fc6e5372a8eeb8acb2332c5ed35d,
+licensed under the Apache License, Version 2.0. Copyright the ProteoWizard contributors.
+Ported files carry a header naming their pwiz source path.
+
+Third-party code ported or adapted from other projects is listed below with
+repository, commit and SPDX licence.
+
+- vendor/timsrust-tdf: MannLabs/timsrust timsrust-tdf 0.6.6 (Apache-2.0), see vendor/timsrust-tdf/MIGRATION.md
+- vendor/mzdata: mzdata 0.67.1 (Apache-2.0), see vendor/PATCHES.md
