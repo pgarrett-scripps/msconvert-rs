@@ -25,3 +25,8 @@ repository, commit and SPDX licence.
   microsoft/STL (https://github.com/microsoft/STL) commit 7581ffdf333eb8d85f5daf254687a0cc332f9336,
   stl/inc/algorithm and stl/inc/__msvc_heap_algorithms.hpp, Copyright (c) Microsoft Corporation,
   Apache-2.0 WITH LLVM-exception
+- crates/filters/src/spectrum/charge_state_predictor/libsvm.rs: prediction code of LIBSVM 3.0
+  (https://www.csie.ntu.edu.tw/~cjlin/libsvm/) as bundled in ProteoWizard libraries/libsvm-3.0/svm.cpp at
+  ed8dc8a, Copyright (c) 2000-2010 Chih-Chung Chang and Chih-Jen Lin, BSD-3-Clause (full text in that file);
+  charge_state_predictor/models/*.b64 are the ETD SVM models embedded in pwiz
+  SpectrumList_ChargeStateCalculator.cpp at ed8dc8a (Apache-2.0)
