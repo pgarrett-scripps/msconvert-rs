@@ -18,7 +18,7 @@ use crate::common::{
 };
 use msc_cv::*;
 use msc_io::{Error, Format, Progress, Result, WriteConfig, Writer};
-use msc_model::lexical::{RealConvertPolicy, format_g, to_string_f64};
+use msc_model::lexical::{RealConvertPolicy, format_g_msvc, to_string_f64};
 use msc_model::{
     MSData, MZIntensityPair, ProcessingMethod, Scan, SoftwarePtr, Spectrum, SpectrumList,
     SpectrumListPtr, id,
@@ -209,7 +209,7 @@ fn start_mzxml(w: &mut XmlWriter) -> Result<()> {
 /// pwiz `getRetentionTime`: `"PT" << timeInSeconds() << "S"` (ostream default precision 6).
 fn get_retention_time(scan: &Scan) -> Result<String> {
     let t = scan.cv_param(MS_scan_start_time).time_in_seconds()?;
-    Ok(format!("PT{}S", format_g(t, 6)))
+    Ok(format!("PT{}S", format_g_msvc(t, 6)))
 }
 
 fn start_ms_run(

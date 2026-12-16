@@ -107,5 +107,10 @@ pub use params::*;
 pub use references::{Referents, Resolve, resolve_msdata};
 pub use spectrum_info::{PrecursorInfo, SpectrumInfo};
 
+/// `pwiz::msdata::Version::str()` of the reference build: the version readers record in the
+/// pwiz software element and writers print. Re-exported as `msc_mzml::write::PWIZ_VERSION`
+/// and `msc_mgf::PWIZ_VERSION`.
+pub const PWIZ_VERSION: &str = "3.0.26121";
+
 #[cfg(test)]
 mod tests;

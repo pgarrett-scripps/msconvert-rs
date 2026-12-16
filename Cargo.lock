@@ -2147,6 +2147,7 @@ dependencies = [
  "msc-cv",
  "msc-io",
  "msc-model",
+ "msc-text",
  "serde_json",
 ]
 
