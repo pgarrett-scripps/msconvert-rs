@@ -117,10 +117,12 @@ pub fn read_file_header(path: &str) -> msc_io::Result<Vec<u8>> {
 
 /// `bfs::path(filename).filename()` (POSIX).
 fn path_filename(s: &str) -> &str {
-    if s.ends_with('/') && s.bytes().any(|b| b != b'/') {
+    // bfs::path::filename: on Windows `\` is a separator as well.
+    let is_sep = |c: char| c == '/' || (cfg!(windows) && c == '\\');
+    if s.ends_with(is_sep) && s.chars().any(|c| !is_sep(c)) {
         return ".";
     }
-    match s.rfind('/') {
+    match s.rfind(is_sep) {
         Some(p) if p + 1 < s.len() => &s[p + 1..],
         Some(_) => "/",
         None => s,

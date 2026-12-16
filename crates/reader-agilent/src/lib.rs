@@ -57,6 +57,9 @@ impl Reader for ReaderAgilent {
             }
         } else {
             let lower = path.to_lowercase();
+            // pwiz matches through bfs::path, which accepts either separator on Windows.
+            #[cfg(windows)]
+            let lower = lower.replace('\\', "/");
             if lower.contains(".d/acqdata/mspeak.bin") || lower.contains(".d/acqdata/msprofile.bin")
             {
                 return Some(self.type_name());

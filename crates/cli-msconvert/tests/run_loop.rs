@@ -83,9 +83,9 @@ impl Engine for Scripted {
 
 fn expected(name: &str, ext: &str, tmp: &str) -> String {
     let raw = std::fs::read(format!("{ORACLE}/captured/{name}.{ext}")).unwrap();
-    let text = String::from_utf8_lossy(&raw)
-        .replace("/tmp/", tmp)
-        .replace("\r\n", msc_cli::CONSOLE_EOL);
+    let text = String::from_utf8_lossy(&raw).replace("\r\n", msc_cli::CONSOLE_EOL);
+    // Fold the oracle's `\` in output paths to `/` before substituting the scratch prefix,
+    // so a Windows scratch path keeps its own separators.
     text.split_inclusive('\n')
         .filter(|l| !l.starts_with("Warning: when running on Wine"))
         .map(|l| {
@@ -95,6 +95,7 @@ fn expected(name: &str, ext: &str, tmp: &str) -> String {
                 l.to_string()
             }
         })
+        .map(|l| l.replace("/tmp/", tmp))
         .collect()
 }
 

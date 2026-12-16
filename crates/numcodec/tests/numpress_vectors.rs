@@ -87,10 +87,11 @@ fn matches_pwiz_msnumpress() {
     assert!(counts.iter().all(|&c| c > 0), "{counts:?}");
 }
 
-/// SLOF decode calls `exp()`. The vectors come from glibc/MSVC; Apple's libm can round
-/// `exp()` one ULP differently, so Apple targets allow 1 ULP. Elsewhere the bits must match.
+/// SLOF decode calls `exp()`. The vectors match glibc's `exp()`; Apple's libm and the
+/// Windows CRT can round it one ULP differently, so other targets allow 1 ULP. On Linux the
+/// bits must match.
 fn assert_slof_decode(got: &[f64], want: &[f64], name: &str) {
-    if !cfg!(target_vendor = "apple") {
+    if cfg!(target_os = "linux") {
         assert_eq!(bits(got), bits(want), "slof decode {name}");
         return;
     }

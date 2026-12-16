@@ -33,7 +33,8 @@ fn base() -> PathBuf {
     std::env::var_os("MSC_HDF5_ORACLE_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/msconvert-rs/oracle-hdf5")
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                .join(".cache/msconvert-rs/oracle-hdf5")
         })
 }
 

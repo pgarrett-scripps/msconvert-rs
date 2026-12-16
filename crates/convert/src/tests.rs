@@ -259,6 +259,11 @@ fn config(out: &Scratch, inputs: Vec<String>) -> Config {
     c
 }
 
+/// Console text with the platform line ending (`CONSOLE_EOL`) folded to `\n`.
+fn lf(s: String) -> String {
+    s.replace("\r\n", "\n")
+}
+
 fn read(p: &str) -> String {
     std::fs::read_to_string(p).unwrap()
 }
@@ -279,10 +284,11 @@ fn converts_each_run_named_by_run_id() {
     assert!(r1.contains("run=r1"), "{r1}");
     assert!(r1.contains("spectrum 0 scan=19"));
     // status lines in pwiz order, ending with the blank line
-    let text = out.text();
+    let text = lf(out.text());
+    // the output path is joined with `/`, as pwiz prints it
     let expected_run = format!(
-        "calculating source file checksums\n\nwriting output file: {}\n",
-        s.path("r0.txt")
+        "calculating source file checksums\n\nwriting output file: {}/r0.txt\n",
+        s.0.display()
     );
     assert!(text.starts_with(&expected_run), "{text}");
     assert!(text.ends_with(".txt\n\n"), "{text:?}");
@@ -387,7 +393,7 @@ fn filters_apply_in_order_and_aggregate_errors() {
     assert_eq!(*log.lock().unwrap(), vec!["s:keep 3", "s:keep 2", "c:x"]);
     let out = read(&s.path("r0.txt"));
     assert_eq!(out.lines().filter(|l| l.starts_with("spectrum")).count(), 2);
-    assert!(err.text().contains("Ignoring wrapper: x"));
+    assert!(lf(err.text()).contains("Ignoring wrapper: x"));
 
     // user errors only: the whole msconvert run stops (user_error)
     cfg.filters = vec!["bad1".into(), "keep 1".into(), "bad2".into()];
@@ -409,7 +415,7 @@ fn filters_apply_in_order_and_aggregate_errors() {
         ConvertError::Failed("Conversion failed for 1 runs in a.fake.".into())
     );
     assert_eq!(
-        err.text(),
+        lf(err.text()),
         "Error writing run 1:\nfilter fail broke\n[SpectrumListFactory] Unknown wrapper: bad1\n\n"
     );
 }
@@ -431,10 +437,7 @@ fn unwired_filters_fail_closed() {
     cfg.filters = vec!["peakPicking".into()];
     let (mut con, _, err) = Console::capture(false);
     assert!(c.process_file(&input, &cfg, &mut con).is_err());
-    assert!(
-        err.text()
-            .contains("not available in this build: peakPicking")
-    );
+    assert!(lf(err.text()).contains("not available in this build: peakPicking"));
     assert_eq!(s.names(), vec!["a.fake"]);
 }
 
@@ -525,9 +528,9 @@ fn stdout_output_and_status_on_stderr() {
     let (mut con, out, err) = Console::capture(true);
     let written = c.process_file(&input, &cfg, &mut con).unwrap();
     assert!(written.is_empty());
-    let data = out.text();
+    let data = lf(out.text());
     assert!(data.starts_with("format=Text"), "{data}");
-    let status = err.text();
+    let status = lf(err.text());
     assert!(status.contains("writing output file: -/r0.txt"), "{status}");
     assert!(status.contains("5/5"), "{status:?}");
     assert_eq!(s.names(), vec!["a.fake"]);
@@ -568,13 +571,13 @@ fn failed_write_leaves_no_output_and_counts() {
     // nothing partial left; the earlier file is untouched
     assert_eq!(s.names(), vec!["a.fake", "r0.txt"]);
     assert_eq!(read(&s.path("r0.txt")), "previous");
-    let e = err.text();
+    let e = lf(err.text());
     assert!(
         e.contains("Error writing run 1:\n[SummaryWriter] disk on fire\n"),
         "{e}"
     );
     assert!(e.contains("Error writing run 2:\n"), "{e}");
-    let o = out.text();
+    let o = lf(out.text());
     assert!(
         o.contains("Conversion failed for 2 runs in a.fake.\nError processing file "),
         "{o}"
@@ -591,18 +594,15 @@ fn missing_writer_and_mz5_stream_fail_closed() {
     let (mut con, _, err) = Console::capture(false);
     assert!(c.process_file(&input, &cfg, &mut con).is_err());
     assert!(
-        err.text().contains("no MGF writer is available"),
+        lf(err.text()).contains("no MGF writer is available"),
         "{}",
-        err.text()
+        lf(err.text())
     );
     cfg.write_config.format = Format::Mz5;
     cfg.output_path = "-".into();
     let (mut con, _, err) = Console::capture(true);
     assert!(c.process_file(&input, &cfg, &mut con).is_err());
-    assert!(
-        err.text()
-            .contains("mz5 does not support writing with an output stream.")
-    );
+    assert!(lf(err.text()).contains("mz5 does not support writing with an output stream."));
     assert_eq!(s.names(), vec!["a.fake"]);
 }
 
@@ -633,7 +633,7 @@ fn contact_file_is_added() {
     cfg.contact_filename = s.path("nope.xml");
     let (mut con, _, err) = Console::capture(false);
     c.process_file(&input, &cfg, &mut con).unwrap();
-    assert!(err.text().contains("unable to read contact info: "));
+    assert!(lf(err.text()).contains("unable to read contact info: "));
 }
 
 #[test]
@@ -751,12 +751,12 @@ fn merge_files_end_to_end() {
     );
     // merge writes no MS:1001885
     assert!(!text.contains("cmd=--text"), "{text}");
-    let e = err.text();
+    let e = lf(err.text());
     assert!(
         e.contains("Error reading file ") && e.contains(&missing),
         "{e}"
     );
-    assert!(out.text().contains("writing output file: "));
+    assert!(lf(out.text()).contains("writing output file: "));
 }
 
 #[test]
@@ -784,10 +784,7 @@ fn merge_failure_is_failed_and_run_index_set_applies() {
     cfg.merge = true;
     let (mut con, _, err) = Console::capture(false);
     assert_eq!(run_with_console(&cfg, &c, &mut con), 1);
-    assert!(
-        err.text()
-            .contains("Error merging files: [SummaryWriter] disk on fire")
-    );
+    assert!(lf(err.text()).contains("Error merging files: [SummaryWriter] disk on fire"));
     assert_eq!(s.names(), vec!["a.fake"]);
 
     let (c, _) = converter();
@@ -889,7 +886,7 @@ fn output_through_symlink_readonly_and_long_names() {
     if !writable_anyway {
         // (skipped when running as root)
         assert!(r.is_err());
-        let e = err.text();
+        let e = lf(err.text());
         assert!(
             e.contains(&format!(
                 "[MSDataFile::openFile()] Unable to open file {}",

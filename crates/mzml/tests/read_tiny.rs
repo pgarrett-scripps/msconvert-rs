@@ -1252,6 +1252,10 @@ fn source_file_location_relative() {
         ("../x/foo.mzML", cwd.join("../x")),
         ("/abs/dir/foo.mzML", PathBuf::from("/abs/dir")),
     ] {
+        // `/abs/dir` is only absolute on POSIX; Windows resolves it against the current drive.
+        if input.starts_with('/') && !cfg!(unix) {
+            continue;
+        }
         let mut msd = MSData::new();
         fill_in_common_metadata(input, &mut msd);
         let sf = msd.file_description.source_file_ptrs.last().unwrap();

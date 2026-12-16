@@ -160,6 +160,11 @@ fn argv_contract_matches_oracle() {
     let mut failures = Vec::new();
     let all = cases();
     for case in &all {
+        // `-o=/tmp/o3` makes the output path `=<tmp>/o3`: a relative directory on POSIX, an
+        // invalid path once `<tmp>` is a Windows drive path.
+        if cfg!(windows) && case.name == "short_equals" {
+            continue;
+        }
         let got = run_binary(&scratch, &case.args);
         let exp_out = normalise_expected(&read(&case.name, "stdout"), &tmp);
         let exp_err = normalise_expected(&read(&case.name, "stderr"), &tmp);
