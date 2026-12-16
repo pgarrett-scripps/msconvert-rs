@@ -2335,6 +2335,7 @@ dependencies = [
  "msc-ms12",
  "msc-mzml",
  "msc-mzxml",
+ "msc-reader-thermo",
  "msc-text",
 ]
 
