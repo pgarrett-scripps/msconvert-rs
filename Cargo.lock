@@ -2128,6 +2128,10 @@ version = "0.1.0"
 [[package]]
 name = "msc-numcodec"
 version = "0.1.0"
+dependencies = [
+ "flate2",
+ "zstd",
+]
 
 [[package]]
 name = "msconvert-rs"
