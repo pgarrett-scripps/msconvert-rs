@@ -116,7 +116,8 @@ fn merge_param_containers(target: &mut ParamContainer, source: &ParamContainer) 
 }
 
 /// `pwiz::util::longestCommonPrefix`, including its quirk: a later string that is a strict
-/// prefix of the running result does not shorten it.
+/// prefix of the running result does not shorten it. pwiz compares bytes; a cut inside a
+/// UTF-8 sequence is moved back to the previous character boundary (DIFFERENCES.md).
 pub fn longest_common_prefix(strings: &[&str]) -> String {
     let Some((first, rest)) = strings.split_first() else {
         return String::new();
@@ -131,7 +132,11 @@ pub fn longest_common_prefix(strings: &[&str]) -> String {
             result.truncate(j);
         }
     }
-    String::from_utf8_lossy(&result).into_owned()
+    let mut end = result.len();
+    while std::str::from_utf8(&result[..end]).is_err() {
+        end -= 1;
+    }
+    String::from_utf8(result[..end].to_vec()).expect("checked boundary")
 }
 
 /// `decode_xml_datetime` for the forms the clone accepts: `YYYY-MM-DDTHH:MM:SS` optionally

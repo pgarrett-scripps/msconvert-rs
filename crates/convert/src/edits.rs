@@ -142,7 +142,10 @@ pub fn strip_software_version(msd: &mut MSData) {
 /// not drive-letter paths (documented in DIFFERENCES.md).
 pub fn source_file_path(location: &str, name: &str) -> Option<PathBuf> {
     const PREFIX: &str = "file://";
-    if location.len() < PREFIX.len() || !location[..PREFIX.len()].eq_ignore_ascii_case(PREFIX) {
+    if !location
+        .get(..PREFIX.len())
+        .is_some_and(|p| p.eq_ignore_ascii_case(PREFIX))
+    {
         return None;
     }
     let trimmed = location[PREFIX.len()..].trim_matches('/');

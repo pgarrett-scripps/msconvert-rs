@@ -134,7 +134,8 @@ impl Writer for SummaryWriter {
         for sw in &msd.software_ptrs {
             writeln!(out, "sw {} [{}]", sw.id, sw.version)?;
         }
-        for dp in &msd.data_processing_ptrs {
+        // what the mzML writer serializes: the list entries first, then the lists' own by id
+        for dp in &msd.all_data_processing_ptrs() {
             let cmd = dp
                 .processing_methods
                 .first()
@@ -193,6 +194,19 @@ impl FilterFactory for FakeFilters {
             });
             msd.run.spectrum_list_ptr = Some(list);
             msd.filter_applied();
+            Ok(())
+        } else if filter == "dpcopy" {
+            // a wrapper copies the inner list's dataProcessing (same id) and extends it
+            let mut dp = (*msd.data_processing_ptrs[0]).clone();
+            dp.processing_methods
+                .push(msc_model::ProcessingMethod::default());
+            let spectra = (0..inner.size())
+                .map(|i| inner.spectrum(i, true).unwrap())
+                .collect();
+            msd.run.spectrum_list_ptr = Some(Arc::new(SpectrumListSimple {
+                spectra,
+                dp: Some(Arc::new(dp)),
+            }));
             Ok(())
         } else if filter == "fail" {
             Err(Error::Malformed("filter fail broke".into()))
@@ -790,4 +804,98 @@ fn merge_failure_is_failed_and_run_index_set_applies() {
         c.merge(&cfg.filenames, &cfg, &mut con).unwrap_err(),
         ConvertError::User("[msconvert] No runs correspond to the specified indices".into())
     );
+}
+
+#[test]
+fn filter_dp_with_same_id_writes_list_entry_with_command_line() {
+    let s = Scratch::new("dpcopy");
+    let input = s.file("a.fake", "r0");
+    let (c, _) = converter();
+    let mut cfg = config(&s, vec![input.clone()]);
+    cfg.filters = vec!["dpcopy".into()];
+    let (mut con, _, _) = Console::capture(false);
+    c.process_file(&input, &cfg, &mut con).unwrap();
+    let out = read(&s.path("r0.txt"));
+    // the filter's copy has the same id; only the list entry (with MS:1001885) is written
+    let dps: Vec<&str> = out
+        .lines()
+        .filter(|l| l.starts_with("dp CompassXtract"))
+        .collect();
+    assert_eq!(
+        dps,
+        vec!["dp CompassXtract processing cmd=--text -o out"],
+        "{out}"
+    );
+}
+
+#[test]
+fn non_ascii_paths() {
+    assert_eq!(
+        edits::source_file_path("file:////home/\u{fc}nal", "x.raw").unwrap(),
+        PathBuf::from("/home/\u{fc}nal/x.raw")
+    );
+    // multibyte character inside the first 7 bytes must not panic
+    assert!(edits::source_file_path("/home/\u{fc}nal/x.raw", "").is_none());
+    assert!(edits::source_file_path("\u{fc}\u{fc}\u{fc}\u{fc}", "").is_none());
+    // byte-wise prefix cut back to a character boundary ("\u{fc}" vs "\u{f6}" share a lead byte)
+    assert_eq!(
+        merger::longest_common_prefix(&["r\u{fc}1", "r\u{f6}2"]),
+        "r"
+    );
+}
+
+#[test]
+fn output_through_symlink_readonly_and_long_names() {
+    let s = Scratch::new("outfs");
+    let input = s.file("a.fake", "r0");
+    let (c, _) = converter();
+    let cfg = config(&s, vec![input.clone()]);
+    let (mut con, _, _) = Console::capture(false);
+
+    // symlink: the target is replaced, the link stays
+    std::fs::create_dir(s.path("real")).unwrap();
+    std::fs::write(s.path("real/t.txt"), "old").unwrap();
+    std::os::unix::fs::symlink(s.path("real/t.txt"), s.path("r0.txt")).unwrap();
+    c.process_file(&input, &cfg, &mut con).unwrap();
+    assert!(
+        std::fs::symlink_metadata(s.path("r0.txt"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(read(&s.path("real/t.txt")).contains("run=r0"));
+    assert_eq!(s.names(), vec!["a.fake", "r0.txt", "real"]);
+    std::fs::remove_file(s.path("r0.txt")).unwrap();
+
+    // read-only existing output: pwiz's open failure, file untouched
+    std::fs::write(s.path("r0.txt"), "keep").unwrap();
+    let mut perm = std::fs::metadata(s.path("r0.txt")).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(s.path("r0.txt"), perm).unwrap();
+    let (mut con, _, err) = Console::capture(false);
+    let r = c.process_file(&input, &cfg, &mut con);
+    let writable_anyway = std::fs::OpenOptions::new()
+        .write(true)
+        .open(s.path("r0.txt"))
+        .is_ok();
+    if !writable_anyway {
+        // (skipped when running as root)
+        assert!(r.is_err());
+        let e = err.text();
+        assert!(
+            e.contains(&format!(
+                "[MSDataFile::openFile()] Unable to open file {}",
+                s.path("r0.txt")
+            )),
+            "{e}"
+        );
+        assert_eq!(read(&s.path("r0.txt")), "keep");
+    }
+
+    // a name whose temporary sibling would exceed NAME_MAX is written in place
+    let long = "L".repeat(240);
+    let input2 = s.file("b.fake", &long);
+    c.process_file(&input2, &cfg, &mut con).unwrap();
+    assert!(read(&s.path(&format!("{long}.txt"))).contains("run=LLL"));
+    assert!(!s.names().iter().any(|n| n.contains("msc-partial")));
 }

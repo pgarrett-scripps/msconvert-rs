@@ -50,6 +50,28 @@ pub fn write_stream(
     Ok(())
 }
 
+/// Longest file name component (POSIX `NAME_MAX` on Linux, macOS and Windows NTFS).
+const NAME_MAX: usize = 255;
+
+/// Follows symlinks at `path` (a dangling link resolves to the path it names), so the
+/// temporary file and the rename land next to, and replace, the link's target.
+fn resolve_symlink(path: &Path) -> PathBuf {
+    let mut p = path.to_path_buf();
+    for _ in 0..40 {
+        match std::fs::read_link(&p) {
+            Ok(t) => {
+                p = if t.is_absolute() {
+                    t
+                } else {
+                    p.parent().map(|d| d.join(&t)).unwrap_or(t)
+                };
+            }
+            Err(_) => break,
+        }
+    }
+    p
+}
+
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// A sibling temporary path for `target`: `.<name>.msc-partial-<pid>-<n>`.
@@ -81,7 +103,10 @@ impl Drop for TempGuard {
 /// pwiz opens `filename` (truncating it) before serializing, so a failure leaves a partial,
 /// corrupt file. Here the output goes to a temporary file in the same directory and is renamed
 /// over `filename` only after the writer and the gzip trailer succeed; on failure nothing is
-/// left and an existing file of that name is untouched (DIFFERENCES.md).
+/// left and an existing file of that name is untouched (DIFFERENCES.md). A symlink at
+/// `filename` is followed (its target is replaced); an existing output that cannot be opened
+/// for writing fails before anything is written; when the temporary name would exceed
+/// `NAME_MAX` the file is written in place, as pwiz does.
 ///
 /// gzip (level 9, as boost's `gzip_compressor(9)`) applies to every format except mz5 and
 /// mzMLb, whose pwiz branches never gzip. For mzMLb, zlib array compression with level 0
@@ -103,15 +128,35 @@ pub fn write_file(
     }
     let writer = writer_for(writers, config.format)?;
 
-    let target = Path::new(filename);
-    let tmp = temp_path(target);
-    let file = std::fs::File::create(&tmp).map_err(|e| {
+    let open_error = |e: std::io::Error| {
         Error::Io(std::io::Error::new(
             e.kind(),
             format!("[MSDataFile::openFile()] Unable to open file {filename}"),
         ))
-    })?;
-    let mut guard = TempGuard(Some(tmp.clone()));
+    };
+
+    // write through a symlink to its target, as an ofstream would
+    let target = resolve_symlink(Path::new(filename));
+    // an existing output that cannot be opened for writing (read-only, a directory) fails like
+    // pwiz's ofstream; opening without truncation leaves it intact
+    if target.exists() {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&target)
+            .map_err(open_error)?;
+    }
+
+    let tmp = temp_path(&target);
+    let direct = tmp.file_name().is_none_or(|n| n.len() > NAME_MAX);
+    let mut guard = TempGuard(None);
+    let file = if direct {
+        // the temporary name would be too long: write in place like pwiz
+        std::fs::File::create(&target).map_err(open_error)?
+    } else {
+        let f = std::fs::File::create(&tmp).map_err(open_error)?;
+        guard.0 = Some(tmp.clone());
+        f
+    };
 
     let buffered = BufWriter::with_capacity(1 << 20, file);
     let file = if gzip {
@@ -126,7 +171,14 @@ pub fn write_file(
     let file = file.into_inner().map_err(|e| Error::Io(e.into_error()))?;
     file.sync_all()?;
     drop(file);
-    std::fs::rename(&tmp, target)?;
-    guard.0 = None;
+    if !direct {
+        std::fs::rename(&tmp, &target).map_err(|e| {
+            Error::Io(std::io::Error::new(
+                e.kind(),
+                format!("[MSDataFile::openFile()] Unable to open file {filename} ({e})"),
+            ))
+        })?;
+        guard.0 = None;
+    }
     Ok(())
 }
