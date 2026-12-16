@@ -2164,9 +2164,9 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "sage-plus-raw"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56e105c205c7bdec660427f2f984a15d54e84b521dfc912453bca768e9f6b84f"
+checksum = "71f96786e181d8adeb46c7892f2f6c8303e603e062355dad39bd20ed74a543ea"
 dependencies = [
  "roxmltree",
  "thiserror",

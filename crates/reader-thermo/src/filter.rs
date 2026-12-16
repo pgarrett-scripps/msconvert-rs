@@ -72,8 +72,8 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
         Some(A::TOFMS) => "TOFMS",
         Some(A::FTMS) => "FTMS",
         Some(A::Sector) => "SECTOR",
-        None if crate::raw::is_astral_code(p) => "ASTMS",
-        None => {
+        Some(A::ASTMS) => "ASTMS",
+        None | Some(_) => {
             return Err(Error::Unsupported(format!(
                 "[Reader_Thermo] scan {}: unknown mass analyzer code {} in the scan event",
                 info.scan,
@@ -85,6 +85,13 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
         Some(sage_plus_raw::Polarity::Positive) => " +",
         Some(sage_plus_raw::Polarity::Negative) => " -",
         None => "",
+        Some(_) => {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {}: unknown polarity code {} in the scan event",
+                info.scan,
+                p.bytes.get(4).copied().unwrap_or(0)
+            )));
+        }
     });
     out.push_str(if info.is_profile_scan() { " p" } else { " c" });
     use sage_plus_raw::Ionization as I;
@@ -101,6 +108,13 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
             I::FDI => "FD",
             I::MALDI => "MALDI",
             I::GDI => "GD",
+            _ => {
+                return Err(Error::Unsupported(format!(
+                    "[Reader_Thermo] scan {}: unknown ionization code {} in the scan event",
+                    info.scan,
+                    p.bytes.get(11).copied().unwrap_or(0)
+                )));
+            }
         });
     }
     if info.source_cid_on() {

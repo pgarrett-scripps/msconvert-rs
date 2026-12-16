@@ -1,7 +1,7 @@
 # Thermo RAW reader (crates/reader-thermo, unit S4-thermo)
 
 Port of pwiz `Reader_Thermo`, `SpectrumList_Thermo`, `ChromatogramList_Thermo` and
-`Reader_Thermo_Detail` at ed8dc8a onto sage-plus-raw 0.2.0. pwiz's vendor_api layer (the
+`Reader_Thermo_Detail` at ed8dc8a onto sage-plus-raw 0.3.0. pwiz's vendor_api layer (the
 RawFileReader calls) is not ported; `src/raw.rs` and `src/filter.rs` reimplement what it returns
 from black-box study of RAW files against oracle output.
 
@@ -15,10 +15,10 @@ for the pwiz corpus, with the image's `msdiff` (equal on every tier-A cell).
 | pwiz-thermo-bsa-ft-hcd | 1 | tier A, both cells |
 | pwiz-thermo-bsa-ft-etd | 1 | tier A, both cells |
 | pwiz-thermo-ft-hcd-msx | 1 | tier A, both cells (MSX precursors) |
-| pwiz-thermo-it-hcd-sps | 1 | fails closed: turbo scan and ion-trap profile data (below); tier A before the review rework |
+| pwiz-thermo-it-hcd-sps | 1 | fails closed: turbo scan (below). Its ion-trap profile data is now read (sage-plus-raw 0.3.0) but cannot be checked here while the turbo scan is refused |
 | pwiz-thermo-isolation-offset | 1 | tier A, both cells |
 | pwiz-thermo-source-cid | 3 | fails closed: turbo scan (scan 1), source CID (scans 2-3) |
-| pwiz-thermo-ltqvelos | 85 | fails closed: SIM scans (not verified; they do not decode) |
+| pwiz-thermo-ltqvelos | 85 | tier B, both cells (sage-plus-raw 0.3.0, 2026-12-16): ion-trap profile spectra, MS3 chains and the three `SIM SIC` chromatograms. `peakPicking vendor` fails closed (ion-trap centroiding, below) |
 | local-thermo-velos-dda | 6363 | tier A, both cells |
 | local-thermo-hcdot-phospho | 7465 | tier A, both cells |
 | local-thermo-lumos-dia | 61061 | tier A, both cells |
@@ -32,6 +32,33 @@ does not call it yet: it has to downcast its inner list to `SpectrumListThermo`,
 `dynamic_cast<SpectrumList_Thermo*>`.
 
 Not run: local-thermo-astral-dia (no cached oracle output).
+
+All 54 Thermo RAW cells after the move to sage-plus-raw 0.3.0 (2026-12-16, `parity run --fixtures
+'pwiz-thermo-*,local-thermo-*' --cells '*'`, matrix `~/.cache/msconvert-rs/e2e-sp03/matrix.json`):
+28 B, 6 A, 20 fail, against 26 B, 6 A, 22 fail in the previous full matrix (e2e-full2). The two
+LTQ Velos conversion cells moved from fail to B; no cell regressed.
+
+## sage-plus-raw 0.3.0 (2026-12-16)
+
+Fixed upstream and re-enabled here, each proved by the parity cells above:
+
+- **Ion-trap profile m/z.** 0.3.0 places bin `q` of a profile without calibration coefficients
+  at `first_value + (q + 1) * step`. `pad_profile` takes the signal positions from
+  `Profile::to_mz_intensity` and checks that its own zero-bin grid gives the same values.
+  Verified: every ITMS profile spectrum of LTQ Velos (steps 0.0833 and 0.02), tier B.
+- **Multi-range SIM scans.** 0.3.0 reads one peak list per mass range. Without
+  `--simAsSpectra` the SIM scans become `SIM SIC <q1>` chromatograms: one per scan range of
+  each SIM filter, each point the summed centroid intensity of one scan inside the range.
+  Verified: the three LTQ Velos chromatograms (14 points each), tier B.
+- **Astral analyzer.** `Analyzer::ASTMS` (code 7) replaces this crate's own byte-40 check;
+  output unchanged (local-thermo-astral-dia, both cells).
+
+Also re-enabled, by the same LTQ Velos cells: MSn chains above MS2 without SPS in RAW format 64
+(LTQ Velos MS3 CID scans). Formats 65 and 66 still fail closed on them.
+
+The decoded enums are `#[non_exhaustive]` from 0.3.0. A code sage-plus-raw names in a later
+release (analyzer, polarity, scan mode, ionization, trailer value type) fails closed with the
+preamble byte and its value; it is never mapped to a guess.
 
 ## Differences and gaps
 
@@ -52,7 +79,7 @@ Principle: anything not verified against an oracle fixture fails closed with a p
     `qualified_activation()` or with the preamble's electron-transfer flag.
   - Supplemental activation (a reaction without precursor m/z: EThcD, ETciD) and nonzero
     reaction flags.
-  - MSn above MS2 without SPS; SPS scans whose first SPS mass is not the MSn-1 reaction m/z
+  - MSn above MS2 without SPS in RAW formats 65 and 66; SPS scans whose first SPS mass is not the MSn-1 reaction m/z
     (within the trailer's 0.005 rounding).
   - A precursor with no `MSn Isolation Width:` trailer value and no method isolation width.
   - Neutral loss, neutral gain and parent scans (MS order not readable).
@@ -60,21 +87,18 @@ Principle: anything not verified against an oracle fixture fails closed with a p
   - Source CID (preamble byte 8) and turbo scan rate (byte 9) switched on: both read from one
     fixture only, and sage-plus-raw does not expose the source CID energy
     (source_cid_test_3scans: oracle sid=10.00 and 20.00).
-  - All SIM scans and SIM chromatograms: the only SIM fixture (LTQ Velos, format 64) does not
-    decode, so no SIM output is verified. To be re-enabled when sage-plus-raw decodes it.
+  - SIM scans as spectra (`--simAsSpectra`): no oracle cell verifies their scan ranges and
+    arrays. SIM chromatograms of SIM scans above MS1, of negative-polarity scans, and of a range
+    that two SIM filters share (pwiz reads them with RawFileReader's partial filter match
+    `SIM ms [<range>]`, which is not reconstructed).
   - Profile scans without a decoded profile packet, and an unreadable profile/centroid byte.
-  - Ion-trap profile scans (no calibration coefficients): sage-plus-raw places bin `b` at
-    `first_value + b * step`, but the instrument's own scan-index base peak and the oracle both put
-    it at `first_value + (b + 1) * step` (IT-HCD-SPS scan 1: index base peak 562.25, maximum bin
-    at 562.125 in sage-plus-raw, 562.25 in pwiz; scan 3: 451.52 vs 451.50). Treated as a
-    sage-plus-raw bin-position defect and reported upstream, not patched locally.
   - Vendor centroiding of a profile scan without a stored centroid list (ion trap).
   - "Multi Inject Info:" values pwiz cannot parse, except the observed `IT=a;b;c` form
     (FT-HCD-MSX), which gives no MultiFillTime as in the oracle.
 - **Output atomicity:** errors raised while writing spectra leave no output file: the driver
   writes to a temporary file and renames it on success (crates/convert/src/output.rs). The
   exception is an output name too long for a temporary name, which pwiz also writes in place.
-- **Consumer-side parse pending upstream API** (sage-plus-raw 0.2.0 does not expose these, so
+- **Consumer-side parse pending upstream API** (sage-plus-raw 0.3.0 does not expose these, so
   `src/raw.rs` reads them from fixed offsets found by black-box study):
   - Controller table: located by searching the file head for the controllers' addresses.
   - Filter mass precision: u32 at run header + 7404.
@@ -101,8 +125,8 @@ Principle: anything not verified against an oracle fixture fails closed with a p
 
 ## Orbitrap Astral analyzer (E2E-1, 2026-12-16)
 
-- **Analyzer code 7 is read as the Astral analyzer.** sage-plus-raw 0.2.0 has no `Analyzer`
-  variant for preamble byte 40 = 7, so the reader used to fail closed (`unknown mass analyzer
+- **Analyzer code 7 is read as the Astral analyzer.** sage-plus-raw 0.2.0 had no `Analyzer`
+  variant for preamble byte 40 = 7 (0.3.0 names it `Analyzer::ASTMS`), so the reader used to fail closed (`unknown mass analyzer
   code 7`). Black-box against the oracle on `local-thermo-astral-dia` (Orbitrap Astral, FAIMS,
   DIA, 36030 spectra): every scan with code 7 has an oracle filter string starting `ASTMS` and
   refers to the instrument configuration with `asymmetric track lossless time-of-flight

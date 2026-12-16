@@ -10,11 +10,20 @@ use msc_reader_thermo::ReaderThermo;
 use std::path::PathBuf;
 
 fn fixture(name: &str) -> String {
-    let home = std::env::var_os("HOME").expect("HOME");
-    let p = PathBuf::from(home).join(format!(
-        ".cache/msconvert-rs/pwiz/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/{name}"
-    ));
-    assert!(p.exists(), "fixture missing: {}", p.display());
+    let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
+    // the pwiz checkout's extracted test data, else the parity harness's extraction
+    let candidates = [
+        home.join(format!(
+            ".cache/msconvert-rs/pwiz/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/{name}"
+        )),
+        home.join(format!(
+            ".cache/msconvert-rs/fixtures/Reader_Thermo_Test.data/{name}"
+        )),
+    ];
+    let p = candidates
+        .iter()
+        .find(|p| p.exists())
+        .unwrap_or_else(|| panic!("fixture missing: {}", candidates[0].display()));
     p.to_string_lossy().into_owned()
 }
 
@@ -73,4 +82,37 @@ fn source_cid_fails_closed() {
     // scan 1 is a turbo scan; scans 2 and 3 have source CID on
     let msg = err.to_string();
     assert!(msg.contains("turbo") || msg.contains("source CID"), "{msg}");
+}
+
+#[test]
+#[ignore = "needs the pwiz Thermo test RAW files under ~/.cache/msconvert-rs/pwiz"]
+fn ltqvelos_sim_chromatograms_and_ion_trap_profiles_match_oracle() {
+    // multi-range SIM scans (sage-plus-raw 0.3.0) and ion-trap profile bin positions
+    let path = fixture("090701-LTQVelos-unittest-01.raw");
+    let msd = ReaderThermo
+        .read(&path, &[], 0, &ReaderConfig::default())
+        .unwrap();
+    // the 14 SIM scans become chromatograms, not spectra
+    let sl = msd.run.spectrum_list_ptr.clone().unwrap();
+    assert_eq!(sl.size(), 85);
+    let cl = msd.run.chromatogram_list_ptr.clone().unwrap();
+    let ids: Vec<String> = (0..cl.size())
+        .map(|i| cl.chromatogram(i, false).unwrap().identity.id.clone())
+        .collect();
+    assert_eq!(ids, ["TIC", "SIM SIC 433", "SIM SIC 649", "SIM SIC 677"]);
+    let c = cl.chromatogram(1, true).unwrap();
+    assert!(c.has_cv_param(MS_SIM_chromatogram));
+    let w = &c.precursor.isolation_window;
+    assert_eq!(
+        w.cv_param(MS_isolation_window_lower_offset)
+            .value_as::<f64>()
+            .unwrap(),
+        5.0
+    );
+    let t = c.get_time_array().unwrap();
+    let v = c.get_intensity_array().unwrap();
+    assert_eq!(t.data.len(), 14);
+    // oracle (32-bit): first and last points of "SIM SIC 433"
+    assert_eq!(f64::from(v.data[0] as f32), 1_945_253.375);
+    assert_eq!(f64::from(v.data[13] as f32), 1_568_452.125);
 }

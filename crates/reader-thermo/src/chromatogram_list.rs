@@ -7,9 +7,10 @@
 
 //! Chromatogram list over a Thermo RAW file.
 
-use crate::detail::ScanType;
+use crate::detail::{ScanType, translate_polarity};
 use crate::raw::RawFile;
 use msc_io::ReaderConfig;
+use msc_model::lexical::format_g_msvc;
 use msc_model::*;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -22,6 +23,12 @@ struct IndexEntry {
     /// MS1 full scans only (pwiz filter "Full ms"), for the TIC.
     ms1_only: bool,
     polarity_type: CVID,
+    /// Source filter string (SIM chromatograms).
+    filter: String,
+    /// SIM: center of the scan range (pwiz `q1`).
+    q1: f64,
+    /// SIM: half the scan range width (pwiz `q3Offset`).
+    q3_offset: f64,
 }
 
 /// pwiz `ChromatogramList_Thermo`.
@@ -64,6 +71,9 @@ impl ChromatogramListThermo {
             chromatogram_type,
             ms1_only: false,
             polarity_type: CVID_Unknown,
+            filter: String::new(),
+            q1: 0.0,
+            q3_offset: 0.0,
         });
         self.index.last_mut().expect("just pushed")
     }
@@ -83,10 +93,12 @@ impl ChromatogramListThermo {
         // for certain filter types, support additional chromatograms (pwiz getFilters():
         // the distinct filter strings, here in order of first use)
         let mut seen = std::collections::HashSet::new();
+        // SIM ranges already given a chromatogram, to refuse a range shared by two filters
+        let mut sim_ranges: HashMap<(u64, u64), String> = HashMap::new();
         for scan in raw.first_scan()..=raw.last_scan() {
             let info = raw.scan_info(scan)?;
             let filter = info.filter()?;
-            if !seen.insert(filter) {
+            if !seen.insert(filter.clone()) {
                 continue;
             }
             match info.scan_type {
@@ -99,10 +111,45 @@ impl ChromatogramListThermo {
                     )));
                 }
                 ScanType::Sim => {
-                    // refused by SpectrumListThermo before this list is built; kept as a guard
-                    return Err(msc_io::Error::Unsupported(format!(
-                        "[ChromatogramList_Thermo] scan {scan}: SIM chromatograms are not supported"
-                    )));
+                    // produce spectra rather than a chromatogram (refused by
+                    // SpectrumListThermo: no oracle fixture verifies SIM spectra)
+                    if config.sim_as_spectra {
+                        continue;
+                    }
+                    // pwiz reads the chromatogram with RawFileReader's partial filter
+                    // "SIM ms [<range>]"; here it is the scans of this one filter, which is the
+                    // same scans only while no other filter has the range and the polarity is
+                    // positive (the one verified case, LTQ Velos).
+                    if info.ms_order != 1 {
+                        return Err(msc_io::Error::Unsupported(format!(
+                            "[ChromatogramList_Thermo] scan {scan}: SIM chromatograms of MS{} scans are not supported (only MS1 SIM is verified)",
+                            info.ms_order
+                        )));
+                    }
+                    let polarity_type = translate_polarity(info.polarity_type());
+                    if polarity_type != MS_positive_scan {
+                        return Err(msc_io::Error::Unsupported(format!(
+                            "[ChromatogramList_Thermo] scan {scan}: SIM chromatograms of non-positive scans are not supported (only positive SIM is verified)"
+                        )));
+                    }
+                    let polarity = ChromatogramListBase::polarity_string_for_filter(polarity_type);
+                    for (lo, hi) in info.scan_ranges() {
+                        if let Some(other) =
+                            sim_ranges.insert((lo.to_bits(), hi.to_bits()), filter.clone())
+                        {
+                            return Err(msc_io::Error::Unsupported(format!(
+                                "[ChromatogramList_Thermo] SIM range {lo}-{hi} is in two filters (\"{other}\", \"{filter}\"); RawFileReader's filter matching across them is not verified"
+                            )));
+                        }
+                        let q1 = (lo + hi) / 2.0;
+                        let id = format!("{polarity}SIM SIC {}", format_g_msvc(q1, 10));
+                        let ci = self.add_chromatogram(id, MS_SIM_chromatogram);
+                        ci.q1 = q1;
+                        ci.polarity_type = polarity_type;
+                        ci.filter = filter.clone();
+                        // this should be q1Offset
+                        ci.q3_offset = (hi - lo) / 2.0;
+                    }
                 }
                 _ => {}
             }
@@ -131,6 +178,36 @@ impl ChromatogramListThermo {
             l.push(ms_order as i64);
         }
         Ok((t, v, l))
+    }
+
+    /// SIM chromatogram data: the time of every scan with `filter` and the summed intensity
+    /// of its centroid peaks inside `[low, high]` (pwiz `getChromatogramData(Type_MassRange,
+    /// ...)`; each point equals the oracle's for LTQ Velos, read with sage-plus-raw 0.3.0's
+    /// multi-range SIM peak lists).
+    fn sim(&self, filter: &str, low: f64, high: f64) -> msc_io::Result<(Vec<f64>, Vec<f64>)> {
+        let raw = &*self.raw;
+        let mut t = Vec::new();
+        let mut v = Vec::new();
+        for scan in raw.first_scan()..=raw.last_scan() {
+            let info = raw.scan_info(scan)?;
+            if info.scan_type != ScanType::Sim || info.filter()? != filter {
+                continue;
+            }
+            let packet = raw.with_source(|src| {
+                raw.raw.read_scan(src, scan).map_err(|e| {
+                    msc_io::Error::Unsupported(format!("[Reader_Thermo] scan {scan}: {e}"))
+                })
+            })?;
+            let sum: f64 = packet
+                .peaks
+                .iter()
+                .filter(|p| p.mz >= low && p.mz <= high)
+                .map(|p| f64::from(p.intensity))
+                .sum();
+            t.push(raw.rt(scan)?);
+            v.push(sum);
+        }
+        Ok((t, v))
     }
 }
 
@@ -206,6 +283,24 @@ impl ChromatogramList for ChromatogramListThermo {
                 result
                     .integer_data_array_ptrs
                     .push(Arc::new(ms_level_array));
+            } else {
+                result.default_array_length = t.len();
+            }
+        } else if ci.chromatogram_type == MS_SIM_chromatogram {
+            let window = &mut result.precursor.isolation_window;
+            window.set(MS_isolation_window_target_m_z, ci.q1, MS_m_z);
+            window.set(MS_isolation_window_lower_offset, ci.q3_offset, MS_m_z);
+            window.set(MS_isolation_window_upper_offset, ci.q3_offset, MS_m_z);
+            if detail_level < DetailLevel::FullMetadata {
+                return Ok(Arc::new(result));
+            }
+            let (t, v) = self
+                .sim(&ci.filter, ci.q1 - ci.q3_offset, ci.q1 + ci.q3_offset)
+                .map_err(|e| wrap(Error::runtime(e.to_string())))?;
+            if get_binary_data {
+                result
+                    .set_time_intensity_arrays(&t, &v, UO_minute, MS_number_of_detector_counts)
+                    .map_err(wrap)?;
             } else {
                 result.default_array_length = t.len();
             }

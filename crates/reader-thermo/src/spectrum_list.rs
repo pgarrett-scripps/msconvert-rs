@@ -162,9 +162,11 @@ impl SpectrumListThermo {
                     "[SpectrumList_Thermo::createIndex] scan {scan}: {scan_type:?} scans are not supported"
                 )));
             }
-            if scan_type == ScanType::Sim {
+            // SIM scans become SIM chromatograms (verified on LTQ Velos); as spectra
+            // (simAsSpectra) no oracle fixture verifies them yet.
+            if scan_type == ScanType::Sim && self.config.sim_as_spectra {
                 return Err(msc_io::Error::Unsupported(format!(
-                    "[SpectrumList_Thermo::createIndex] scan {scan}: SIM scans are not supported (no fixture verifies their scan ranges, arrays or SIM chromatograms; the only SIM fixture does not decode)"
+                    "[SpectrumList_Thermo::createIndex] scan {scan}: SIM scans as spectra (simAsSpectra) are not supported (no oracle fixture verifies their scan ranges and arrays)"
                 )));
             }
             self.spectra_by_ms_order[(ms_order + 3) as usize] += 1;
@@ -309,10 +311,18 @@ impl SpectrumListThermo {
         if scan_info.ionization_type() == crate::detail::IonizationType::MALDI {
             result.identity.spot_id = format!(
                 "{},{},{}x{}",
-                scan_info.trailer_string("Sample Position:"),
-                scan_info.trailer_string("Fine Position:"),
-                scan_info.trailer_string("Absolute X Position:"),
-                scan_info.trailer_string("Absolute Y Position:")
+                scan_info
+                    .trailer_string("Sample Position:")
+                    .map_err(io_to_model)?,
+                scan_info
+                    .trailer_string("Fine Position:")
+                    .map_err(io_to_model)?,
+                scan_info
+                    .trailer_string("Absolute X Position:")
+                    .map_err(io_to_model)?,
+                scan_info
+                    .trailer_string("Absolute Y Position:")
+                    .map_err(io_to_model)?
             );
         }
 
@@ -331,7 +341,9 @@ impl SpectrumListThermo {
         let filter_string = scan_info.filter().map_err(io_to_model)?;
         scan.set_value(MS_filter_string, filter_string.as_str());
 
-        let scan_description = scan_info.trailer_string("Scan Description:");
+        let scan_description = scan_info
+            .trailer_string("Scan Description:")
+            .map_err(io_to_model)?;
         let scan_description = scan_description.trim();
         if !scan_description.is_empty() {
             result.user_params.push(UserParam::new(
@@ -344,11 +356,15 @@ impl SpectrumListThermo {
 
         let mut scan_segment = 1i32;
         let mut scan_event = 1i32;
-        let scan_segment_str = scan_info.trailer_string("Scan Segment:");
+        let scan_segment_str = scan_info
+            .trailer_string("Scan Segment:")
+            .map_err(io_to_model)?;
         if !scan_segment_str.is_empty() {
             scan_segment = i32::lexical_cast(&scan_segment_str)?;
         }
-        let scan_event_str = scan_info.trailer_string("Scan Event:");
+        let scan_event_str = scan_info
+            .trailer_string("Scan Event:")
+            .map_err(io_to_model)?;
         if !scan_event_str.is_empty() {
             scan.set_value(MS_preset_scan_configuration, scan_event_str.as_str());
             scan_event = i32::lexical_cast(&scan_event_str)?;
@@ -495,7 +511,9 @@ impl SpectrumListThermo {
     ) -> Result<()> {
         let precursor_count = scan_info.precursors.len();
         // check if multiple fill data exists for this scan
-        let multi_fill = scan_info.trailer_string("Multi Inject Info:");
+        let multi_fill = scan_info
+            .trailer_string("Multi Inject Info:")
+            .map_err(io_to_model)?;
         let fill_times = match get_multi_fill_times(&multi_fill) {
             Ok(t) => t,
             // the one unreadable form observed (FT-HCD-MSX: "IT=15;15;15;15"); the oracle

@@ -96,9 +96,9 @@ RULES: list[Rule] = [
         "thermo-fails-closed",
         ("fail",),
         "Thermo: reader fails closed on unverified scan modes",
-        "Turbo scan rate, source CID, ion-trap profile bin positions (IT-HCD-SPS) and SIM scans (LTQ Velos, "
-        "format 64, does not decode in sage-plus-raw) are refused with a precise error instead of unverified "
-        "output.",
+        "Turbo scan rate (IT-HCD-SPS, source-CID scan 1), source CID energy (source-CID) and vendor "
+        "centroiding of ion-trap profile scans (`peakPicking vendor` on LTQ Velos; RawFileReader's centroider "
+        "is not available) are refused with a precise error instead of unverified output.",
         "reader-thermo.md",
         _fx("pwiz-thermo-it-hcd-sps", "pwiz-thermo-source-cid", "pwiz-thermo-ltqvelos"),
     ),

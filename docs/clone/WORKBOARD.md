@@ -23,6 +23,7 @@ Queued after S0. See docs/CLONE-PLAN.md section 6.
 - DONE (F-lexical): MSVC tie rounding consolidated in msc-model lexical.
 
 ## Upstream reports to file (third-party repos: need Ty's go-ahead before opening issues)
+- sage-plus-raw (Thermo, reported to sageplus-lead): fixed in 0.3.0 and re-enabled 2026-12-16 (branch clone/sage-plus-raw-0.3): multi-range SIM scans, ion-trap profile bin positions, Astral analyzer code 7. Still pending upstream API: source CID energy (source_cid_test_3scans: oracle sid=10.00 and 20.00), controller table (device types), InstID block (model, serial number, software version), filter mass precision. Consumer-side parses of these stay in crates/reader-thermo/src/raw.rs.
 - openreadout-bruker-tims 0.4.0 (CsI_Pos_0_G1_000003.d scan=1): `records::parse_strings` stops at the first empty string (loses acquisition software name/version); FT-ICR scan window missing (no Mode_ScanBegin/End; oracle uses MW_low/MW_high 347–2000). Both worked around consumer-side in crates/reader-bruker-baf.
 - openreadout-sciex 0.4.0: 4th transition value misread (new layout: read as expected_rt_min 20.0, oracle = dwell 0.02 s, PressureTrace1 all 33 transitions; old layout: read as dwell_ms 100, oracle = start=end=100, dwell -0.001 s, Enolase); acquisition start only for sample 1 (Enolase sample 2 oracle 2007-09-18T22:56:59Z). Worked around in crates/reader-sciex.
 - parity manifest: add PressureTrace1 fixture + `sciex-srm` cellset (TOML in docs/differences/reader-sciex.md).
