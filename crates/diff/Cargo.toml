@@ -1,0 +1,16 @@
+[package]
+name = "msc-diff"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Port of ProteoWizard msdata Diff and the msdiff tool"
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }
+msc-io = { path = "../io" }
+
+[[bin]]
+name = "msc-msdiff"
+path = "src/bin/msc-msdiff.rs"

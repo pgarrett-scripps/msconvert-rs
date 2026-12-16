@@ -1,0 +1,189 @@
+// Ported from ProteoWizard pwiz/analysis/spectrum_processing/SpectrumList_Sorter.hpp/.cpp at ed8dc8a
+// (Apache-2.0). See NOTICE.
+
+//! A custom-sorted spectrum list. pwiz: `SpectrumList_Sorter`.
+//!
+//! Two deliberate differences from pwiz, neither visible in output for lists
+//! without ties (see docs/DIFFERENCES.md):
+//!
+//! - pwiz calls `less(Spectrum, Spectrum)` inside `std::sort`, fetching both
+//!   spectra on every comparison. Here a predicate reduces each spectrum to a
+//!   [`SorterPredicate::Key`] once (one fetch per spectrum) and compares keys.
+//! - pwiz uses unstable `std::sort` by default; this always uses a stable merge
+//!   sort, so spectra with equal keys keep their input order.
+
+use crate::error::{FilterError, Result};
+use crate::spectrum_list_filter::{Tribool, next_level};
+use msc_model::{
+    DetailLevel, Spectrum, SpectrumIdentity, SpectrumList, SpectrumListPtr, SpectrumListWrapper,
+    SpectrumPtr,
+};
+use std::sync::Arc;
+
+/// Sort predicate. pwiz: `SpectrumList_Sorter::Predicate`.
+pub trait SorterPredicate {
+    /// What [`less`](Self::less) compares.
+    type Key;
+
+    /// `lhs < rhs` from identities alone; `None` asks for spectra.
+    /// pwiz: `less(const SpectrumIdentity&, const SpectrumIdentity&)` (default indeterminate).
+    fn less_identity(&self, lhs: &SpectrumIdentity, rhs: &SpectrumIdentity) -> Tribool {
+        let _ = (lhs, rhs);
+        None
+    }
+
+    /// Reduces a spectrum to the data `less` needs.
+    fn key(&self, spectrum: &Spectrum) -> Result<Self::Key>;
+
+    /// `lhs < rhs`; `None` = needs a more detailed spectrum.
+    /// pwiz: `less(const Spectrum&, const Spectrum&)`.
+    fn less(&self, lhs: &Self::Key, rhs: &Self::Key) -> Tribool;
+}
+
+/// Spectrum list sorted by a [`SorterPredicate`]. pwiz: `SpectrumList_Sorter`.
+pub struct SpectrumListSorter {
+    base: SpectrumListWrapper,
+    spectrum_identities: Vec<SpectrumIdentity>,
+    index_map: Vec<usize>,
+}
+
+/// Stable merge sort of `v` with a `less` that may not be a strict weak order
+/// (never panics).
+fn stable_sort_by_less<T: Copy>(v: &mut [T], less: &mut dyn FnMut(T, T) -> bool) {
+    let n = v.len();
+    if n < 2 {
+        return;
+    }
+    let mut buf = v.to_vec();
+    let mut width = 1;
+    while width < n {
+        let mut start = 0;
+        while start < n {
+            let mid = (start + width).min(n);
+            let end = (start + 2 * width).min(n);
+            let (mut i, mut j, mut k) = (start, mid, start);
+            while i < mid && j < end {
+                if less(v[j], v[i]) {
+                    buf[k] = v[j];
+                    j += 1;
+                } else {
+                    buf[k] = v[i];
+                    i += 1;
+                }
+                k += 1;
+            }
+            buf[k..k + (mid - i)].copy_from_slice(&v[i..mid]);
+            k += mid - i;
+            buf[k..k + (end - j)].copy_from_slice(&v[j..end]);
+            start = end;
+        }
+        v.copy_from_slice(&buf);
+        width *= 2;
+    }
+}
+
+impl SpectrumListSorter {
+    /// Sorts `original` by `predicate`. pwiz: `SpectrumList_Sorter(inner, predicate, stable)`.
+    pub fn new<P: SorterPredicate>(original: SpectrumListPtr, predicate: &P) -> Result<Self> {
+        let base = SpectrumListWrapper::new(original.clone());
+        let n = original.size();
+        let mut index_map: Vec<usize> = (0..n).collect();
+
+        if n >= 2 {
+            // determine the minimum detail level needed using the first two spectra
+            let id0 = original.spectrum_identity(0)?.clone();
+            let id1 = original.spectrum_identity(1)?.clone();
+            if predicate.less_identity(&id0, &id1).is_none() {
+                let mut detail_level = DetailLevel::InstantMetadata;
+                loop {
+                    let s0 = original.spectrum_with_detail(0, detail_level)?;
+                    let s1 = original.spectrum_with_detail(1, detail_level)?;
+                    if predicate
+                        .less(&predicate.key(&s0)?, &predicate.key(&s1)?)
+                        .is_some()
+                    {
+                        break;
+                    }
+                    if detail_level == DetailLevel::FullData {
+                        return Err(FilterError::runtime(
+                            "[SortPredicate::ctor] indeterminate result at full detail level",
+                        ));
+                    }
+                    detail_level = next_level(detail_level);
+                }
+                let keys = (0..n)
+                    .map(|i| predicate.key(&*original.spectrum_with_detail(i, detail_level)?))
+                    .collect::<Result<Vec<_>>>()?;
+                stable_sort_by_less(&mut index_map, &mut |a, b| {
+                    predicate.less(&keys[a], &keys[b]) == Some(true)
+                });
+            } else {
+                let ids = (0..n)
+                    .map(|i| Ok(original.spectrum_identity(i)?.clone()))
+                    .collect::<Result<Vec<_>>>()?;
+                stable_sort_by_less(&mut index_map, &mut |a, b| {
+                    predicate.less_identity(&ids[a], &ids[b]) == Some(true)
+                });
+            }
+        }
+
+        let mut spectrum_identities = Vec::with_capacity(n);
+        for (i, &orig) in index_map.iter().enumerate() {
+            let mut id = original.spectrum_identity(orig)?.clone();
+            id.index = i;
+            spectrum_identities.push(id);
+        }
+        Ok(SpectrumListSorter {
+            base,
+            spectrum_identities,
+            index_map,
+        })
+    }
+}
+
+impl SpectrumList for SpectrumListSorter {
+    fn size(&self) -> usize {
+        self.index_map.len()
+    }
+
+    fn spectrum_identity(&self, index: usize) -> msc_model::Result<&SpectrumIdentity> {
+        self.spectrum_identities.get(index).ok_or_else(|| {
+            msc_model::Error::OutOfRange(format!(
+                "[SpectrumList_Sorter] index {index} out of range"
+            ))
+        })
+    }
+
+    fn spectrum(&self, index: usize, get_binary_data: bool) -> msc_model::Result<SpectrumPtr> {
+        let original_index = *self.index_map.get(index).ok_or_else(|| {
+            msc_model::Error::OutOfRange(format!(
+                "[SpectrumList_Sorter] index {index} out of range"
+            ))
+        })?;
+        let original = self.base.inner.spectrum(original_index, get_binary_data)?;
+        let mut new_spectrum = (*original).clone();
+        new_spectrum.identity.index = index;
+        Ok(Arc::new(new_spectrum))
+    }
+
+    fn wrapper(&self) -> Option<&SpectrumListWrapper> {
+        Some(&self.base)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_sort_is_stable_and_total() {
+        let keys = [3, 1, 2, 1, 3, 0, 2];
+        let mut v: Vec<usize> = (0..keys.len()).collect();
+        stable_sort_by_less(&mut v, &mut |a, b| keys[a] < keys[b]);
+        assert_eq!(v, vec![5, 1, 3, 2, 6, 0, 4]);
+        // a non-order (always false) leaves the input order
+        let mut v: Vec<usize> = (0..9).collect();
+        stable_sort_by_less(&mut v, &mut |_, _| false);
+        assert_eq!(v, (0..9).collect::<Vec<_>>());
+    }
+}

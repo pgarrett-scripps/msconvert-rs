@@ -6,6 +6,12 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+msc-cli = { path = "../cli-msconvert" }
+msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
 msc-io = { path = "../io" }
+msc-numcodec = { path = "../numcodec" }
 msc-filters = { path = "../filters" }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+quick-xml = "0.41"
+sha1 = "0.11"
