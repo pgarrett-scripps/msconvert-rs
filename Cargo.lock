@@ -2615,6 +2615,7 @@ dependencies = [
  "msc-mzml",
  "msc-mzxml",
  "msc-reader-bruker",
+ "msc-reader-bruker-baf",
  "msc-reader-thermo",
  "msc-text",
 ]
