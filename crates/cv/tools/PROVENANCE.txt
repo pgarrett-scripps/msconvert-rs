@@ -1,0 +1,20 @@
+CV term table provenance (crates/cv/src/generated.rs)
+
+Generator: crates/cv/tools/gen_cv.py (Python 3, stdlib only).
+Input: ProteoWizard commit ed8dc8ae3592fc6e5372a8eeb8acb2332c5ed35d (msconvert 3.0.26121),
+       directory pwiz/data/common, files cv.hpp and cv.cpp (pwiz cvgen output, committed by pwiz),
+       plus psi-ms.obo for has_value_type only.
+Local copy: ~/.cache/msconvert-rs/pwiz/pwiz/data/common (sparse checkout of the commit above).
+Upstream URL: https://github.com/ProteoWizard/pwiz/tree/ed8dc8ae3592fc6e5372a8eeb8acb2332c5ed35d/pwiz/data/common
+
+Vocabularies embedded by pwiz at that commit:
+  psi-ms.obo  data-version 4.1.232 (date 16:01:2026), prefixes MS, PEFF, NCIT
+              origin https://raw.githubusercontent.com/HUPO-PSI/psi-ms-CV/master/psi-ms.obo
+  unit.obo    data-version releases/2026-01-16
+              origin https://raw.githubusercontent.com/bio-ontology-research-group/unit-ontology/master/uo.obo
+  unimod.obo  date 17:06:2025; pwiz version string 2025-06-17 (max date_time_modified);
+              only accession, name and relations are embedded (licence unconfirmed)
+              origin http://www.unimod.org/obo/unimod.obo
+
+SHA-256 of the inputs are in the header of generated.rs. Regenerate with:
+  python3 crates/cv/tools/gen_cv.py ~/.cache/msconvert-rs/pwiz/pwiz/data/common

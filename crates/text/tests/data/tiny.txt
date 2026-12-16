@@ -1,0 +1,504 @@
+msdata:
+  id: urn:lsid:psidev.info:mzML.instanceDocuments.tiny.pwiz
+  version: 1.1.0
+  cvList: 
+    cv:
+      id: MS
+      fullName: Proteomics Standards Initiative Mass Spectrometry Ontology
+      version: 4.1.232
+      URI: https://raw.githubusercontent.com/HUPO-PSI/psi-ms-CV/master/psi-ms.obo
+    cv:
+      id: UO
+      fullName: Unit Ontology
+      version: releases/2026-01-16
+      URI: https://raw.githubusercontent.com/bio-ontology-research-group/unit-ontology/master/uo.obo
+  fileDescription:
+    fileContent:
+      cvParam: MSn spectrum
+      cvParam: centroid spectrum
+    sourceFileList: 
+      sourceFile:
+        id: tiny1.yep
+        name: tiny1.yep
+        location: file://F:/data/Exp01
+        cvParam: Bruker/Agilent YEP format
+        cvParam: SHA-1, 1234567890123456789012345678901234567890
+        cvParam: Bruker/Agilent YEP nativeID format
+      sourceFile:
+        id: tiny.wiff
+        name: tiny.wiff
+        location: file://F:/data/Exp01
+        cvParam: ABI WIFF format
+        cvParam: SHA-1, 2345678901234567890123456789012345678901
+        cvParam: WIFF nativeID format
+      sourceFile:
+        id: sf_parameters
+        name: parameters.par
+        location: file://C:/settings/
+        cvParam: parameter file
+        cvParam: SHA-1, 3456789012345678901234567890123456789012
+        cvParam: no nativeID format
+    contact:
+      cvParam: contact name, William Pennington
+      cvParam: contact affiliation, Higglesworth University
+      cvParam: contact address, 12 Higglesworth Avenue, 12045, HI, USA
+      cvParam: contact URL, http://www.higglesworth.edu/
+      cvParam: contact email, wpennington@higglesworth.edu
+  paramGroupList: 
+    paramGroup:
+      id: CommonMS1SpectrumParams
+      cvParam: MS1 spectrum
+      cvParam: positive scan
+    paramGroup:
+      id: CommonMS2SpectrumParams
+      cvParam: MSn spectrum
+      cvParam: negative scan
+  sampleList: 
+    sample:
+      id: 20090101 - Sample 1
+      name: Sample 1
+  softwareList: 
+    software:
+      id: Bioworks
+      version: 3.3.1 sp1
+      cvParam: Bioworks
+    software:
+      id: pwiz
+      version: 1.0
+      cvParam: ProteoWizard software
+    software:
+      id: CompassXtract
+      version: 2.0.5
+      cvParam: CompassXtract
+  scanSettingsList: 
+    scanSettings:
+      id: tiny scan settings
+      target:
+        cvParam: selected ion m/z, 1000, m/z
+      target:
+        cvParam: selected ion m/z, 1200, m/z
+      sourceFileList: 
+        sourceFile:
+          id: sf_parameters
+          name: parameters.par
+          location: file://C:/settings/
+          cvParam: parameter file
+          cvParam: SHA-1, 3456789012345678901234567890123456789012
+          cvParam: no nativeID format
+  instrumentConfigurationList: 
+    instrumentConfiguration:
+      id: LCQ Deca
+      cvParam: LCQ Deca
+      cvParam: instrument serial number, 23433
+      componentList:
+        source: 
+          order: 1
+          cvParam: nanoelectrospray
+        analyzer: 
+          order: 2
+          cvParam: quadrupole ion trap
+        detector: 
+          order: 3
+          cvParam: electron multiplier
+      softwareRef: CompassXtract
+  dataProcessingList: 
+    dataProcessing:
+      id: CompassXtract processing
+      processingMethod:
+        order: 1
+        softwareRef: CompassXtract
+        cvParam: deisotoping
+        cvParam: charge deconvolution
+        cvParam: peak picking
+  run:
+    id: Experiment 1
+    defaultInstrumentConfigurationRef: LCQ Deca
+    sampleRef: 20090101 - Sample 1
+    startTimeStamp: 2007-06-27T15:23:45.00035
+    defaultSourceFileRef: tiny1.yep
+    spectrumList (5 spectra):
+      dataProcessing:
+        id: pwiz_processing
+        processingMethod:
+          order: 2
+          softwareRef: pwiz
+          cvParam: Conversion to mzML
+      spectrum:
+        index: 0
+        id: scan=19
+        defaultArrayLength: 15
+        referenceableParamGroupRef: CommonMS1SpectrumParams
+        cvParam: ms level, 1
+        cvParam: centroid spectrum
+        cvParam: lowest observed m/z, 400.39, m/z
+        cvParam: highest observed m/z, 1795.56, m/z
+        cvParam: base peak m/z, 445.347, m/z
+        cvParam: base peak intensity, 120053, number of detector counts
+        cvParam: total ion current, 1.66755e07
+        cvParam: no combination
+        scanList:
+          scan:
+            instrumentConfiguration:
+              id: LCQ Deca
+              cvParam: LCQ Deca
+              cvParam: instrument serial number, 23433
+              componentList:
+                source: 
+                  order: 1
+                  cvParam: nanoelectrospray
+                analyzer: 
+                  order: 2
+                  cvParam: quadrupole ion trap
+                detector: 
+                  order: 3
+                  cvParam: electron multiplier
+              softwareRef: CompassXtract
+            cvParam: scan start time, 5.8905, minute
+            cvParam: filter string, + c NSI Full ms [ 400.00-1800.00]
+            cvParam: preset scan configuration, 3
+            scanWindowList: 
+              scanWindow:
+                cvParam: scan window lower limit, 400.0, m/z
+                cvParam: scan window upper limit, 1800.0, m/z
+        binaryDataArray:
+          cvParam: m/z array, m/z
+          dataProcessing:
+            id: CompassXtract processing
+            processingMethod:
+              order: 1
+              softwareRef: CompassXtract
+              cvParam: deisotoping
+              cvParam: charge deconvolution
+              cvParam: peak picking
+          binary: [15] 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 
+        binaryDataArray:
+          cvParam: intensity array, number of detector counts
+          dataProcessing:
+            id: CompassXtract processing
+            processingMethod:
+              order: 1
+              softwareRef: CompassXtract
+              cvParam: deisotoping
+              cvParam: charge deconvolution
+              cvParam: peak picking
+          binary: [15] 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 
+      spectrum:
+        index: 1
+        id: scan=20
+        defaultArrayLength: 10
+        referenceableParamGroupRef: CommonMS2SpectrumParams
+        cvParam: ms level, 2
+        cvParam: profile spectrum
+        cvParam: lowest observed m/z, 320.39, m/z
+        cvParam: highest observed m/z, 1003.56, m/z
+        cvParam: base peak m/z, 456.347, m/z
+        cvParam: base peak intensity, 23433, number of detector counts
+        cvParam: total ion current, 1.66755e07
+        cvParam: no combination
+        scanList:
+          scan:
+            instrumentConfiguration:
+              id: LCQ Deca
+              cvParam: LCQ Deca
+              cvParam: instrument serial number, 23433
+              componentList:
+                source: 
+                  order: 1
+                  cvParam: nanoelectrospray
+                analyzer: 
+                  order: 2
+                  cvParam: quadrupole ion trap
+                detector: 
+                  order: 3
+                  cvParam: electron multiplier
+              softwareRef: CompassXtract
+            cvParam: scan start time, 5.9905, minute
+            cvParam: filter string, + c d Full ms2  445.35@cid35.00 [ 110.00-905.00]
+            cvParam: preset scan configuration, 4
+            scanWindowList: 
+              scanWindow:
+                cvParam: scan window lower limit, 110.0, m/z
+                cvParam: scan window upper limit, 905.0, m/z
+        precursorList: 
+          precursor:
+            spectrumRef: scan=19
+            isolationWindow:
+              cvParam: isolation window target m/z, 445.3, m/z
+              cvParam: isolation window lower offset, 0.5, m/z
+              cvParam: isolation window upper offset, 0.5, m/z
+            selectedIons:
+              selectedIon:
+                cvParam: selected ion m/z, 445.34, m/z
+                cvParam: peak intensity, 120053, number of detector counts
+                cvParam: charge state, 2
+            activation:
+              cvParam: collision-induced dissociation
+              cvParam: collision energy, 35.0, electronvolt
+        binaryDataArray:
+          cvParam: m/z array, m/z
+          dataProcessing:
+            id: CompassXtract processing
+            processingMethod:
+              order: 1
+              softwareRef: CompassXtract
+              cvParam: deisotoping
+              cvParam: charge deconvolution
+              cvParam: peak picking
+          binary: [10] 0 2 4 6 8 10 12 14 16 18 
+        binaryDataArray:
+          cvParam: intensity array, number of detector counts
+          dataProcessing:
+            id: CompassXtract processing
+            processingMethod:
+              order: 1
+              softwareRef: CompassXtract
+              cvParam: deisotoping
+              cvParam: charge deconvolution
+              cvParam: peak picking
+          binary: [10] 20 18 16 14 12 10 8 6 4 2 
+      spectrum:
+        index: 2
+        id: scan=21
+        defaultArrayLength: 0
+        referenceableParamGroupRef: CommonMS1SpectrumParams
+        cvParam: ms level, 1
+        cvParam: centroid spectrum
+        userParam: example, spectrum with no data
+        cvParam: no combination
+        scanList:
+          scan:
+            instrumentConfiguration:
+              id: LCQ Deca
+              cvParam: LCQ Deca
+              cvParam: instrument serial number, 23433
+              componentList:
+                source: 
+                  order: 1
+                  cvParam: nanoelectrospray
+                analyzer: 
+                  order: 2
+                  cvParam: quadrupole ion trap
+                detector: 
+                  order: 3
+                  cvParam: electron multiplier
+              softwareRef: CompassXtract
+        binaryDataArray:
+          cvParam: m/z array, m/z
+        binaryDataArray:
+          cvParam: intensity array, number of detector counts
+      spectrum:
+        index: 3
+        id: scan=22
+        defaultArrayLength: 10
+        referenceableParamGroupRef: CommonMS2SpectrumParams
+        cvParam: ms level, 2
+        cvParam: profile spectrum
+        cvParam: lowest observed m/z, 320.39, m/z
+        cvParam: highest observed m/z, 1003.56, m/z
+        cvParam: base peak m/z, 456.347, m/z
+        cvParam: base peak intensity, 23433, number of detector counts
+        cvParam: total ion current, 1.66755e07
+        cvParam: no combination
+        scanList:
+          scan:
+            instrumentConfiguration:
+              id: LCQ Deca
+              cvParam: LCQ Deca
+              cvParam: instrument serial number, 23433
+              componentList:
+                source: 
+                  order: 1
+                  cvParam: nanoelectrospray
+                analyzer: 
+                  order: 2
+                  cvParam: quadrupole ion trap
+                detector: 
+                  order: 3
+                  cvParam: electron multiplier
+              softwareRef: CompassXtract
+            cvParam: scan start time, 6.5, minute
+            cvParam: filter string, + c d Full ms2  445.35@etd60.00 [ 110.00-905.00]
+            cvParam: preset scan configuration, 4
+            scanWindowList: 
+              scanWindow:
+        precursorList: 
+          precursor:
+            spectrumRef: scan=19
+            isolationWindow:
+              cvParam: isolation window target m/z, 545.3, m/z
+              cvParam: isolation window lower offset, 0.5, m/z
+              cvParam: isolation window upper offset, 0.5, m/z
+            selectedIons:
+              selectedIon:
+                cvParam: selected ion m/z, 545.34, m/z
+                cvParam: peak intensity, 120053, number of detector counts
+                cvParam: charge state, 2
+            activation:
+              cvParam: electron transfer dissociation
+              cvParam: collision-induced dissociation
+              cvParam: collision energy, 60.0, electronvolt
+        binaryDataArray:
+          cvParam: m/z array, m/z
+          dataProcessing:
+            id: CompassXtract processing
+            processingMethod:
+              order: 1
+              softwareRef: CompassXtract
+              cvParam: deisotoping
+              cvParam: charge deconvolution
+              cvParam: peak picking
+          binary: [10] 0 2 4 6 8 10 12 14 16 18 
+        binaryDataArray:
+          cvParam: intensity array, number of detector counts
+          dataProcessing:
+            id: CompassXtract processing
+            processingMethod:
+              order: 1
+              softwareRef: CompassXtract
+              cvParam: deisotoping
+              cvParam: charge deconvolution
+              cvParam: peak picking
+          binary: [10] 20 18 16 14 12 10 8 6 4 2 
+      spectrum:
+        index: 4
+        id: sample=1 period=1 cycle=23 experiment=1
+        spotID: A1,42x42,4242x4242
+        sourceFile:
+          id: tiny.wiff
+          name: tiny.wiff
+          location: file://F:/data/Exp01
+          cvParam: ABI WIFF format
+          cvParam: SHA-1, 2345678901234567890123456789012345678901
+          cvParam: WIFF nativeID format
+        defaultArrayLength: 15
+        referenceableParamGroupRef: CommonMS1SpectrumParams
+        cvParam: ms level, 1
+        cvParam: centroid spectrum
+        cvParam: lowest observed m/z, 142.39, m/z
+        cvParam: highest observed m/z, 942.56, m/z
+        cvParam: base peak m/z, 422.42, m/z
+        cvParam: base peak intensity, 42, number of detector counts
+        cvParam: total ion current, 4200
+        userParam: alternate source file, to test a different nativeID format
+        cvParam: no combination
+        scanList:
+          scan:
+            instrumentConfiguration:
+              id: LCQ Deca
+              cvParam: LCQ Deca
+              cvParam: instrument serial number, 23433
+              componentList:
+                source: 
+                  order: 1
+                  cvParam: nanoelectrospray
+                analyzer: 
+                  order: 2
+                  cvParam: quadrupole ion trap
+                detector: 
+                  order: 3
+                  cvParam: electron multiplier
+              softwareRef: CompassXtract
+            cvParam: scan start time, 42.05, second
+            cvParam: filter string, + c MALDI Full ms [100.00-1000.00]
+            scanWindowList: 
+              scanWindow:
+                cvParam: scan window lower limit, 100.0, m/z
+                cvParam: scan window upper limit, 1000.0, m/z
+        binaryDataArray:
+          cvParam: m/z array, m/z
+          dataProcessing:
+            id: CompassXtract processing
+            processingMethod:
+              order: 1
+              softwareRef: CompassXtract
+              cvParam: deisotoping
+              cvParam: charge deconvolution
+              cvParam: peak picking
+          binary: [15] 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 
+        binaryDataArray:
+          cvParam: intensity array, number of detector counts
+          dataProcessing:
+            id: CompassXtract processing
+            processingMethod:
+              order: 1
+              softwareRef: CompassXtract
+              cvParam: deisotoping
+              cvParam: charge deconvolution
+              cvParam: peak picking
+          binary: [15] 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 
+    chromatogramList (2 chromatograms):
+      dataProcessing:
+        id: pwiz_processing
+        processingMethod:
+          order: 2
+          softwareRef: pwiz
+          cvParam: Conversion to mzML
+      chromatogram:
+        index: 0
+        id: tic
+        defaultArrayLength: 15
+        dataProcessing:
+          id: CompassXtract processing
+          processingMethod:
+            order: 1
+            softwareRef: CompassXtract
+            cvParam: deisotoping
+            cvParam: charge deconvolution
+            cvParam: peak picking
+        cvParam: total ion current chromatogram
+        binaryDataArray:
+          cvParam: time array, second
+          dataProcessing:
+            id: pwiz_processing
+            processingMethod:
+              order: 2
+              softwareRef: pwiz
+              cvParam: Conversion to mzML
+          binary: [15] 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 
+        binaryDataArray:
+          cvParam: intensity array, number of detector counts
+          dataProcessing:
+            id: pwiz_processing
+            processingMethod:
+              order: 2
+              softwareRef: pwiz
+              cvParam: Conversion to mzML
+          binary: [15] 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 
+      chromatogram:
+        index: 1
+        id: sic
+        defaultArrayLength: 10
+        dataProcessing:
+          id: pwiz_processing
+          processingMethod:
+            order: 2
+            softwareRef: pwiz
+            cvParam: Conversion to mzML
+        cvParam: selected ion current chromatogram
+        precursor:
+          spectrumRef: 
+          isolationWindow:
+            cvParam: isolation window target m/z, 456.7, m/z
+          activation:
+            cvParam: collision-induced dissociation
+        product:
+          isolationWindow:
+            cvParam: isolation window target m/z, 678.9, m/z
+        binaryDataArray:
+          cvParam: time array, second
+          dataProcessing:
+            id: pwiz_processing
+            processingMethod:
+              order: 2
+              softwareRef: pwiz
+              cvParam: Conversion to mzML
+          binary: [10] 0 1 2 3 4 5 6 7 8 9 
+        binaryDataArray:
+          cvParam: intensity array, number of detector counts
+          dataProcessing:
+            id: pwiz_processing
+            processingMethod:
+              order: 2
+              softwareRef: pwiz
+              cvParam: Conversion to mzML
+          binary: [10] 10 9 8 7 6 5 4 3 2 1 

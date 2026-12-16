@@ -1,0 +1,14 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+peakPicking [<PickerType> [snr=<minimum signal-to-noise ratio>] [peakSpace=<minimum peak spacing>] [msLevel=<ms_levels>]]
+This filter performs centroiding on spectrawith the selected <ms_levels>, expressed as an int_set.  The value for <PickerType> must be "cwt" or "vendor": when <PickerType> = "vendor", vendor (Windows DLL) code is used if available.  IMPORTANT NOTE: since this filter operates on the raw data through the vendor DLLs, IT MUST BE THE FIRST FILTER IN ANY LIST OF FILTERS when "vendor" is used. The other option for PickerType is "cwt", which uses ProteoWizard's wavelet-based algorithm for performing peak-picking with a wavelet-space signal-to-noise ratio of <signal-to-noise ratio>.
+Defaults:
+ <PickerType> is a low-quality (non-vendor) local maxima algorithm
+ <signal-to-noise ratio> = 1.0
+ <minimum peak spacing> = 0.1
+ <ms_levels> = 1-
+ 
+

@@ -1,0 +1,9 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+mzWindow <mzrange>
+keeps mz/intensity pairs whose m/z values fall within the specified range.
+  <mzrange> is formatted as [mzLow,mzHigh].  For example, in msconvert to retain data in the m/z range 100.1 to 307.5, use --filter "mzWindow [100.1,307.5]" .
+

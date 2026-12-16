@@ -1,0 +1,1 @@
+Invalid command-line: option '--c' is ambiguous and matches '--chromatogramFilter', '--cms1', '--cms2', '--combineIonMobilitySpectra', '--config', '--contactInfo', and '--continueOnError'

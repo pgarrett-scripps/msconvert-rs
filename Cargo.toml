@@ -7,6 +7,16 @@ members = [
     "crates/model",
     "crates/numcodec",
     "crates/cli-msconvert",
+    "crates/io",
+    "crates/mzml",
+    "crates/convert",
+    "crates/filters",
+    "crates/app",
+    "crates/mzxml",
+    "crates/mgf",
+    "crates/ms12",
+    "crates/text",
+    "crates/diff",
 ]
 resolver = "2"
 

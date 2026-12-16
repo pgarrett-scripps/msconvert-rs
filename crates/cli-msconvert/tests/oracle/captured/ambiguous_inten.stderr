@@ -1,0 +1,1 @@
+Invalid command-line: option '--inten' is ambiguous and matches '--inten32', '--inten64', '--intenDelta', '--intenLinear', and '--intenTruncation'

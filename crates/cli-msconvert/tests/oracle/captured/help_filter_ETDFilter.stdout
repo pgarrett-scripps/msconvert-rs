@@ -1,0 +1,13 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+ETDFilter [<removePrecursor> [<removeChargeReduced> [<removeNeutralLoss> [<blanketRemoval> [<matchingTolerance> ]]]]]
+Filters ETD MSn spectrum data points, removing unreacted precursors, charge-reduced precursors, and neutral losses.
+  <removePrecursor> - if "true", remove unreacted precursor (default is "true")
+  <removeChargeReduced> - if "true", remove charge reduced precursor (default is "true")
+  <removeNeutralLoss> - if "true", remove neutral loss species from charge reduced precursor (default is "true")
+  <blanketRemoval> - if "true", remove neutral losses in a charge-scaled 60 Da swath rather than only around known loss species (default is "true")
+  <matchingTolerance> - specify matching tolerance in m/z or ppm (examples: "3.1 mz" (the default) or "2.2 ppm")
+

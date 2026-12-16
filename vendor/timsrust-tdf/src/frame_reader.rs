@@ -177,6 +177,18 @@ impl std::fmt::Debug for NativeIonReader {
         f.debug_struct("NativeIonReader").finish_non_exhaustive()
     }
 }
+fn reader_frame_scan_count(
+    reader: &std::sync::Mutex<sage_plus_tdf::TdfReader>,
+    id: u64,
+) -> Result<usize, FrameReaderError> {
+    reader
+        .lock()
+        .map_err(|_| FrameReaderError::CorruptFrame)?
+        .frame(id)
+        .map(|info| info.scan_count)
+        .ok_or(FrameReaderError::CorruptFrame)
+}
+
 impl Reader<FrameIons> for NativeIonReader {
     type Error = FrameReaderError;
     fn get(&self, index: usize) -> Result<FrameIons, Self::Error> {
@@ -185,6 +197,14 @@ impl Reader<FrameIons> for NativeIonReader {
             .lock()
             .map_err(|_| FrameReaderError::CorruptFrame)?
             .read_frame(index as u64)?;
+        // sage-plus-tdf 0.2 takes the LZF scan count from the frame header and
+        // no longer rejects a mismatch with Frames.NumScans. The previous
+        // reader did; keep rejecting so scans beyond NumScans never receive
+        // extrapolated mobilities.
+        let expected = reader_frame_scan_count(&self.0, index as u64)?;
+        if frame.scan_count() != expected {
+            return Err(FrameReaderError::CorruptFrame);
+        }
         let tof = frame
             .tof_indices
             .into_iter()

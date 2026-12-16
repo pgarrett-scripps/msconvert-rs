@@ -35,11 +35,12 @@ Read this, `docs/CLONE-PLAN.md` and your work-unit brief before writing code.
 - **Heavy work goes through the `ajs` scheduler:** `cargo build`, `cargo test`, `cargo clippy` across crates, conversions of real data, Docker oracle runs. Example:
 
   ```
-  ajs submit --cpu 6 --mem 6G -t 30m -T "msc-model tests" -d "unit tests for model crate, gates S0" --meta est=5m -- cargo test -p msc-model
+  ajs submit --cpu 6 --mem 6G -t 30m -T "msc-model tests" -d "unit tests for model crate, gates S0" --meta est=5m -- bash -lc 'cargo test -p msc-model'
+
   ajs wait <id>; ajs logs <id>
   ```
 
-  Or use the ajs MCP tools (`run_job`, `submit_job`) with title, description and `meta.est`. Declare honest cpu and mem. Never size thread pools from `nproc`; use `$AJS_CPU`.
+  The ajs CLI does not put `cargo` on the job's PATH; wrap commands in `bash -lc '...'`. Or use the ajs MCP tools (`run_job`, `submit_job`) with title, description and `meta.est`. Declare honest cpu and mem. Never size thread pools from `nproc`; use `$AJS_CPU`.
 - **Scratch:** conversion outputs and other scratch go under `~/.cache/msconvert-rs/` (on /home). Never write under `~/Data`; that disk is 97% full. Delete your scratch when done.
 - **Target directories:** each worktree has its own `target/`. Run `cargo clean` in your worktree when your unit is merged or abandoned.
 
@@ -47,11 +48,11 @@ Read this, `docs/CLONE-PLAN.md` and your work-unit brief before writing code.
 
 - **Toolchain:** Rust 1.97, edition 2024, `cargo fmt`, and `cargo clippy -- -D warnings` must pass.
 - **Ported unit tests:** port the pwiz `*Test.cpp` cases for what you implement.
-- **Parity cells:** add your fixture × flags × format cells to the parity manifest and reach tier A. A cell that cannot reach tier A gets an entry in `docs/DIFFERENCES.md` with the measured difference and its cause.
+- **Parity cells:** add your fixture × flags × format cells to the parity manifest and reach tier A. A cell that cannot reach tier A gets an entry in your area's file `docs/differences/<crate-or-unit>.md` (create it; never edit another area's file) with the measured difference and its cause. The coordinator maintains the index in `docs/DIFFERENCES.md`.
 - **Fail closed:** an unsupported mode or input fails with a precise error naming the mode. Never emit output that looks plausible but is unverified.
 - **Terminology:** use the field's standard term (PSI-MS CV names), one term per thing.
 - **Commits:** small and descriptive; end the message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- **Branches:** work on `clone/<stage>-<unit>`, push the branch, never push to main. The coordinator reviews and merges.
+- **Branches:** start from `origin/clone/integration` (the integration line until main is updated), work on `clone/<stage>-<unit>`, push the branch, never push to main. The coordinator reviews and merges into `clone/integration`. When told a dependency changed, `git merge origin/clone/integration`.
 
 ## Definition of done for a unit
 
