@@ -2172,7 +2172,9 @@ dependencies = [
 name = "msc-mgf"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "msc-cv",
+ "msc-diff",
  "msc-io",
  "msc-model",
  "msc-numcodec",
