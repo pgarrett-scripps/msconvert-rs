@@ -16,9 +16,10 @@ pub fn readers() -> ReaderList {
     // BTDX: S5
     list.push(Box::new(msc_hdf5fmt::ReaderMzMLb));
     list.push(Box::new(msc_hdf5fmt::ReaderMz5));
-    // vendor readers: S4 (Agilent to come)
+    // vendor readers: S4
     list.push(Box::new(msc_reader_sciex::ReaderABI));
     list.push(Box::new(msc_reader_sciex::ReaderABIWiff2));
+    list.push(Box::new(msc_reader_agilent::ReaderAgilent));
     list.push(Box::new(msc_reader_shimadzu::ReaderShimadzu));
     list.push(Box::new(msc_reader_thermo::ReaderThermo));
     msc_reader_waters::register_lockmass_downcast();
@@ -32,6 +33,7 @@ pub fn readers() -> ReaderList {
 /// `peakPicking vendor` lists (pwiz `SpectrumList_PeakPicker` dynamic_casts),
 /// one line per vendor reader crate.
 fn register_vendor_centroiding() {
+    msc_reader_agilent::register_vendor_centroiding();
     msc_reader_sciex::register_vendor_centroiding();
     msc_reader_shimadzu::register_vendor_centroiding();
     msc_reader_thermo::register_vendor_centroiding();

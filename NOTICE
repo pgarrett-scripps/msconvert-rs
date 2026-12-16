@@ -55,3 +55,6 @@ repository, commit and SPDX licence.
 - crates/reader-waters: depends on openreadout-waters 0.4.0 (https://github.com/openreadout/openreadout, MIT OR Apache-2.0);
   src/raw.rs adapts its point decoding (dataset.rs spectrum_at/raw_pairs) and _CHROMS.INF parsing (layout.rs
   parse_chroms) at commit 45d84ad9, Copyright (c) 2026 The OpenReadout Authors
+- crates/reader-agilent: depends on openreadout-agilent-ms 0.4.0 and openreadout-core 0.4.0
+  (https://github.com/openreadout/openreadout, MIT OR Apache-2.0); the quadrupole profile m/z grid in
+  src/data.rs follows its AgilentDataset::quad_profile

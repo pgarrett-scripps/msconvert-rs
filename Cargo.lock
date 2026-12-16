@@ -2648,6 +2648,7 @@ dependencies = [
  "msc-ms12",
  "msc-mzml",
  "msc-mzxml",
+ "msc-reader-agilent",
  "msc-reader-bruker",
  "msc-reader-bruker-baf",
  "msc-reader-sciex",

@@ -28,3 +28,4 @@ msc-reader-bruker-baf = { path = "../reader-bruker-baf" }
 msc-reader-sciex = { path = "../reader-sciex" }
 msc-reader-shimadzu = { path = "../reader-shimadzu" }
 msc-reader-waters = { path = "../reader-waters" }
+msc-reader-agilent = { path = "../reader-agilent" }
