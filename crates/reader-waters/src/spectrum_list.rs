@@ -280,6 +280,17 @@ impl SpectrumListWaters {
                 ie.identity.id
             )));
         }
+        // pwiz hands ion-mobility profile spectra to its own peak picker. Its local-maximum
+        // picker depends on exact m/z spacing, and the drift-bin m/z here differ from MassLynx
+        // by up to 2 single-precision ulps (2.0e-7 relative, about 35% of points on
+        // HDMSe_Short_noLM.raw): the vendor computes them from the time-of-flight index by a
+        // rule not reconstructed (docs/differences/reader-waters.md). Fail closed.
+        if ms_levels_to_centroid(ms_level) && is_profile && ie.block.is_some() {
+            return Err(runtime(format!(
+                "[SpectrumList_Waters] peak picking of Waters ion-mobility (drift-bin) spectra is not supported: their m/z differ from MassLynx by up to 2e-7 relative, which changes the picked peaks (spectrum \"{}\")",
+                ie.identity.id
+            )));
+        }
 
         // the following metadata values are only set for profile data
         match ie.block {
