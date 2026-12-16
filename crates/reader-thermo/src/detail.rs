@@ -355,98 +355,42 @@ pub fn translate_as_instrument_model(t: InstrumentModelType) -> CVID {
     }
 }
 
-/// Extra model strings observed in RAW InstID blocks that are not PSI-MS names or synonyms.
-const MODEL_ALIASES: &[(InstrumentModelType, &str)] = &[
-    (M::LTQ_Orbitrap_Velos_Pro, "LTQ Orbitrap Velos Pro"),
-    (M::LTQ_Velos_Plus, "LTQ Velos Plus"),
-    (M::Velos_Pro, "LTQ Velos Pro"),
-    (M::TSQ_Vantage_Standard, "TSQ Vantage Standard"),
-    (M::TSQ_Vantage_EMR, "TSQ Vantage EMR"),
-    (M::TSQ_Vantage_AM, "TSQ Vantage AM"),
-    (M::Orbitrap_Exploris_GC, "Orbitrap Exploris GC"),
-    (M::Orbitrap_GC, "Orbitrap GC"),
-    (M::Q_Exactive_GC_Orbitrap, "Q Exactive GC"),
-    (M::Delta_Plus_XP, "Delta Plus XP"),
-    (M::Delta_Plus_Advantage, "Delta Plus Advantage"),
-    (M::DeltaPlus_IRMS, "DeltaPlus"),
-    (M::Neptune, "Neptune"),
-    (M::Triton, "Triton"),
-    (M::Tempus_TOF, "Tempus TOF"),
-    (M::Trace_DSQ, "Trace DSQ"),
-];
-
-fn normalize(name: &str) -> String {
-    name.chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .map(|c| c.to_ascii_uppercase())
-        .collect()
-}
-
-/// Model names a type is known by: its PSI-MS term name, the term's exact synonyms and
-/// [`MODEL_ALIASES`], all normalized.
-fn model_names(t: InstrumentModelType) -> Vec<String> {
-    let info = cv_term_info(translate_as_instrument_model(t));
-    let mut names = vec![normalize(info.name)];
-    names.extend(info.exact_synonyms.iter().map(|s| normalize(s)));
-    names.extend(
-        MODEL_ALIASES
-            .iter()
-            .filter(|(m, _)| *m == t)
-            .map(|(_, s)| normalize(s)),
-    );
-    names
-}
+/// InstID model strings observed in fixtures that are not a PSI-MS term name or synonym.
+const MODEL_ALIASES: &[(InstrumentModelType, &str)] =
+    &[(M::Q_Exactive_HF, "Q Exactive HF Orbitrap")];
 
 /// Instrument model from an InstID model string (pwiz vendor_api `parseInstrumentModelType`,
-/// reimplemented).
+/// reimplemented; consumer-side, not ported).
 ///
-/// The normalized string (ASCII letters and digits, upper case) must equal a known name of
-/// exactly one type, or start with one (the longest known name wins), as in
-/// "Q Exactive HF Orbitrap" for Q Exactive HF. Types sharing a PSI-MS term (TSQ Vantage,
-/// Orbitrap GC) are only matched through their own aliases. Anything else is `Unknown`.
+/// The string must equal the PSI-MS term name or an exact synonym of exactly one model type,
+/// or a string listed in [`MODEL_ALIASES`]. Types sharing a term (TSQ Vantage variants, Orbitrap
+/// GC) are not matched by name. Anything else is `Unknown`, which gives pwiz's unknown-instrument
+/// behaviour ("Thermo Electron instrument model", an "instrument model" userParam, and an error
+/// with `unknownInstrumentIsError`).
 pub fn parse_instrument_model_type(model: &str) -> InstrumentModelType {
-    let wanted = normalize(model);
-    if wanted.is_empty() {
+    if model.is_empty() {
         return M::Unknown;
+    }
+    if let Some((t, _)) = MODEL_ALIASES.iter().find(|(_, s)| *s == model) {
+        return *t;
     }
     let shared = |t: InstrumentModelType| {
         matches!(
             t,
-            M::TSQ_Vantage_Standard
-                | M::TSQ_Vantage_EMR
-                | M::TSQ_Vantage_AM
-                | M::Orbitrap_GC
-                | M::Orbitrap_Exploris_480
+            M::TSQ_Vantage_Standard | M::TSQ_Vantage_EMR | M::TSQ_Vantage_AM | M::Orbitrap_GC
         )
     };
-    let mut best: Option<(usize, InstrumentModelType)> = None;
-    for &t in ALL_MODELS {
-        let names: Vec<String> = if shared(t) {
-            let mut v: Vec<String> = MODEL_ALIASES
-                .iter()
-                .filter(|(m, _)| *m == t)
-                .map(|(_, s)| normalize(s))
-                .collect();
-            if t == M::Orbitrap_Exploris_480 {
-                v.push(normalize("Orbitrap Exploris 480"));
+    let mut found = None;
+    for &t in ALL_MODELS.iter().filter(|&&t| !shared(t)) {
+        let info = cv_term_info(translate_as_instrument_model(t));
+        if info.name == model || info.exact_synonyms.contains(&model) {
+            if found.is_some_and(|f| f != t) {
+                return M::Unknown;
             }
-            v
-        } else {
-            model_names(t)
-        };
-        for n in names {
-            if n.is_empty() {
-                continue;
-            }
-            if n == wanted {
-                return t;
-            }
-            if wanted.starts_with(&n) && best.is_none_or(|(len, _)| n.len() > len) {
-                best = Some((n.len(), t));
-            }
+            found = Some(t);
         }
     }
-    best.map(|(_, t)| t).unwrap_or(M::Unknown)
+    found.unwrap_or(M::Unknown)
 }
 
 /// Families the instrument configuration templates and analyzer translation distinguish.
@@ -860,7 +804,7 @@ mod tests {
     fn model_strings_seen_in_raw_files() {
         for (s, m) in [
             ("Q Exactive HF Orbitrap", M::Q_Exactive_HF),
-            ("Q Exactive Plus Orbitrap", M::Q_Exactive_Plus),
+            ("Q Exactive Plus Orbitrap", M::Unknown),
             ("Orbitrap Velos Pro", M::LTQ_Orbitrap_Velos_Pro),
             ("LTQ Velos", M::LTQ_Velos),
             ("Stellar", M::Stellar),
@@ -870,6 +814,7 @@ mod tests {
             ("Orbitrap Astral", M::Orbitrap_Astral),
             ("", M::Unknown),
             ("Dionex.PumpNCS3500RS", M::Unknown),
+            ("orbitrap fusion", M::Unknown),
         ] {
             assert_eq!(parse_instrument_model_type(s), m, "{s}");
         }

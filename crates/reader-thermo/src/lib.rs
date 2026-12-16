@@ -83,10 +83,12 @@ impl Reader for ReaderThermo {
 /// pwiz `Reader_Thermo::read`.
 pub fn read_raw(filename: &str, config: &ReaderConfig) -> IoResult<MSData> {
     let rawfile = Arc::new(RawFile::open(Path::new(filename))?);
-    if rawfile.number_of_controllers_of_type(ControllerType::Pda) > 0 {
-        return Err(IoError::Unsupported(
-            "[Reader_Thermo] Thermo PDA controllers are not supported: their spectra and absorption chromatograms cannot be read".into(),
-        ));
+    let other =
+        rawfile.controllers.len() - rawfile.number_of_controllers_of_type(ControllerType::Ms);
+    if other > 0 {
+        eprintln!(
+            "[Reader_Thermo] warning: {other} non-MS controller(s) not read; pwiz may write pump pressure, UV or CAD chromatograms for them that are missing here"
+        );
     }
     let mut sl = SpectrumListThermo::new(rawfile.clone(), config)?;
     let mut cl = ChromatogramListThermo::new(rawfile.clone(), config)?;

@@ -162,9 +162,9 @@ impl SpectrumListThermo {
                     "[SpectrumList_Thermo::createIndex] scan {scan}: {scan_type:?} scans are not supported"
                 )));
             }
-            if scan_type == ScanType::Sim && raw.raw.version >= 66 {
+            if scan_type == ScanType::Sim {
                 return Err(msc_io::Error::Unsupported(format!(
-                    "[SpectrumList_Thermo::createIndex] scan {scan}: SIM scans of RAW format 66 are not supported (sage-plus-raw reads only one scan range per format-66 event, so SIM windows and chromatograms cannot be verified)"
+                    "[SpectrumList_Thermo::createIndex] scan {scan}: SIM scans are not supported (no fixture verifies their scan ranges, arrays or SIM chromatograms; the only SIM fixture does not decode)"
                 )));
             }
             self.spectra_by_ms_order[(ms_order + 3) as usize] += 1;
@@ -494,10 +494,15 @@ impl SpectrumListThermo {
         scan: &mut Scan,
     ) -> Result<()> {
         let precursor_count = scan_info.precursors.len();
-        // check if multiple fill data exists for this scan; a value the pwiz parser cannot read
-        // (the oracle writes no MultiFillTime for "IT=15;15;15;15") gives no fill times
-        let fill_times = get_multi_fill_times(&scan_info.trailer_string("Multi Inject Info:"))
-            .unwrap_or_default();
+        // check if multiple fill data exists for this scan
+        let multi_fill = scan_info.trailer_string("Multi Inject Info:");
+        let fill_times = match get_multi_fill_times(&multi_fill) {
+            Ok(t) => t,
+            // the one unreadable form observed (FT-HCD-MSX: "IT=15;15;15;15"); the oracle
+            // writes no MultiFillTime for it
+            Err(_) if is_semicolon_fill_times(&multi_fill) => Vec::new(),
+            Err(e) => return Err(runtime(e)),
+        };
         let add_multi_fill = !fill_times.is_empty() && fill_times.len() == precursor_count;
         let mut fill_time_itr = fill_times.iter();
 
@@ -641,7 +646,9 @@ impl SpectrumListThermo {
                         .isolation_width_from_method(scan_segment, scan_event)
                         / 2.0;
                     if isolation_width == 0.0 {
-                        isolation_width = precursor_info.isolation_width / 2.0;
+                        return Err(runtime(format!(
+                            "[SpectrumList_Thermo] no \"{tag}\" trailer value and no isolation width in the instrument method; the isolation window cannot be verified"
+                        )));
                     }
                 }
                 let isolation_mz = ie.isolation_mz;
@@ -1004,6 +1011,14 @@ impl SpectrumListThermo {
     }
 }
 
+/// "IT=a;b;c" with numeric fields, the Multi Inject Info form pwiz's parser cannot read.
+fn is_semicolon_fill_times(v: &str) -> bool {
+    let Some(rest) = v.trim().strip_prefix("IT=") else {
+        return false;
+    };
+    rest.contains(';') && rest.split(';').all(|f| f.trim().parse::<f64>().is_ok())
+}
+
 /// pwiz `getMultiFillTimes`: fill times from a "Multi Inject Info:" value such as
 /// "IT=12.3,12.3"; empty for a blank value.
 pub fn get_multi_fill_times(multi_fill: &str) -> std::result::Result<Vec<f64>, String> {
@@ -1099,6 +1114,9 @@ mod tests {
             vec![12.3, 12.3]
         );
         assert!(get_multi_fill_times("IT=15;15;15;15 ").is_err());
+        assert!(is_semicolon_fill_times("IT=15;15;15;15 "));
+        assert!(!is_semicolon_fill_times("IT=15 "));
+        assert!(!is_semicolon_fill_times("IT=1;x"));
     }
 
     #[test]

@@ -1,24 +1,27 @@
 //! Reads the pwiz Reader_Thermo test RAW files (when the pwiz checkout is present) and checks
 //! values taken from the oracle's conversion of the same files.
+//!
+//! The RAW files are not in the repository, so these tests are ignored by default; run them
+//! with `cargo test -p msc-reader-thermo -- --ignored`. A missing fixture then fails the test.
 
 use msc_io::{Reader, ReaderConfig};
 use msc_model::*;
 use msc_reader_thermo::ReaderThermo;
 use std::path::PathBuf;
 
-fn fixture(name: &str) -> Option<String> {
-    let home = std::env::var_os("HOME")?;
+fn fixture(name: &str) -> String {
+    let home = std::env::var_os("HOME").expect("HOME");
     let p = PathBuf::from(home).join(format!(
         ".cache/msconvert-rs/pwiz/pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/{name}"
     ));
-    p.exists().then(|| p.to_string_lossy().into_owned())
+    assert!(p.exists(), "fixture missing: {}", p.display());
+    p.to_string_lossy().into_owned()
 }
 
 #[test]
+#[ignore = "needs the pwiz Thermo test RAW files under ~/.cache/msconvert-rs/pwiz"]
 fn bsa_ft_hcd_matches_oracle() {
-    let Some(path) = fixture("BSA-FT-HCD.raw") else {
-        return;
-    };
+    let path = fixture("BSA-FT-HCD.raw");
     let msd = ReaderThermo
         .read(&path, &[], 0, &ReaderConfig::default())
         .unwrap();
@@ -51,49 +54,23 @@ fn bsa_ft_hcd_matches_oracle() {
 }
 
 #[test]
-fn sps_ms3_precursors() {
-    let Some(path) = fixture("IT-HCD-SPS.raw") else {
-        return;
-    };
-    let msd = ReaderThermo
-        .read(&path, &[], 0, &ReaderConfig::default())
-        .unwrap();
-    let s = msd
-        .run
-        .spectrum_list_ptr
-        .clone()
-        .unwrap()
-        .spectrum(0, true)
-        .unwrap();
-    let targets: Vec<String> = s
-        .precursors
-        .iter()
-        .map(|p| {
-            p.isolation_window
-                .cv_param(MS_isolation_window_target_m_z)
-                .value
-        })
-        .collect();
-    assert_eq!(
-        targets,
-        [
-            "996.46",
-            "833.4",
-            "734.33",
-            "677.309997558594",
-            "599.765014648438"
-        ]
-    );
-    assert_eq!(s.default_array_length, 3984);
-}
-
-#[test]
-fn source_cid_fails_closed() {
-    let Some(path) = fixture("source_cid_test_3scans.raw") else {
-        return;
-    };
+#[ignore = "needs the pwiz Thermo test RAW files under ~/.cache/msconvert-rs/pwiz"]
+fn ion_trap_profile_and_turbo_fail_closed() {
+    let path = fixture("IT-HCD-SPS.raw");
     let err = ReaderThermo
         .read(&path, &[], 0, &ReaderConfig::default())
         .unwrap_err();
-    assert!(err.to_string().contains("source CID"), "{err}");
+    assert!(err.to_string().contains("turbo"), "{err}");
+}
+
+#[test]
+#[ignore = "needs the pwiz Thermo test RAW files under ~/.cache/msconvert-rs/pwiz"]
+fn source_cid_fails_closed() {
+    let path = fixture("source_cid_test_3scans.raw");
+    let err = ReaderThermo
+        .read(&path, &[], 0, &ReaderConfig::default())
+        .unwrap_err();
+    // scan 1 is a turbo scan; scans 2 and 3 have source CID on
+    let msg = err.to_string();
+    assert!(msg.contains("turbo") || msg.contains("source CID"), "{msg}");
 }

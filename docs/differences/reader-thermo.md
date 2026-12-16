@@ -35,43 +35,65 @@ Not run: local-thermo-astral-dia (no cached oracle output).
 
 ## Differences and gaps
 
+Principle: anything not verified against an oracle fixture fails closed with a precise error.
+
 - **Chromatograms of non-MS controllers are not produced.** pwiz writes "Pump Pressure n", "UV n"
-  and "CAD n" chromatograms from A/D card, analog and UV controllers. sage-plus-raw reads only
-  the MS controller, so these are missing (qehf-dda and lumos-dda: 2 each). Spectra are
+  and "CAD n" chromatograms from non-MS controllers. sage-plus-raw reads only the MS controller,
+  so these are missing (qehf-dda and lumos-dda: 2 each) and a warning is printed. Spectra are
   unaffected.
 - **Fails closed** (precise error, no output) on:
   - TSQ/SRM flat-peak scan data, SRM/CRM/Q1/Q3 scan types, SRM chromatograms.
-  - PDA controllers (pwiz writes their spectra and an absorption chromatogram).
-  - Multiple MS controllers.
-  - Supplemental activation (a reaction without precursor m/z: EThcD, ETciD) and activation
-    codes other than CID, MPD, ECD, PQD, ETD and HCD.
+  - Controller device types other than 0 (MS), 2 (pump pressure; qehf-dda, lumos-dda) and 4
+    (pumps without oracle chromatograms; hcdot-phospho). pwiz's ControllerType and Thermo's Device
+    numbering disagree on UV and PDA, so 1 and 3 are not guessed. More than one MS controller, or
+    a run header chosen by sage-plus-raw that is not the single type-0 controller's.
+  - Reaction words other than the verified 1 (CID), 9 (ETD) and 11 (HCD), including every even
+    word (flag bit 0 unobserved); a word that disagrees with sage-plus-raw's
+    `qualified_activation()` or with the preamble's electron-transfer flag.
+  - Supplemental activation (a reaction without precursor m/z: EThcD, ETciD) and nonzero
+    reaction flags.
+  - MSn above MS2 without SPS; SPS scans whose first SPS mass is not the MSn-1 reaction m/z
+    (within the trailer's 0.005 rounding).
+  - A precursor with no `MSn Isolation Width:` trailer value and no method isolation width.
   - Neutral loss, neutral gain and parent scans (MS order not readable).
   - RAW format versions other than 64-66.
-  - Source CID switched on (preamble byte 8) without a readable energy: sage-plus-raw does not
-    expose the event's source fragmentation values (source_cid_test_3scans: oracle sid=10.00 and
-    20.00).
-  - SIM scans of format 66 (sage-plus-raw exposes one scan range per format-66 event) and SIM
-    scans that do not decode (all 14 SIM scans of the LTQ Velos fixture, format 64).
-  - Vendor centroiding of a profile scan without a stored centroid list (ion trap): RawFileReader
-    centroids those itself.
+  - Source CID (preamble byte 8) and turbo scan rate (byte 9) switched on: both read from one
+    fixture only, and sage-plus-raw does not expose the source CID energy
+    (source_cid_test_3scans: oracle sid=10.00 and 20.00).
+  - All SIM scans and SIM chromatograms: the only SIM fixture (LTQ Velos, format 64) does not
+    decode, so no SIM output is verified. To be re-enabled when sage-plus-raw decodes it.
+  - Profile scans without a decoded profile packet, and an unreadable profile/centroid byte.
+  - Ion-trap profile scans (no calibration coefficients): sage-plus-raw places bin `b` at
+    `first_value + b * step`, but the instrument's own scan-index base peak and the oracle both put
+    it at `first_value + (b + 1) * step` (IT-HCD-SPS scan 1: index base peak 562.25, maximum bin
+    at 562.125 in sage-plus-raw, 562.25 in pwiz; scan 3: 451.52 vs 451.50). Treated as a
+    sage-plus-raw bin-position defect and reported upstream, not patched locally.
+  - Vendor centroiding of a profile scan without a stored centroid list (ion trap).
+  - "Multi Inject Info:" values pwiz cannot parse, except the observed `IT=a;b;c` form
+    (FT-HCD-MSX), which gives no MultiFillTime as in the oracle.
+- **Output atomicity:** errors raised while writing spectra leave no output file: the driver
+  writes to a temporary file and renames it on success (crates/convert/src/output.rs). The
+  exception is an output name too long for a temporary name, which pwiz also writes in place.
+- **Consumer-side parse pending upstream API** (sage-plus-raw 0.2.0 does not expose these, so
+  `src/raw.rs` reads them from fixed offsets found by black-box study):
+  - Controller table: located by searching the file head for the controllers' addresses.
+  - Filter mass precision: u32 at run header + 7404.
+  - InstID block (name, model, serial number, software version) at run header + 7576.
+  - Reaction activation words 1, 9 and 11 (above).
 - **Reimplemented from observation, not ported** (vendor_api is not opened):
-  - Instrument model parsing: model string matched against PSI-MS term names, synonyms and
-    observed strings (exact, then longest prefix). An unmatched string gives "Thermo Electron
-    instrument model" plus an "instrument model" userParam, as pwiz does for an unknown model;
-    pwiz may recognise strings this table does not.
-  - Filter strings: tokens for analyzer, polarity, data type, ionization, `sid=`, `t`, `d`, `cv=`,
-    scan type, `msx`, MS order, precursors with activation and energy, and scan ranges. Tokens
-    whose source is unknown (enhanced `E`, wideband `w`, ultra `u`, `lock`, and others) are never
-    written, so a file using them gives a different filter string.
-  - Profile arrays include the zero-intensity points RawFileReader adds (see `pad_profile`), and
-    ion-trap profile bins sit one step higher than sage-plus-raw's bin positions.
+  - Instrument model: the InstID model string (then name) must equal a PSI-MS term name or exact
+    synonym, or a listed alias ("Q Exactive HF Orbitrap"). Anything else is pwiz's unknown
+    instrument ("Thermo Electron instrument model" plus an "instrument model" userParam; an error
+    with `unknownInstrumentIsError`).
+  - Filter strings: tokens for analyzer, polarity, data type, ionization, `d`, `cv=`, scan type,
+    `msx`, MS order, precursors with activation and energy, and scan ranges. Tokens whose source
+    is unknown (enhanced `E`, wideband `w`, ultra `u`, `lock`, and others) are never written, so a
+    file using them gives a different filter string.
+  - Profile arrays include the zero-intensity points RawFileReader adds (see `pad_profile`).
   - The primary precursor's isolation width without an `MSn Isolation Width:` trailer value
     comes from the instrument method's "Isolation Width:" for the scan event (LTQ Velos).
-  - Precursor charge is reported for MS2 only (the oracle reports none for MS3 even when the
+  - Precursor charge is reported for MS2 only (the oracle reports none for SPS MS3 even when the
     trailer has one).
-  - "Multi Inject Info:" values that pwiz's parser cannot read (`IT=15;15;15;15`) give no
-    MultiFillTime, as in the oracle.
-  - Negative-polarity SIM chromatogram ids use the prefix "- " (not observed).
 - **`adjustUnknownTimeZonesToHostTimeZone`** has no effect: the start time stamp is the file's
   local creation time marked `Z`, which is what the oracle writes on its UTC host.
 - **`ignoreZeroIntensityPoints`** is not used by pwiz's Thermo reader and has no effect here

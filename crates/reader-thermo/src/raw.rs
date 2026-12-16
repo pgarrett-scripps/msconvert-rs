@@ -21,16 +21,14 @@ use std::sync::Mutex;
 /// pwiz vendor_api `ControllerType`, numbered as in the RAW controller table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControllerType {
-    /// Mass spectrometer.
-    Ms = 0,
-    /// Analog input.
-    Analog = 1,
-    /// A/D card.
-    AdCard = 2,
-    /// Photodiode array detector.
-    Pda = 3,
-    /// UV detector.
-    Uv = 4,
+    /// Mass spectrometer (table type 0).
+    Ms,
+    /// Table type 2: pump pressure controllers in the qehf-dda and lumos-dda fixtures, for
+    /// which the oracle writes "Pump Pressure n" chromatograms.
+    Type2,
+    /// Table type 4: pump controllers in the hcdot-phospho fixture, for which the oracle writes
+    /// no spectra and no chromatograms.
+    Type4,
 }
 
 /// One entry of the RAW controller table.
@@ -278,14 +276,27 @@ impl RawFile {
     pub fn mass_list(&self, scan: u32, centroid: bool) -> Result<(Vec<f64>, Vec<f64>)> {
         let idx = self.idx(scan)? as u32;
         let event = self.event(scan)?;
-        let profile_scan = event.preamble.scan_mode() == Some(sage_plus_raw::ScanMode::Profile);
+        let profile_scan = match event.preamble.scan_mode() {
+            Some(sage_plus_raw::ScanMode::Profile) => true,
+            Some(sage_plus_raw::ScanMode::Centroid) => false,
+            None => {
+                return Err(Error::Unsupported(format!(
+                    "[Reader_Thermo] scan {scan}: unreadable profile/centroid byte in the scan event"
+                )));
+            }
+        };
         self.with_source(|src| {
             if profile_scan {
                 let packet = self
                     .raw
                     .read_scan(src, scan)
                     .map_err(|e| raw_error(&format!("scan {scan}"), e))?;
-                if let Some(profile) = &packet.profile {
+                let Some(profile) = &packet.profile else {
+                    return Err(Error::Unsupported(format!(
+                        "[Reader_Thermo] scan {scan}: profile scan without a decoded profile packet"
+                    )));
+                };
+                {
                     if !centroid {
                         return pad_profile(profile, &event.coefficients, scan);
                     }
@@ -397,9 +408,8 @@ fn read_inst_id(f: &mut BufReader<File>, pos: u64) -> Result<InstrumentData> {
 
 /// The controller table in RawFileInfo: 16-byte entries (u32 device type, u32 controller
 /// index, u64 run header address) whose addresses sage-plus-raw reads as `run_header_addrs`.
-/// Located by matching those addresses in the file head. Device types observed: 0 for the MS
-/// controller, 2 for pump pressure controllers (the oracle names their chromatograms "Pump
-/// Pressure n", which pwiz does for A/D card controllers).
+/// Located by matching those addresses in the file head (consumer-side parse pending an
+/// upstream API). See [`ControllerType`] for the accepted types.
 fn read_controller_table(f: &mut BufReader<File>, raw: &RawFileReader) -> Result<Vec<Controller>> {
     let addrs: Vec<u64> = raw
         .raw_file_info
@@ -434,28 +444,43 @@ fn read_controller_table(f: &mut BufReader<File>, raw: &RawFileReader) -> Result
         p += 1;
     }
     let p = found.ok_or_else(|| malformed("[Reader_Thermo] cannot locate the controller table"))?;
-    Ok(addrs
+    // Only the table types seen in oracle fixtures are accepted: the type numbering differs
+    // between pwiz's ControllerType and Thermo's Device enumerations for UV and PDA.
+    let mut out = Vec::with_capacity(addrs.len());
+    for (k, &addr) in addrs.iter().enumerate() {
+        let type_ = match u32_at(p + 16 * k - 8) {
+            0 => ControllerType::Ms,
+            2 => ControllerType::Type2,
+            4 => ControllerType::Type4,
+            t => {
+                return Err(Error::Unsupported(format!(
+                    "[Reader_Thermo] controller {k} has device type {t}, which no verified fixture has (only 0, 2 and 4 are read)"
+                )));
+            }
+        };
+        out.push(Controller { type_, addr });
+    }
+    let ms: Vec<&Controller> = out
         .iter()
-        .enumerate()
-        .map(|(k, &addr)| Controller {
-            type_: match u32_at(p + 16 * k - 8) {
-                0 => ControllerType::Ms,
-                1 => ControllerType::Analog,
-                2 => ControllerType::AdCard,
-                3 => ControllerType::Pda,
-                _ => ControllerType::Uv,
-            },
-            addr,
-        })
-        .collect())
+        .filter(|c| c.type_ == ControllerType::Ms)
+        .collect();
+    if ms.len() != 1 || ms[0].addr != raw.run_header.own_addr {
+        return Err(Error::Unsupported(format!(
+            "[Reader_Thermo] {} MS controllers, or sage-plus-raw chose a run header (0x{:x}) other than the MS controller's; only files with one MS controller are read",
+            ms.len(),
+            raw.run_header.own_addr
+        )));
+    }
+    Ok(out)
 }
 
 /// Profile signal as RawFileReader returns it: every stored bin, plus zero-intensity bins
 /// around each signal chunk. Observed against the oracle:
 ///
-/// - Positions: an FT scan's bin `b` is at `freq_to_mz(first_value + b * step) + fudge`; an
-///   ion-trap scan (no calibration coefficients) reports bin `b` at `first_value + (b + 1) *
-///   step`. Below, `q` is that position index (`b` for FT, `b + 1` for ion trap).
+/// - Positions: an FT scan's bin `q` is at `freq_to_mz(first_value + q * step) + fudge`.
+/// - Ion-trap profile scans (no calibration coefficients) are refused: sage-plus-raw places
+///   their bins one step below where both the oracle and the instrument's own scan-header base
+///   peak put them (reported upstream).
 /// - Zero bins: four before and four after every chunk (fewer where chunks are closer), and
 ///   `q` 1-4 and `nbins-3..=nbins` at the ends of the scan range, all where there is no signal.
 /// - A zero bin takes the m/z correction ("fudge") of the next chunk at or after it, or of the
@@ -470,18 +495,22 @@ pub fn pad_profile(
     if chunks.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let shift: i64 = if coefficients.is_empty() { 1 } else { 0 };
+    if coefficients.is_empty() {
+        return Err(Error::Unsupported(format!(
+            "[Reader_Thermo] scan {scan}: ion-trap profile data is not supported (sage-plus-raw bin positions are one step off the instrument's base peak)"
+        )));
+    }
     let mut bins: BTreeMap<i64, (f64, usize)> = BTreeMap::new(); // q -> (intensity, chunk for fudge)
     for (ci, c) in chunks.iter().enumerate() {
         for (i, &v) in c.signal.iter().enumerate() {
-            bins.insert(c.first_bin as i64 + i as i64 + shift, (v as f64, ci));
+            bins.insert(c.first_bin as i64 + i as i64, (v as f64, ci));
         }
     }
     let nbins = profile.nbins as i64;
     let mut zeros: Vec<i64> = Vec::new();
     zeros.extend(1..=4);
     zeros.extend(nbins - 3..=nbins);
-    let starts: Vec<i64> = chunks.iter().map(|c| c.first_bin as i64 + shift).collect();
+    let starts: Vec<i64> = chunks.iter().map(|c| c.first_bin as i64).collect();
     for (c, &first) in chunks.iter().zip(&starts) {
         let last = first + c.signal.len() as i64 - 1;
         zeros.extend(first - 4..first);
@@ -550,19 +579,17 @@ pub fn scan_type(event: &ScanEvent, scan: u32) -> Result<ScanType> {
     })
 }
 
-/// Thermo activation code of a reaction (the reaction word holds `code << 1 | flag`; codes
-/// observed against oracle filter strings: 0 CID, 4 ETD, 5 HCD), as pwiz activation flags.
+/// Activation of a reaction word (consumer-side parse pending an upstream API). Only the
+/// words verified against oracle fixtures are read: 1 CID (LTQ Velos, IT-HCD-SPS), 9 ETD
+/// (BSA-FT-ETD), 11 HCD (BSA-FT-HCD and others).
 fn reaction_activation(word: u32, scan: u32) -> Result<(u32, &'static str)> {
-    Ok(match word >> 1 {
-        0 => (activation::CID, "cid"),
-        1 => (activation::MPD, "mpd"),
-        2 => (activation::ECD, "ecd"),
-        3 => (activation::PQD, "pqd"),
-        4 => (activation::ETD, "etd"),
-        5 => (activation::HCD, "hcd"),
-        code => {
+    Ok(match word {
+        1 => (activation::CID, "cid"),
+        9 => (activation::ETD, "etd"),
+        11 => (activation::HCD, "hcd"),
+        w => {
             return Err(Error::Unsupported(format!(
-                "[Reader_Thermo] scan {scan}: activation code {code} is not supported (only CID, MPD, ECD, PQD, ETD and HCD are read)"
+                "[Reader_Thermo] scan {scan}: reaction activation word {w} is not supported (only the verified words 1 CID, 9 ETD and 11 HCD are read)"
             )));
         }
     })
@@ -639,6 +666,17 @@ impl<'a> ScanInfo<'a> {
             is_sps: false,
             is_msx: false,
         };
+        // Flags read from one fixture's preamble bytes only: refused until verified more widely.
+        if info.source_cid_on() {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: source CID is on, and its energy is not readable"
+            )));
+        }
+        if info.turbo_scan() {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: turbo scan rate (preamble byte 9) is inferred from one fixture only and is not supported"
+            )));
+        }
         if ms_order > 1 {
             info.build_precursors()?;
         }
@@ -663,6 +701,12 @@ impl<'a> ScanInfo<'a> {
         }
         let sps: Vec<f64> = self.sps_masses()?;
         self.is_sps = !sps.is_empty() && self.ms_order >= 3;
+        if self.ms_order > 2 && !self.is_sps {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: MS{} without SPS is not supported (no format-66 fixture verifies MSn chains above MS2)",
+                self.ms_order
+            )));
+        }
         self.is_msx = !self.is_sps && reactions.len() > self.ms_order as usize - 1;
         if self.is_msx && self.ms_order != 2 {
             return Err(Error::Unsupported(format!(
@@ -680,6 +724,29 @@ impl<'a> ScanInfo<'a> {
         }
         for (i, r) in reactions.iter().enumerate() {
             let (activation_type, activation_token) = reaction_activation(r.unknown_long1, scan)?;
+            // cross-check with sage-plus-raw's own activation evidence
+            let mine = if activation_type == activation::ETD {
+                sage_plus_raw::Activation::ETD
+            } else if activation_type == activation::HCD {
+                sage_plus_raw::Activation::HCD
+            } else {
+                sage_plus_raw::Activation::CID
+            };
+            if let Some(q) = self.event.qualified_activation(self.raw.raw.version)
+                && q != mine
+            {
+                return Err(Error::Unsupported(format!(
+                    "[Reader_Thermo] scan {scan}: reaction word {} ({mine:?}) disagrees with sage-plus-raw's qualified activation {q:?}",
+                    r.unknown_long1
+                )));
+            }
+            if self.event.preamble.is_electron_transfer() && mine != sage_plus_raw::Activation::ETD
+            {
+                return Err(Error::Unsupported(format!(
+                    "[Reader_Thermo] scan {scan}: electron-transfer flag set but reaction word {} is not ETD",
+                    r.unknown_long1
+                )));
+            }
             self.precursors.push(PrecursorInfo {
                 ms_level: if self.is_msx { 1 } else { i as i32 + 1 },
                 isolation_mz: r.precursor_mz,
@@ -696,6 +763,15 @@ impl<'a> ScanInfo<'a> {
             // the reaction's full-precision m/z for it and the trailer's rounded masses for
             // the rest, all with the MSn-1 reaction's activation and width).
             let last = self.precursors.last().cloned().expect("ms3 has reactions");
+            // the trailer writes SPS masses with two decimals
+            if (sps[0] - last.isolation_mz).abs() > 0.005 + 1e-9 {
+                return Err(Error::Unsupported(format!(
+                    "[Reader_Thermo] scan {scan}: first SPS mass {} is not the MS{} reaction m/z {}",
+                    sps[0],
+                    self.ms_order - 1,
+                    last.isolation_mz
+                )));
+            }
             for &mz in &sps[1..] {
                 let mut p = last.clone();
                 p.isolation_mz = mz;
@@ -861,9 +937,9 @@ impl<'a> ScanInfo<'a> {
         p.isolation_mz
     }
 
-    /// pwiz `precursorCharge`: the trailer charge state of an MS2 scan, 0 otherwise.
-    /// (Observed: the oracle reports no charge for MS3 precursors even when the trailer has
-    /// one.)
+    /// pwiz `precursorCharge`: the trailer charge state of an MS2 scan, 0 otherwise (observed:
+    /// the oracle reports no charge for SPS MS3 precursors although the trailer has one; other
+    /// MSn above MS2 are refused when the scan info is built).
     pub fn precursor_charge(&self) -> i64 {
         if self.ms_order != 2 {
             return 0;
@@ -892,17 +968,16 @@ impl<'a> ScanInfo<'a> {
         self.event.preamble.bytes.get(8) == Some(&0)
     }
 
-    /// pwiz `sourceOffsetVoltage`: the source CID energy when source CID is on.
+    /// pwiz `sourceOffsetVoltage`. Source CID (preamble byte 8 = 0) is refused: its energy is
+    /// not exposed by sage-plus-raw and the flag is seen in one fixture only.
     pub fn source_offset_voltage(&self) -> Result<f64> {
         if !self.source_cid_on() {
             return Ok(0.0);
         }
-        self.raw.raw.source_cid_energy_ev(self.scan).ok_or_else(|| {
-            Error::Unsupported(format!(
-                "[Reader_Thermo] scan {}: source CID is on but its energy is not recorded in a readable form",
-                self.scan
-            ))
-        })
+        Err(Error::Unsupported(format!(
+            "[Reader_Thermo] scan {}: source CID is on, and its energy is not readable",
+            self.scan
+        )))
     }
 
     /// Turbo scan (preamble byte 9: 0 for every "t" filter token observed).
