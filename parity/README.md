@@ -135,6 +135,12 @@ which appends a sourceFile for the file itself; the files are mounted at `/a` an
 differs. That one known difference is filtered (`oracle.only_reader_location_differs`); any other msdiff output
 counts as "different". Agreement is recorded per file in the matrix.
 
+Measured (self-test, 180 mzML probes, 2026-12-16): msdiff agrees with tier A on 162. The 18 disagreements are
+all cases where tier A is deliberately stricter than pwiz's lenient Diff, so msdiff calls the files equal while
+tier A fails: a 32-bit to 64-bit precision term change with the same values, a scan start time off by 1.5e-6
+relative (pwiz rounds to 6 significant figures), and swapped cvParam order (pwiz compares params as a set).
+msdiff never passed a probe that tier A failed for any other reason, and never failed one that tier A passed.
+
 ## Known gaps
 
 - mz5 and mzMLb outputs have no comparator yet (reported as `error`, never as a pass).

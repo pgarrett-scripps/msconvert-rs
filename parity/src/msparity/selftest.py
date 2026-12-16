@@ -76,8 +76,11 @@ def _scale_array(accession: str, factor: float):
         if not any(a in accs for a in DTYPES) or accs & set(NUMPRESS):
             return False  # numpress arrays: no encoder here, so the perturbation is not applicable
         arr = arr.astype(np.float64).copy()
-        k = int(np.argmax(arr != 0)) if np.any(arr != 0) else 1
-        arr[k] = arr[k] * factor if arr[k] != 0 else 1.0
+        ok = np.isfinite(arr) & (arr != 0)  # demux output has NaN intensities: NaN * factor changes nothing
+        if not np.any(ok):
+            return False
+        k = int(np.argmax(ok))
+        arr[k] = arr[k] * factor
         _write_array(bda, arr)
         return True
 
