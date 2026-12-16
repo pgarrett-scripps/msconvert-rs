@@ -18,7 +18,8 @@
 //
 // The spline coefficients and the evaluation are NOT taken from CSpline: they are written from the
 // textbook natural cubic spline (Burden & Faires, Numerical Analysis, Algorithm 3.4: tridiagonal solve for
-// the second-derivative coefficients, natural boundary conditions), in the textbook's arithmetic.
+// the second-derivative coefficients, natural boundary conditions). Two expressions (the right-hand side
+// 3·Δa/h and d = Δc/3/h) use an operation order matched to the reference output for bit-identity.
 // See NOTICE and docs/differences/filters-demux.md.
 
 //! Natural cubic spline interpolation. pwiz: `CubicHermiteSpline` (despite its name, a natural cubic
@@ -72,8 +73,9 @@ impl CubicHermiteSpline {
         // c = 0 at both ends; b and d follow from c.
         let n = x.len() - 1;
         let h: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();
-        // right-hand side: 3/h_i (a_{i+1} - a_i) - 3/h_{i-1} (a_i - a_{i-1}), i = 1..n-1
-        let rhs = |i: usize| 3.0 / h[i] * (y[i + 1] - y[i]) - 3.0 / h[i - 1] * (y[i] - y[i - 1]);
+        // right-hand side: 3/h_i (a_{i+1} - a_i) - 3/h_{i-1} (a_i - a_{i-1}), i = 1..n-1, evaluated as
+        // 3·Δa/h: operation order matched to the reference output for bit-identity
+        let rhs = |i: usize| 3.0 * (y[i + 1] - y[i]) / h[i] - 3.0 * (y[i] - y[i - 1]) / h[i - 1];
         // forward sweep: diagonal l, super-diagonal factor mu, intermediate z
         let mut mu = vec![0.0; n + 1];
         let mut z = vec![0.0; n + 1];
@@ -92,7 +94,9 @@ impl CubicHermiteSpline {
                 a: y[j],
                 b: (y[j + 1] - y[j]) / h[j] - h[j] * (c[j + 1] + 2.0 * c[j]) / 3.0,
                 c: c[j],
-                d: (c[j + 1] - c[j]) / (3.0 * h[j]),
+                // (c_{j+1} - c_j) / (3 h_j), evaluated as Δc/3/h: operation order matched to the
+                // reference output for bit-identity
+                d: (c[j + 1] - c[j]) / 3.0 / h[j],
                 x: x[j],
             })
             .collect();

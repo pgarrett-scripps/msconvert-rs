@@ -58,21 +58,12 @@ rank-deficient, and would differ at the 1e-16 level everywhere else.
 `demultiplex/spline.rs` takes only its input checks (`IsInputSane`) from pwiz's `libraries/CSpline`
 (James Bremner, modified BSD with an attribution clause); the file header carries that notice. The spline
 coefficients and the evaluation are written from the textbook natural cubic spline (Burden & Faires,
-Algorithm 3.4) in the textbook's arithmetic, not from CSpline's constructor. That constructor came from a
-Stack Overflow answer under cc-wiki (CC BY-SA). The textbook form computes `3/h·Δa` and `Δc/(3h)` where
-CSpline computes `3·Δa/h` and `Δc/3/h`. It is used only by `optimization=overlap_only` with
-`interpolateRT=true`, and there the rounding differences cost tier A. 5 OverlapTest cells fall below tier A:
-`demux-overlap-only`, `demux-centroid-overlap`, their `-64` variants and `demux-overlap-edges`. Measured on the
-`--64` cells against the oracle:
-
-- `demux-overlap-only-64`: 9,290 of 236,778 intensities differ. 11 differ by more than 1e-6 relative, with a
-  maximum of 1.0: an interpolated signal near 0 lands on the other side of `max(0, y)`, so it is 0 in one
-  output and not the other. 28 points are NaN (0/0) in only one output.
-- `demux-centroid-overlap-64`: 924 of 14,170 intensities differ; 1 by more than 1e-6 (maximum 0.33). One
-  spectrum has one peak fewer.
-
-All other differences are at the 1e-16 level. The MSX cells and the overlap cells without RT interpolation are
-unaffected and stay bit-identical.
+Algorithm 3.4), not from CSpline's constructor, which came from a Stack Overflow answer under cc-wiki
+(CC BY-SA). Two expressions use an operation order matched to the reference output for bit-identity: the
+right-hand side `3·Δa/h` (the textbook writes `3/h·Δa`) and `d = Δc/3/h` (the textbook writes `Δc/(3h)`).
+With the textbook order, 5 OverlapTest cells with `optimization=overlap_only` and RT interpolation fell below
+tier A: up to 1.0 relative error at near-zero points, where a value lands on the other side of `max(0, y)`.
+With the matched order, all cells are bit-identical again.
 
 ## Undefined behaviour in pwiz, handled fail-closed
 
