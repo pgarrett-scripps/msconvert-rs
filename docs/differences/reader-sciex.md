@@ -85,8 +85,8 @@ pwiz's `read(results)` logs a failing sample and continues; here a failing sampl
 
 ## Parity
 
-All cells tier A (msconvert-rs candidate vs oracle, 2026-12-16), and `msc-msdiff --strict` reports no
-spectrum or chromatogram differences:
+All cells tier A (msconvert-rs candidate vs oracle, 2026-12-16); the image's `msdiff` agrees on all 75 output
+files, and `msc-msdiff --strict` reports no spectrum or chromatogram differences:
 
 | Fixture | default | 32-zlib-noindex | srmAsSpectra | simAsSpectra | acceptZeroLength |
 | --- | --- | --- | --- | --- | --- |
