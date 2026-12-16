@@ -41,3 +41,8 @@ repository, commit and SPDX licence.
   Trustees of the University of Illinois, BSD-3-Clause; HDF5 licence text in the hdf5-metno-src crate, ext/hdf5/LICENSE)
   and zlib (Zlib), built from source by hdf5-metno-sys 0.12.8 / hdf5-metno-src 0.10.6 (MIT OR Apache-2.0,
   https://github.com/metno/hdf5-rust)
+- crates/filters/src/spectrum/dia_umpire/: DIA-Umpire signal extraction as ported to C++ in ProteoWizard
+  pwiz/analysis/dia_umpire at ed8dc8a (Java original Copyright 2014 University of Michigan, author Chih-Chiang
+  Tsou; C++ port Copyright 2020 Matt Chambers; Apache-2.0); isotope_pattern_range.rs is the table of
+  IsotopePatternRange.ipp (from DIA-Umpire IsotopicPatternRange.csv). The chi-squared CDF is written from the
+  textbook incomplete gamma definitions, not ported from boost.
