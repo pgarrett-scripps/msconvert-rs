@@ -575,10 +575,10 @@ fn run<R: BufRead, H: Handler<R>>(
                     )));
                 }
                 Event::Text(t, pos) => {
-                    if h.parse_characters() {
-                        if let Status::Done = h.characters(&t, pos)? {
-                            return Ok(Flow::Done);
-                        }
+                    if h.parse_characters()
+                        && let Status::Done = h.characters(&t, pos)?
+                    {
+                        return Ok(Flow::Done);
                     }
                     continue;
                 }

@@ -1030,7 +1030,7 @@ fn fail_closed() {
     );
     // truncated unindexed file: the index scan fails, so the open fails
     let cut = doc.find("<spectrum index=\"1\"").unwrap() + 40;
-    let path = write_file("truncated.mzML", doc[..cut].as_bytes());
+    let path = write_file("truncated.mzML", &doc.as_bytes()[..cut]);
     assert!(read_mzml(&path).is_err());
     // header errors fail the open
     let path = write_file(
