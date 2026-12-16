@@ -529,6 +529,33 @@ licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a); data contributed by labs/v
 cellsets = ["precursor"]
 tags = ["pwiz-corpus"]
 
+# S5-demux fixtures (pwiz SpectrumList_DemuxTest.data at ed8dc8a), from ~/.cache/msconvert-rs/s5-demux/manifest.toml
+[[fixture]]
+id = "pwiz-demux-msx"
+path = "${PWIZ}/pwiz/analysis/spectrum_processing/SpectrumList_DemuxTest.data/MsxTest.mzML"
+sha256 = "7057f357be49b78476ada26f32660349513e1487a3217fa6d2f62856414e8a59"
+size = 2969723
+vendor = "thermo"
+input_format = "mzML"
+mode = "MSX multiplexed DIA, profile"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a) test data; never committed"
+cellsets = ["demux-common", "demux-msx"]
+precision = 1e-6
+tags = ["pwiz-corpus"]
+
+[[fixture]]
+id = "pwiz-demux-overlap"
+path = "${PWIZ}/pwiz/analysis/spectrum_processing/SpectrumList_DemuxTest.data/OverlapTest.mzML"
+sha256 = "49d0d14696c315ff24cb00e047c33ded757cc1584fff64efd5fa30fe149cde45"
+size = 2110201
+vendor = "thermo"
+input_format = "mzML"
+mode = "overlapping DIA, profile"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a) test data; never committed"
+cellsets = ["demux-common", "demux-overlap"]
+precision = 1e-6
+tags = ["pwiz-corpus"]
+
 # ---------------------------------------------------------------- cell sets
 # A cell is (fixture, msconvert args). The oracle runs `wine msconvert in/<name> -o out <args>`.
 
@@ -538,6 +565,45 @@ cells = [
   { id = "precursorRecalculation", kind = "filter", args = ["--filter", "precursorRecalculation"] },
   { id = "precursorRefine", kind = "filter", args = ["--filter", "precursorRefine"] },
   { id = "precursorRecalculation+precursorRefine", kind = "filter", args = ["--filter", "precursorRecalculation", "--filter", "precursorRefine"] },
+]
+
+# S5-demux cells (demultiplex filter)
+[cellset.demux-common]
+cells = [
+  { id = "demux-default", kind = "filter", args = ["--filter", "demultiplex"] },
+  { id = "demux-overlap-only", kind = "filter", args = ["--filter", "demultiplex optimization=overlap_only"] },
+  { id = "demux-centroid", kind = "filter", args = ["--filter", "peakPicking true 1-2", "--filter", "demultiplex"] },
+  { id = "demux-centroid-overlap", kind = "filter", args = ["--filter", "peakPicking true 1-2", "--filter", "demultiplex optimization=overlap_only"] },
+  { id = "demux-noweighting", kind = "filter", args = ["--filter", "demultiplex noWeighting=true"] },
+  { id = "demux-blockextra", kind = "filter", args = ["--filter", "demultiplex demuxBlockExtra=1"] },
+  { id = "demux-masserror-da", kind = "filter", args = ["--filter", "demultiplex massError=0.05Da"] },
+  { id = "demux-nnls-iter2", kind = "filter", args = ["--filter", "demultiplex nnlsMaxIter=2 nnlsEps=1e-6"] },
+  { id = "demux-variablefill", kind = "filter", args = ["--filter", "demultiplex variableFill=true"] },
+  { id = "demux-minwindow", kind = "filter", args = ["--filter", "demultiplex minWindowSize=1.5"] },
+  { id = "demux-64", kind = "filter", args = ["--64", "--filter", "demultiplex"] },
+  { id = "demux-overlap-only-64", kind = "filter", args = ["--64", "--filter", "demultiplex optimization=overlap_only"] },
+  { id = "demux-centroid-64", kind = "filter", args = ["--64", "--filter", "peakPicking true 1-2", "--filter", "demultiplex"] },
+  { id = "demux-centroid-overlap-64", kind = "filter", args = ["--64", "--filter", "peakPicking true 1-2", "--filter", "demultiplex optimization=overlap_only"] },
+  { id = "demux-mzml-32-zlib", kind = "filter", args = ["--32", "--zlib", "--filter", "demultiplex"] },
+  { id = "demux-mgf", kind = "filter", args = ["--mgf", "--filter", "demultiplex"] },
+  { id = "demux-err-masserror", kind = "filter", args = ["--filter", "demultiplex massError=0ppm"] },
+  { id = "demux-err-optimization", kind = "filter", args = ["--filter", "demultiplex optimization=bogus"] },
+  { id = "demux-err-text", kind = "filter", args = ["--filter", "demultiplex bogus"] },
+  { id = "demux-err-blockextra", kind = "filter", args = ["--filter", "demultiplex demuxBlockExtra=-1"] },
+  { id = "demux-err-bool", kind = "filter", args = ["--filter", "demultiplex noWeighting=yes"] },
+]
+
+[cellset.demux-msx]
+cells = [
+  { id = "demux-msx-nosumnorm", kind = "filter", args = ["--filter", "demultiplex noSumNormalize=true"] },
+]
+
+[cellset.demux-overlap]
+cells = [
+  { id = "demux-overlap-edges", kind = "filter", args = ["--filter", "demultiplex optimization=overlap_only removeNonOverlappingEdges=true"] },
+  { id = "demux-overlap-nointerp", kind = "filter", args = ["--filter", "demultiplex optimization=overlap_only interpolateRT=false"] },
+  { id = "demux-overlap-nointerp-noweight", kind = "filter", args = ["--filter", "demultiplex optimization=overlap_only interpolateRT=false noWeighting=true"] },
+  { id = "demux-overlap-edges-default", kind = "filter", args = ["--filter", "demultiplex removeNonOverlappingEdges=true"] },
 ]
 
 [cellset.vendor]
@@ -659,25 +725,28 @@ cells = [
   { id = "f2-zeroSamples-removeExtra-ms2", kind = "filter", args = ["--filter", "zeroSamples removeExtra 2"] },
 ]
 
-# S3-F4 argument-form cells (MS2Deisotope, chargeStatePredictor, scanSumming); args recovered from the oracle cache meta.json.
+# S3-F4 cells (MS2Deisotope, chargeStatePredictor, scanSumming), from docs/differences/filters-f4.md.
 [cellset.filters-s3f4]
 cells = [
-  { id = "f4-MS2Deisotope-Poisson", kind = "filter", args = ["--filter", "MS2Deisotope Poisson"] },
-  { id = "f4-MS2Deisotope-Poisson-charges", kind = "filter", args = ["--filter", "MS2Deisotope Poisson minCharge=2 maxCharge=5"] },
-  { id = "f4-MS2Deisotope-err-charges", kind = "filter", args = ["--filter", "MS2Deisotope Poisson minCharge=4"] },
-  { id = "f4-MS2Deisotope-err-keyword", kind = "filter", args = ["--filter", "MS2Deisotope foo"] },
+  { id = "f4-MS2Deisotope", kind = "filter", args = ["--filter", "MS2Deisotope"] },
   { id = "f4-MS2Deisotope-hires", kind = "filter", args = ["--filter", "MS2Deisotope hi_res"] },
   { id = "f4-MS2Deisotope-hires-legacy", kind = "filter", args = ["--filter", "MS2Deisotope hi_res 0.01"] },
   { id = "f4-MS2Deisotope-hires-mzTol", kind = "filter", args = ["--filter", "MS2Deisotope hi_res mzTol=0.01"] },
-  { id = "f4-chargeStatePredictor-err", kind = "filter", args = ["--filter", "chargeStatePredictor foo"] },
-  { id = "f4-chargeStatePredictor-makeMS2", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true makeMS2=true"] },
-  { id = "f4-chargeStatePredictor-maxKnown", kind = "filter", args = ["--filter", "chargeStatePredictor maxKnownCharge=1 maxMultipleCharge=4"] },
-  { id = "f4-chargeStatePredictor-override", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true"] },
-  { id = "f4-chargeStatePredictor-override-fixed", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true minMultipleCharge=3 maxMultipleCharge=3 singleChargeFractionTIC=0.5"] },
-  { id = "f4-scanSumming-err", kind = "filter", args = ["--filter", "scanSumming foo=1"] },
-  { id = "f4-scanSumming-sumMs1", kind = "filter", args = ["--filter", "scanSumming sumMs11"] },
+  { id = "f4-MS2Deisotope-Poisson", kind = "filter", args = ["--filter", "MS2Deisotope Poisson"] },
+  { id = "f4-MS2Deisotope-Poisson-charges", kind = "filter", args = ["--filter", "MS2Deisotope Poisson minCharge=2 maxCharge=5"] },
+  { id = "f4-MS2Deisotope-err-keyword", kind = "filter", args = ["--filter", "MS2Deisotope foo"] },
+  { id = "f4-MS2Deisotope-err-charges", kind = "filter", args = ["--filter", "MS2Deisotope Poisson minCharge=4"] },
+  { id = "f4-scanSumming", kind = "filter", args = ["--filter", "scanSumming"] },
   { id = "f4-scanSumming-tols", kind = "filter", args = ["--filter", "scanSumming precursorTol=0.5 scanTimeTol=30 ionMobilityTol=0.05"] },
   { id = "f4-scanSumming-wide", kind = "filter", args = ["--filter", "scanSumming precursorTol=2000 scanTimeTol=0 ionMobilityTol=0"] },
+  { id = "f4-scanSumming-sumMs1", kind = "filter", args = ["--filter", "scanSumming sumMs11"] },
+  { id = "f4-scanSumming-err", kind = "filter", args = ["--filter", "scanSumming foo=1"] },
+  { id = "f4-chargeStatePredictor", kind = "filter", args = ["--filter", "chargeStatePredictor"] },
+  { id = "f4-chargeStatePredictor-override", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true"] },
+  { id = "f4-chargeStatePredictor-override-fixed", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true minMultipleCharge=3 maxMultipleCharge=3 singleChargeFractionTIC=0.5"] },
+  { id = "f4-chargeStatePredictor-maxKnown", kind = "filter", args = ["--filter", "chargeStatePredictor maxKnownCharge=1 maxMultipleCharge=4"] },
+  { id = "f4-chargeStatePredictor-makeMS2", kind = "filter", args = ["--filter", "chargeStatePredictor overrideExistingCharge=true makeMS2=true"] },
+  { id = "f4-chargeStatePredictor-err", kind = "filter", args = ["--filter", "chargeStatePredictor foo"] },
 ]
 
 # Cells where the oracle exhibits undefined behaviour (crash mid-write, heap garbage in the output). They are
@@ -702,3 +771,19 @@ reason = "pwiz zeroSamples addMissing=5 inserts ~+-2.5e60 m/z values read from u
 [[oracle_ub]]
 cell = "pwiz-mzml-bruker-pasef-6frames::f2-zeroSamples-addMissing-3"
 reason = "pwiz zeroSamples addMissing=3 inserts ~+-2.5e60 m/z values read from uninitialised heap memory"
+
+[[oracle_ub]]
+cell = "pwiz-demux-msx::demux-overlap-only"
+reason = "pwiz demultiplex optimization=overlap_only on MSX data: a size_t wrap reads outside the demux matrix"
+
+[[oracle_ub]]
+cell = "pwiz-demux-msx::demux-centroid-overlap"
+reason = "pwiz demultiplex optimization=overlap_only on MSX data: a size_t wrap reads outside the demux matrix"
+
+[[oracle_ub]]
+cell = "pwiz-demux-msx::demux-overlap-only-64"
+reason = "pwiz demultiplex optimization=overlap_only on MSX data: a size_t wrap reads outside the demux matrix"
+
+[[oracle_ub]]
+cell = "pwiz-demux-msx::demux-centroid-overlap-64"
+reason = "pwiz demultiplex optimization=overlap_only on MSX data: a size_t wrap reads outside the demux matrix"

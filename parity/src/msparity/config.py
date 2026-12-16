@@ -18,9 +18,7 @@ CANDIDATE_SCRATCH = CACHE_ROOT / "parity" / "candidate"
 HASH_CACHE = CACHE_ROOT / "parity" / "sha256-cache.json"
 JOBS_DIR = CACHE_ROOT / "parity" / "jobs"
 # Results never go inside a source tree: one directory per checkout (worktree) name, outside the repo.
-RESULTS_DIR = Path(
-    os.environ.get("MSPARITY_RESULTS", CACHE_ROOT / "parity" / "results" / REPO_DIR.name)
-).expanduser()
+RESULTS_DIR = Path(os.environ.get("MSPARITY_RESULTS", CACHE_ROOT / "parity" / "results" / REPO_DIR.name)).expanduser()
 
 ORACLE_IMAGE = "proteowizard/pwiz-skyline-i-agree-to-the-vendor-licenses:3.0.26121-ed8dc8a"
 ORACLE_VERSION = "3.0.26121"

@@ -192,6 +192,11 @@ def compare_dirs(
     problems = []
     if oracle_exit != candidate_exit:
         problems.append(f"exit code differs (oracle={oracle_exit}, candidate={candidate_exit})")
+    # The oracle leaves a partial file when it errors mid-run; a candidate that fails cleanly writes nothing.
+    # Then only the exit code and the message are compared (tier E), and the oracle's partial output is ignored.
+    ignore_partial = oracle_exit != 0 and not names_c
+    if ignore_partial:
+        names_o = []
     if names_o != names_c:
         problems.append(f"output files differ (oracle={names_o}, candidate={names_c})")
     stderr_checked = False
@@ -209,7 +214,7 @@ def compare_dirs(
                     f"candidate={sc[first] if first < len(sc) else None!r})"
                 )
     files = {}
-    for name in names_o:
+    for name in names_o:  # empty when the oracle's partial output is ignored
         if name not in names_c:
             continue
         fmt = format_of(name)
@@ -251,6 +256,7 @@ def compare_dirs(
         "files": files,
         "first_difference": first,
         "stderr_compared": stderr_checked,
+        "oracle_partial_output_ignored": ignore_partial,
     }
 
 

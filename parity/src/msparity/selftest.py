@@ -654,6 +654,18 @@ def error_cell_probes(orc, precision: float, workdir: Path) -> list[dict]:
     )
     probe("error cell: different exit code", False, orc.exit_code + 1, stderr)
     probe("error cell: candidate writes an extra output", False, orc.exit_code, stderr, extra=True)
+    if orc.outputs:  # oracle left a partial file; a clean candidate failure writes nothing -> E
+        for name in orc.outputs:
+            (cand / name).unlink()
+        probe("error cell: oracle partial output, candidate writes nothing", True, orc.exit_code, stderr)
+        probe(
+            "error cell: oracle partial output, candidate writes nothing, other message",
+            False,
+            orc.exit_code,
+            stderr + "\nother\n",
+        )
+        for name in orc.outputs:
+            shutil.copy(orc.out_dir / name, cand / name)
     if not orc.outputs:
         res = compare_dirs(
             orc.out_dir,
