@@ -10,9 +10,9 @@
 //!
 //! References held by spectra and other objects (`Arc`s) are used only for their ids; the
 //! referenced content is written once, from the `MSData` lists (model invariant: lists are
-//! canonical). The scan's `instrumentConfigurationRef` is omitted when it names the run's
-//! default instrument configuration; pwiz compares pointers, which after reference
-//! resolution is the same as comparing ids.
+//! canonical). The scan's `instrumentConfigurationRef` is omitted only when it is the run's
+//! default instrument configuration object: pwiz compares pointers, not ids, so an equal
+//! copy (as SpectrumList_DiaUmpire's spectra carry) is still written.
 
 use super::xml::{Attributes, EmptyElementTag, XmlWriter, encode_xml_id};
 use msc_io::{Error, Progress, Result};
@@ -397,7 +397,7 @@ pub fn write_scan(w: &mut XmlWriter, scan: &Scan, msd: &MSData) -> Result<()> {
             .run
             .default_instrument_configuration_ptr
             .as_ref()
-            .is_some_and(|d| Arc::ptr_eq(d, ic) || d.id == ic.id);
+            .is_some_and(|d| Arc::ptr_eq(d, ic));
         if !is_default {
             a.add("instrumentConfigurationRef", id(&ic.id)?);
         }

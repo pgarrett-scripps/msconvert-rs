@@ -285,12 +285,16 @@ fn spectrum(n: Node, refs: &mut Refs) -> R<Spectrum> {
                 spectrum_id: attr(sc, "spectrumRef"),
                 external_spectrum_id: attr(sc, "externalSpectrumID"),
                 source_file_ptr: opt_ref(sc, "sourceFileRef", &refs.source_files, "sourceFile")?,
+                // pwiz writes the ref only when the scan's object is not the run default's
+                // (it compares pointers), so an explicit ref is held as its own copy, even
+                // when it names the default (SpectrumList_DiaUmpire spectra)
                 instrument_configuration_ptr: opt_ref(
                     sc,
                     "instrumentConfigurationRef",
                     &refs.ics,
                     "instrumentConfiguration",
-                )?,
+                )?
+                .map(|ic| Arc::new((*ic).clone())),
                 params: params(sc, refs)?,
                 ..Default::default()
             };
