@@ -5,7 +5,7 @@ Port of pwiz `Reader_Thermo`, `SpectrumList_Thermo`, `ChromatogramList_Thermo` a
 RawFileReader calls) is not ported; `src/raw.rs` and `src/filter.rs` reimplement what it returns
 from black-box study of RAW files against oracle output.
 
-## Parity measured (2026-12-16)
+## Parity measured (2026-12-16, after review rework)
 
 Cells `default` and `32-zlib-noindex`, compared with the parity harness at 1e-2 (Thermo) and,
 for the pwiz corpus, with the image's `msdiff` (equal on every tier-A cell).
@@ -15,15 +15,15 @@ for the pwiz corpus, with the image's `msdiff` (equal on every tier-A cell).
 | pwiz-thermo-bsa-ft-hcd | 1 | tier A, both cells |
 | pwiz-thermo-bsa-ft-etd | 1 | tier A, both cells |
 | pwiz-thermo-ft-hcd-msx | 1 | tier A, both cells (MSX precursors) |
-| pwiz-thermo-it-hcd-sps | 1 | tier A, both cells (SPS MS3 precursors) |
+| pwiz-thermo-it-hcd-sps | 1 | fails closed: turbo scan and ion-trap profile data (below); tier A before the review rework |
 | pwiz-thermo-isolation-offset | 1 | tier A, both cells |
-| pwiz-thermo-source-cid | 3 | fails closed: source CID energy not readable (below) |
-| pwiz-thermo-ltqvelos | 85 | fails closed: SIM scans do not decode (below). With the SIM chromatogram data left empty (test build), all 85 spectra and the TIC match; the TIC with `globalChromatogramsAreMs1Only` matches pwiz's reference file. |
+| pwiz-thermo-source-cid | 3 | fails closed: turbo scan (scan 1), source CID (scans 2-3) |
+| pwiz-thermo-ltqvelos | 85 | fails closed: SIM scans (not verified; they do not decode) |
 | local-thermo-velos-dda | 6363 | tier A, both cells |
 | local-thermo-hcdot-phospho | 7465 | tier A, both cells |
 | local-thermo-lumos-dia | 61061 | tier A, both cells |
-| local-thermo-qehf-dda | 3252 | fail: every spectrum and the TIC match; 2 pump pressure chromatograms missing |
-| local-thermo-lumos-dda | 1053 | fail: every spectrum and the TIC match; 2 pump pressure chromatograms missing |
+| local-thermo-qehf-dda | 3252 | fail: only the 2 pump pressure chromatograms are missing (warning printed) |
+| local-thermo-lumos-dda | 1053 | fail: only the 2 pump pressure chromatograms are missing (warning printed) |
 
 `peakPicking vendor`: `SpectrumListThermo::spectrum_centroided` reproduces the arrays of pwiz's
 own `*-centroid.mzML` references (made with `peakPicking true 1-`) for every FT spectrum of
