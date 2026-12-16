@@ -152,8 +152,8 @@ fn truncated_frame_fails_closed() {
     assert!(sl.spectrum(0, true).is_err());
 }
 
-/// TSF line spectra through the vendor-centroiding entry point, against pwiz's
-/// `peakPicking` (vendor) reference.
+/// TSF line spectra through the vendor-centroiding entry point, diffed in full (metadata and
+/// arrays) against pwiz's `peakPicking vendor` references.
 #[test]
 fn tsf_line_spectra() {
     for (level, name) in [(1, "ms1"), (2, "ms2")] {
@@ -172,31 +172,30 @@ fn tsf_line_spectra() {
         let theirs = msc_mzml::read::read_mzml(&reference).unwrap();
         let a = ours.run.spectrum_list_ptr.as_ref().unwrap();
         let a = a.as_any().downcast_ref::<SpectrumListBruker>().unwrap();
+        let centroided = SpectrumListSimple {
+            spectra: (0..a.size())
+                .map(|i| {
+                    // The reader marks vendor-centroided spectra MS_profile_spectrum for
+                    // SpectrumList_PeakPicker, which removes the term (pwiz does the same).
+                    let mut s = (*a
+                        .spectrum_centroided(i, DetailLevel::FullData, &|_| true)
+                        .unwrap())
+                    .clone();
+                    s.params.cv_params.retain(|p| p.cvid != MS_profile_spectrum);
+                    std::sync::Arc::new(s)
+                })
+                .collect(),
+            dp: None,
+        };
         let b = theirs.run.spectrum_list_ptr.as_ref().unwrap();
-        assert_eq!(a.size(), b.size());
-        for i in 0..a.size() {
-            let s = a
-                .spectrum_centroided(i, DetailLevel::FullData, &|_| true)
-                .unwrap();
-            let r = b.spectrum(i, true).unwrap();
-            assert_eq!(s.id(), r.id());
-            let (sm, rm) = (s.get_mz_array().unwrap(), r.get_mz_array().unwrap());
-            let (si, ri) = (
-                s.get_intensity_array().unwrap(),
-                r.get_intensity_array().unwrap(),
-            );
-            assert_eq!(sm.data.len(), rm.data.len(), "{}", s.id());
-            for k in 0..sm.data.len() {
-                let rel = (sm.data[k] - rm.data[k]).abs() / rm.data[k];
-                assert!(
-                    rel < 1e-9,
-                    "{} m/z[{k}] {} vs {}",
-                    s.id(),
-                    sm.data[k],
-                    rm.data[k]
-                );
-                assert!((si.data[k] - ri.data[k]).abs() <= 1e-6 * ri.data[k].abs());
-            }
-        }
+        let (mut ab, mut ba) = (SpectrumListSimple::default(), SpectrumListSimple::default());
+        diff_spectrum_list(&centroided, b.as_ref(), &mut ab, &mut ba, &diff_config()).unwrap();
+        assert!(
+            ab.spectra.is_empty() && ba.spectra.is_empty(),
+            "{name}: {} spectra differ, first ours={:?} reference={:?}",
+            ab.spectra.len(),
+            ab.spectra.first().map(|s| format!("{s:?}")),
+            ba.spectra.first().map(|s| format!("{s:?}")),
+        );
     }
 }

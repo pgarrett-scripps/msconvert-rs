@@ -26,6 +26,84 @@ pub(crate) fn tdf_err(e: sage_plus_tdf::Error) -> Error {
     }
 }
 
+/// `(SchemaVersionMajor, SchemaVersionMinor)` of GlobalMetadata. Versions seen with oracle
+/// output: TDF 1.0 (ThyroglobMRM), 2.0 (Hela_QC_PASEF), 3.1 (diaPASEF), 3.7 (timsTOF SCP),
+/// 3.8 (timsTOF HT, Ultra 2); TSF 3.3. A major version above 3, or none, fails closed.
+pub(crate) fn schema_version(
+    global: &sage_plus_tdf::GlobalMetadata,
+    kind: &str,
+) -> Result<(u64, u64)> {
+    let major = global.integer("SchemaVersionMajor").map_err(|_| {
+        Error::Unsupported(format!(
+            "[Reader_Bruker] {kind} GlobalMetadata has no readable SchemaVersionMajor"
+        ))
+    })?;
+    let minor = global.integer("SchemaVersionMinor").unwrap_or(0);
+    if major > 3 {
+        return Err(Error::Unsupported(format!(
+            "[Reader_Bruker] {kind} schema version {major}.{minor} is newer than any verified (1.0 to 3.8)"
+        )));
+    }
+    Ok((major, minor))
+}
+
+/// How the SDK scales stored intensities, for the combinations verified against oracle output:
+/// - Zstandard (TimsCompressionType 2), schema 3.x, every frame with the same finite positive
+///   AccumulationTime equal to its RampTime: `round(count * 100 / AccumulationTime)`, counts
+///   normalized to 100 ms (diaPASEF.d 100.008 ms, timsTOF HT 100.008 ms, SCP 179.96 ms: every
+///   point matches; it is also the scale of the file's own Frames.MaxIntensity). Returns
+///   `Some(AccumulationTime)`.
+/// - LZF (TimsCompressionType 1), schema 1.x or 2.x: stored counts (ThyroglobMRM,
+///   Hela_QC_PASEF). Returns `None`.
+///
+/// Anything else fails closed with the reason.
+pub(crate) fn intensity_rule(
+    compression: u32,
+    schema_major: u64,
+    frames: &[(u64, Option<f64>, Option<f64>)],
+) -> Result<Option<f64>> {
+    let refuse = |why: String| {
+        Err(Error::Unsupported(format!(
+            "[Reader_Bruker] intensity scaling unverified: {why}"
+        )))
+    };
+    match (compression, schema_major) {
+        (1, 0..=2) => Ok(None),
+        (2, 3) => {
+            let Some(&(_, first, _)) = frames.first() else {
+                return refuse("Zstandard TDF without frames".into());
+            };
+            let Some(acc) = first.filter(|t| t.is_finite() && *t > 0.0) else {
+                return refuse(format!(
+                    "Zstandard TDF frame {} has AccumulationTime {first:?}, not a positive number",
+                    frames[0].0
+                ));
+            };
+            for &(id, a, r) in frames {
+                if a != Some(acc) {
+                    return refuse(format!(
+                        "AccumulationTime varies across frames ({acc} ms, frame {id} {a:?})"
+                    ));
+                }
+                if r != Some(acc) {
+                    return refuse(format!(
+                        "frame {id} has RampTime {r:?} different from AccumulationTime {acc} ms"
+                    ));
+                }
+            }
+            Ok(Some(acc))
+        }
+        (c, m) => refuse(format!(
+            "TimsCompressionType {c} with schema major version {m} (verified: 1 with 1.x/2.x, 2 with 3.x)"
+        )),
+    }
+}
+
+/// `round(count * 100 / accumulation_ms)` (see [`intensity_rule`]).
+pub(crate) fn normalized_intensity(count: u32, accumulation_ms: f64) -> f64 {
+    (f64::from(count) * 100.0 / accumulation_ms).round()
+}
+
 /// MsMsType values of the `Frames` table that the SDK reports.
 const MSMS_MS1: u32 = 0;
 const MSMS_MRM: u32 = 2;
@@ -108,7 +186,7 @@ pub(crate) struct ScanRun {
 pub(crate) struct DecodedFrame {
     pub scan_offsets: Vec<usize>,
     pub mz: Vec<f64>,
-    /// Intensities as the SDK reports them (see [`Tdf::intensity_scale`]).
+    /// Intensities as the SDK reports them (see [`intensity_rule`]).
     pub intensity: Vec<f64>,
 }
 
@@ -130,6 +208,8 @@ pub(crate) struct Tdf {
     cache: Mutex<Vec<(u32, Arc<DecodedFrame>)>>,
     /// `DiaFrameMsMsWindows` rows by group, for the instrument configuration user params.
     pub dia_windows: Vec<(u32, Window)>,
+    /// AccumulationTime to normalize intensities by (see [`intensity_rule`]).
+    accumulation_ms: Option<f64>,
 }
 
 pub(crate) struct Tsf {
@@ -217,6 +297,12 @@ impl Tdf {
         allow_msms_without_precursor: bool,
     ) -> Result<Tdf> {
         let reader = TdfReader::open(path).map_err(tdf_err)?;
+        let (schema_major, _) = schema_version(reader.global_metadata(), "TDF")?;
+        let times: Vec<(u64, Option<f64>, Option<f64>)> = reader
+            .frames()
+            .map(|f| (f.id, f.accumulation_time_ms, f.ramp_time_ms))
+            .collect();
+        let accumulation_ms = intensity_rule(reader.compression_type(), schema_major, &times)?;
         let db = reader.metadata();
         let mut frames: Vec<TdfFrame> = Vec::new();
         let mut frame_pos = HashMap::new();
@@ -308,6 +394,30 @@ impl Tdf {
         for (frame, iso) in frame_msms_info(db)? {
             if let Some(&pos) = frame_pos.get(&frame) {
                 frames[pos as usize].whole_frame_isolation = Some(iso);
+            }
+        }
+
+        // Every MS/MS frame must carry the isolation its type implies: no oracle shows what the
+        // SDK reports otherwise, so such frames are refused rather than dropped or written
+        // without a precursor.
+        for f in &frames {
+            let missing = match f.info.msms_type {
+                MSMS_PASEF if f.windows.is_empty() => {
+                    Some("ddaPASEF (MsMsType 8) frame without PasefFrameMsMsInfo rows")
+                }
+                MSMS_DIA_PASEF if f.window_group == 0 => {
+                    Some("diaPASEF (MsMsType 9) frame without DiaFrameMsMsInfo windows")
+                }
+                MSMS_MRM if f.whole_frame_isolation.is_none() => {
+                    Some("MS/MS (MsMsType 2) frame without a FrameMsMsInfo row")
+                }
+                _ => None,
+            };
+            if let Some(what) = missing {
+                return Err(Error::Unsupported(format!(
+                    "[Reader_Bruker] frame {} is a {what}; how the vendor reader reports it is unverified",
+                    f.info.id
+                )));
             }
         }
 
@@ -409,6 +519,7 @@ impl Tdf {
             mobility_models: Mutex::new(HashMap::new()),
             cache: Mutex::new(Vec::new()),
             dia_windows,
+            accumulation_ms,
         })
     }
 
@@ -502,21 +613,6 @@ impl Tdf {
         self.one_over_k0(pos, scan)
     }
 
-    /// The SDK's intensity normalization: Zstandard (TimsCompressionType 2) frames report
-    /// `round(count * 100 / AccumulationTime)`, counts normalized to a 100 ms accumulation,
-    /// which is also the scale of the file's own Frames.MaxIntensity. Fitted on three corpus
-    /// files (diaPASEF.d, timsTOF HT and SCP: every point matches, e.g. SCP 179.96 ms gives
-    /// 1054 -> 586); LZF (TimsCompressionType 1) frames are reported unscaled (pwiz
-    /// Hela_QC_PASEF, AccumulationTime 107.256 ms, matches raw counts).
-    /// Returns the accumulation time to normalize by, if any.
-    pub fn intensity_scale(&self, info: &FrameInfo) -> Option<f64> {
-        if self.reader.compression_type() != 2 {
-            return None;
-        }
-        info.accumulation_time_ms
-            .filter(|t| t.is_finite() && *t > 0.0)
-    }
-
     /// Decoded frame, cached (spectra are read scan by scan from the same frame).
     pub fn decoded(&self, pos: u32) -> Result<Arc<DecodedFrame>> {
         {
@@ -556,11 +652,8 @@ impl Tdf {
         let mut raw = frame.intensities;
         tof.truncate(end);
         raw.truncate(end);
-        let intensity = match self.intensity_scale(info) {
-            Some(t) => raw
-                .iter()
-                .map(|&i| (f64::from(i) * 100.0 / t).round())
-                .collect(),
+        let intensity = match self.accumulation_ms {
+            Some(t) => raw.iter().map(|&i| normalized_intensity(i, t)).collect(),
             None => raw.iter().map(|&i| f64::from(i)).collect(),
         };
         let model = self.mz_model(pos)?;
@@ -598,7 +691,14 @@ impl Tdf {
 impl Tsf {
     fn open(path: &Path, prefer_only_ms_level: i32) -> Result<Tsf> {
         let reader = TsfReader::open(path).map_err(tdf_err)?;
+        schema_version(reader.global_metadata(), "TSF")?;
         let frames: Vec<TsfFrameInfo> = reader.frames().cloned().collect();
+        if let Some(f) = frames.iter().find(|f| f.msms_type != 0 && f.msms_type != 2) {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Bruker] TSF frame {} has MsMsType {}; only 0 (MS1) and 2 (MS/MS) are supported",
+                f.id, f.msms_type
+            )));
+        }
         let frame_pos = frames
             .iter()
             .enumerate()
@@ -633,6 +733,20 @@ impl Tsf {
         };
         let has_profile = flag("HasProfileSpectra");
         let has_line = flag("HasLineSpectra");
+        if !has_profile && !has_line {
+            return Err(Error::Unsupported(
+                "[Reader_Bruker] TSF GlobalMetadata declares neither line (HasLineSpectra) nor profile (HasProfileSpectra) spectra".into(),
+            ));
+        }
+        if let Some(f) = frames
+            .iter()
+            .find(|f| f.msms_type == 2 && !msms.contains_key(&f.id))
+        {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Bruker] TSF MS/MS frame {} has no FrameMsMsInfo row; how the vendor reader reports it is unverified",
+                f.id
+            )));
+        }
         Ok(Tsf {
             frames,
             frame_pos,
@@ -770,4 +884,107 @@ fn reduced_mass_times_t(mz: f64, z: f64) -> f64 {
     const ELECTRON: f64 = 0.000548579909;
     let m = (mz + ELECTRON) * z;
     m * GAS / (m + GAS) * T
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frames(times: &[(Option<f64>, Option<f64>)]) -> Vec<(u64, Option<f64>, Option<f64>)> {
+        times
+            .iter()
+            .enumerate()
+            .map(|(i, &(a, r))| (i as u64 + 1, a, r))
+            .collect()
+    }
+
+    fn refused(r: Result<Option<f64>>, needle: &str) {
+        match r {
+            Err(Error::Unsupported(m)) => assert!(m.contains(needle), "{m}"),
+            other => panic!("expected refusal containing {needle:?}, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn scp_intensity_pin() {
+        // timsTOF SCP HeLa_Con7 (zstd, schema 3.7, 179.96 ms): stored 1054 -> oracle 586.
+        let acc = intensity_rule(2, 3, &frames(&[(Some(179.96), Some(179.96)); 3]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(normalized_intensity(1054, acc), 586.0);
+        assert_eq!(normalized_intensity(28, acc), 16.0);
+        // timsTOF HT (100.008 ms): 6890 -> 6889.
+        assert_eq!(normalized_intensity(6890, 100.008), 6889.0);
+    }
+
+    #[test]
+    fn lzf_old_schema_is_raw() {
+        assert_eq!(
+            intensity_rule(1, 2, &frames(&[(Some(107.256), Some(107.256))])).unwrap(),
+            None
+        );
+        assert_eq!(
+            intensity_rule(1, 1, &frames(&[(None, None)])).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn intensity_refusals() {
+        let ok = (Some(100.0), Some(100.0));
+        refused(
+            intensity_rule(1, 3, &frames(&[ok])),
+            "TimsCompressionType 1",
+        );
+        refused(
+            intensity_rule(2, 2, &frames(&[ok])),
+            "TimsCompressionType 2",
+        );
+        refused(
+            intensity_rule(3, 3, &frames(&[ok])),
+            "TimsCompressionType 3",
+        );
+        refused(intensity_rule(2, 3, &[]), "without frames");
+        refused(
+            intensity_rule(2, 3, &frames(&[(None, None)])),
+            "not a positive number",
+        );
+        refused(
+            intensity_rule(2, 3, &frames(&[(Some(0.0), Some(0.0))])),
+            "not a positive number",
+        );
+        refused(
+            intensity_rule(2, 3, &frames(&[(Some(f64::NAN), Some(f64::NAN))])),
+            "not a positive number",
+        );
+        refused(
+            intensity_rule(2, 3, &frames(&[ok, (Some(50.0), Some(50.0))])),
+            "varies",
+        );
+        refused(
+            intensity_rule(2, 3, &frames(&[ok, (Some(100.0), Some(90.0))])),
+            "RampTime",
+        );
+    }
+
+    #[test]
+    fn schema_versions() {
+        let meta = |major: &str| {
+            sage_plus_tdf::GlobalMetadata::new(vec![
+                ("SchemaVersionMajor".into(), SqlValue::Text(major.into())),
+                ("SchemaVersionMinor".into(), SqlValue::Text("8".into())),
+            ])
+            .unwrap()
+        };
+        assert_eq!(schema_version(&meta("3"), "TDF").unwrap(), (3, 8));
+        assert!(matches!(
+            schema_version(&meta("4"), "TDF"),
+            Err(Error::Unsupported(_))
+        ));
+        let empty = sage_plus_tdf::GlobalMetadata::new(vec![]).unwrap();
+        assert!(matches!(
+            schema_version(&empty, "TSF"),
+            Err(Error::Unsupported(_))
+        ));
+    }
 }

@@ -441,7 +441,16 @@ fn dia_windows_table(data: &CompassData) -> Result<String> {
     };
     let mut out =
         String::from("WindowGroup,invK0Begin,invK0End,IsolationMz,IsolationWidth,CollisionEnergy;");
-    // The mobility calibration of the first frame (one TimsCalibration per acquisition).
+    // The table is written with the first frame's mobility calibration; with several
+    // TimsCalibration rows which one the SDK uses is unverified.
+    if !t.dia_windows.is_empty() {
+        let n = t.reader.tims_calibrations().map_err(tims::tdf_err)?.len();
+        if n != 1 {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Bruker] diaPASEF window table with {n} TimsCalibration rows; only one is verified"
+            )));
+        }
+    }
     for (group, w) in &t.dia_windows {
         let begin = t.table_one_over_k0(0, f64::from(w.begin))?;
         let end = t.table_one_over_k0(0, f64::from(w.end.saturating_sub(1)))?;
