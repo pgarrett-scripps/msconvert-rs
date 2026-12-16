@@ -36,7 +36,9 @@ _CHOWN = f"chown -R {os.getuid()}:{os.getgid()} /out"
 # directory is read-only) are part of the cell's output: collect them into /out. The candidate does the same
 # with files it leaves in its staging directory (candidate.py).
 SIDE_OUTPUT_GLOB = "*.tsv"
-_COLLECT_SIDE = f'for f in /{SIDE_OUTPUT_GLOB}; do [ -f "$f" ] && cp "$f" /out/; done; '
+# Dot files count too (mzRefiner with an identfile stem of "" writes /.mzRefinement.tsv), matching
+# candidate.py's pathlib glob, which does not skip them.
+_COLLECT_SIDE = f'for f in /{SIDE_OUTPUT_GLOB} /.{SIDE_OUTPUT_GLOB}; do [ -f "$f" ] && cp "$f" /out/; done; '
 _RUNNING: set[str] = set()
 _RUNNING_LOCK = threading.Lock()
 _HANDLERS_INSTALLED = False
