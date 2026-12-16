@@ -28,6 +28,10 @@ use msc_mzml::write::xml::{
     XmlWriterConfig,
 };
 use std::collections::HashMap;
+use std::sync::Arc;
+
+/// pwiz `map<InstrumentConfigurationPtr, int> instrumentIndexByPtr`: keyed by object identity.
+type InstrumentIndex = HashMap<*const msc_model::InstrumentConfiguration, i32>;
 
 const EMPTY: EmptyElementTag = EmptyElementTag::Empty;
 const NOT_EMPTY: EmptyElementTag = EmptyElementTag::NotEmpty;
@@ -148,7 +152,7 @@ pub fn write_mzxml_with_log(
     w.processing_instruction("xml", "version=\"1.0\" encoding=\"ISO-8859-1\"")?;
     start_mzxml(&mut w)?;
 
-    let mut instrument_index: HashMap<String, i32> = HashMap::new();
+    let mut instrument_index: InstrumentIndex = HashMap::new();
     start_ms_run(&mut w, msd, config.continue_on_error, log)?;
     write_parent_file(&mut w, msd)?;
     write_ms_instruments(&mut w, msd, &mut instrument_index)?;
@@ -335,13 +339,14 @@ fn write_software(
     msd: &MSData,
     type_: Option<&str>,
 ) -> Result<()> {
-    let software = canonical_software(msd, software);
+    let held = software;
+    let software = canonical_software(msd, held);
     let mut a = Attributes::new();
     match type_ {
         Some(t) if !t.is_empty() => a.add("type", t),
-        _ => a.add("type", software_type(&software, msd)),
+        _ => a.add("type", software_type(held, msd)),
     }
-    a.add("name", software_name(&software, msd));
+    a.add("name", software_name(held, &software, msd));
     a.add("version", &software.version);
     w.start_element("software", &a, EMPTY)?;
     Ok(())
@@ -350,11 +355,11 @@ fn write_software(
 fn write_ms_instruments(
     w: &mut XmlWriter,
     msd: &MSData,
-    instrument_index: &mut HashMap<String, i32>,
+    instrument_index: &mut InstrumentIndex,
 ) -> Result<()> {
     for ic in &msd.instrument_configuration_ptrs {
         let index = instrument_index.len() as i32 + 1;
-        instrument_index.insert(ic.id.clone(), index);
+        instrument_index.insert(Arc::as_ptr(ic), index);
 
         let mut a = Attributes::new();
         a.add("msInstrumentID", index);
@@ -614,7 +619,7 @@ fn write_scan(
     native_id_format: CVID,
     spectrum: &Spectrum,
     bde: &msc_numcodec::Config,
-    instrument_index: &HashMap<String, i32>,
+    instrument_index: &InstrumentIndex,
 ) -> Result<IndexEntry> {
     let offset = w.position_next();
     let index = spectrum.identity.index;
@@ -722,10 +727,11 @@ fn write_scan(
         }
     }
     if let Some(ic) = &scan.instrument_configuration_ptr {
-        // pwiz map::operator[] gives 0 for an instrument configuration not in the list
+        // pwiz map<InstrumentConfigurationPtr, int>::operator[] gives 0 for an object not in
+        // msd.instrumentConfigurationPtrs, even an equal copy with the same id
         a.add(
             "msInstrumentID",
-            instrument_index.get(&ic.id).copied().unwrap_or(0),
+            instrument_index.get(&Arc::as_ptr(ic)).copied().unwrap_or(0),
         );
     }
 
@@ -758,7 +764,7 @@ fn write_scans(
     bde: &msc_numcodec::Config,
     index: &mut Vec<IndexEntry>,
     progress: &mut dyn Progress,
-    instrument_index: &HashMap<String, i32>,
+    instrument_index: &InstrumentIndex,
     continue_on_error: bool,
     log: &mut dyn FnMut(&str),
 ) -> Result<()> {
@@ -800,13 +806,13 @@ fn write_scans(
 
         // scans from a source file other than the default are ignored; multiple parentFile
         // elements in mzXML represent the processing history of a single source file.
-        // pwiz compares pointers; held pointers are id carriers here, so ids are compared.
+        // pwiz compares pointers.
         if let Some(sf) = &spectrum.source_file_ptr {
             let is_default = msd
                 .run
                 .default_source_file_ptr
                 .as_ref()
-                .is_some_and(|d| d.id == sf.id);
+                .is_some_and(|d| Arc::ptr_eq(d, sf));
             if !is_default {
                 continue;
             }

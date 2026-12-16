@@ -34,10 +34,13 @@ Port of pwiz `Serializer_mzXML.cpp`, `SpectrumList_mzXML.cpp` and `Reader_mzXML`
   and would numpress-encode with a global numpress mode; neither is readable mzXML. The writer
   returns `Unsupported` naming the compression. (msconvert never sets a global numpress mode;
   per-array precision, numpress and compression overrides are ignored for mzXML, as in pwiz.)
-- **Pointer comparisons.** pwiz compares `SoftwarePtr` / `SourceFilePtr` by pointer (software
-  name and type lookups, the "other source file" scan skip). The model's held `Arc`s are id
-  carriers, so the same object is matched first and the id otherwise. Equal for every document
-  pwiz can produce; differs only if two distinct objects share an id and neither is in the lists.
+- **Pointer comparisons.** pwiz compares `InstrumentConfigurationPtr`, `SoftwarePtr` and
+  `SourceFilePtr` by pointer (`msInstrumentID` lookup, software name and type lookups, the
+  "other source file" scan skip). The writer does the same with `Arc::ptr_eq` / `Arc::as_ptr`,
+  with no id fallback, so an equal copy of an instrument configuration (diaUmpire pseudo-spectra)
+  gets `msInstrumentID="0"` as in pwiz. Software content (e.g. a version stripped by
+  `--stripVersionFromSoftware`, which replaces the list entry copy-on-write) is still taken from
+  the `MSData` list by id; only the identity lookups use the held pointer. Not a difference.
 - **Failed `<index>` read.** pwiz keeps the entries a failed `readIndex` had already added and
   appends the scanned ones (duplicates). Here a failed read is discarded before scanning. pwiz
   also reads `index_[size]` for `spectrum(size)` (its bound check is `index > size`); here that

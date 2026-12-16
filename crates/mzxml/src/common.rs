@@ -10,7 +10,7 @@
 
 use msc_cv::*;
 use msc_model::{
-    CVParam, InstrumentConfiguration, MSData, ParamContainer, SoftwarePtr, SourceFile,
+    CVParam, InstrumentConfiguration, MSData, ParamContainer, Software, SoftwarePtr, SourceFile,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -358,48 +358,32 @@ pub(crate) fn instrument_detector(ic: &InstrumentConfiguration) -> String {
     }
 }
 
-/// Whether `held` refers to `software`. pwiz compares pointers. Held `Arc`s are id carriers
-/// (an edited list entry is a new `Arc`), so the id decides unless the very same object is
-/// found; ids alone are ambiguous after reading mzXML, where two versions of one software
-/// get the same id (`<name> software`), as they do in pwiz.
-fn same_software(held: &SoftwarePtr, software: &SoftwarePtr, by_pointer: bool) -> bool {
-    if by_pointer {
-        Arc::ptr_eq(held, software)
-    } else {
-        held.id == software.id
-    }
-}
-
 /// pwiz `getProcessingMethodUserParamValue`: first non-empty userParam `name` of a
-/// processing method (in `msd.dataProcessingPtrs`) that uses `software`.
+/// processing method (in `msd.dataProcessingPtrs`) that uses `software`. pwiz compares
+/// pointers, so `software` must be the held pointer, not a list entry looked up by id.
 fn processing_method_user_param_value(name: &str, software: &SoftwarePtr, msd: &MSData) -> String {
-    let uses = |by_pointer: bool| {
-        msd.data_processing_ptrs
-            .iter()
-            .flat_map(|dp| dp.processing_methods.iter())
-            .filter(move |pm| {
-                pm.software_ptr
-                    .as_ref()
-                    .is_some_and(|s| same_software(s, software, by_pointer))
-            })
-    };
-    let by_pointer = uses(true).next().is_some();
-    for pm in uses(by_pointer) {
-        let u = pm.user_param(name);
-        if !u.empty() {
-            return u.value;
-        }
-    }
-    String::new()
+    msd.data_processing_ptrs
+        .iter()
+        .flat_map(|dp| dp.processing_methods.iter())
+        .filter(|pm| {
+            pm.software_ptr
+                .as_ref()
+                .is_some_and(|s| Arc::ptr_eq(s, software))
+        })
+        .map(|pm| pm.user_param(name))
+        .find(|u| !u.empty())
+        .map(|u| u.value)
+        .unwrap_or_default()
 }
 
-/// pwiz `LegacyAdapter_Software::name()`.
-pub(crate) fn software_name(software: &SoftwarePtr, msd: &MSData) -> String {
+/// pwiz `LegacyAdapter_Software::name()`. `held` is the pointer pwiz passes (identity for
+/// the processing method lookup); `software` is its content (the canonical list entry).
+pub(crate) fn software_name(held: &SoftwarePtr, software: &Software, msd: &MSData) -> String {
     let p: CVParam = software.cv_param_child(MS_software);
     if p.cvid != CVID_Unknown {
         return p.name().to_string();
     }
-    let v = processing_method_user_param_value("name", software, msd);
+    let v = processing_method_user_param_value("name", held, msd);
     if v.is_empty() {
         "unknown software name".into()
     } else {
@@ -407,9 +391,9 @@ pub(crate) fn software_name(software: &SoftwarePtr, msd: &MSData) -> String {
     }
 }
 
-/// pwiz `LegacyAdapter_Software::type()`.
-pub(crate) fn software_type(software: &SoftwarePtr, msd: &MSData) -> String {
-    let v = processing_method_user_param_value("type", software, msd);
+/// pwiz `LegacyAdapter_Software::type()`. `held` as in [`software_name`].
+pub(crate) fn software_type(held: &SoftwarePtr, msd: &MSData) -> String {
+    let v = processing_method_user_param_value("type", held, msd);
     if v.is_empty() {
         "unknown software type".into()
     } else {
