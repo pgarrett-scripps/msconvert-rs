@@ -1,0 +1,368 @@
+{
+ "base": "pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-HCD-centroid.mzML at ed8dc8a",
+ "generator": "python3 perturb.py BASE OUTDIR, then msdiff FLAGS base.mzML CASE.mzML run inside OUTDIR",
+ "oracle": "wine msdiff in proteowizard/pwiz-skyline-i-agree-to-the-vendor-licenses:3.0.26121-ed8dc8a, recorded 2026-12-16",
+ "note": "The mzML reader adds a sourceFile named after each input file, so without -i every pair differs (exit 1), including identical content.",
+ "cases": [
+  {
+   "case": "chromatogram_intensity",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "chromatogram_intensity",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "chromatogram_intensity",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "chromatogram_intensity",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "cv_big",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "cv_big",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "cv_big",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "cv_big",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "cv_tiny",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "cv_tiny",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "cv_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "cv_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "drop_cv",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "drop_cv",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "drop_cv",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "drop_cv",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "int_leading_zero",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "int_leading_zero",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "int_leading_zero",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "int_leading_zero",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "mz_big",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "mz_big",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "mz_big",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "mz_big",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "mz_tiny",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "mz_tiny",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "mz_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "mz_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "same",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "same",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "same",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "same",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "selected_ion",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "selected_ion",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "selected_ion",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "selected_ion",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "software_version",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "software_version",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "software_version",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "software_version",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "spectrum_id",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "spectrum_id",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "spectrum_id",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "spectrum_id",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1
+  },
+  {
+   "case": "user_param",
+   "flags": [],
+   "oracle_exit": 1
+  },
+  {
+   "case": "user_param",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "user_param",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0
+  },
+  {
+   "case": "user_param",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0
+  }
+ ]
+}
