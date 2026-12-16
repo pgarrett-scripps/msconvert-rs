@@ -50,6 +50,13 @@ binary or vendor API source was consulted). The pwiz glue (`Reader_Bruker`, `Spe
 | `pwiz-bruker-pasef-6frames::*` | conversion fails at spectrum 1750 (frame 6) | the corpus copy truncates `analysis.tdf_bin`: frame 6 declares 1697220 bytes at offset 249856 of a 400000-byte file. The SDK reports its first 100 scans (1391 peaks); sage-plus-tdf rejects the frame. Spectra 0-1749 and both chromatograms match. Reported upstream. |
 | `pwiz-bruker-tsf-urine-neg::*`, `pwiz-bruker-tsf-maldi::*` | fails closed (exit 1) | both have profile spectra (`HasProfileSpectra=1`), which pwiz prefers; sage-plus-tdf 0.2.4 reads TSF line spectra only. Line spectra match the pwiz `peakPicking` references (m/z within 1e-9). Reported upstream. |
 
+All local timsTOF cells (HT, Ultra 2, SCP; default and `--32 --zlib --noindex` on the first 50000 spectra,
+and full `--combineIonMobilitySpectra`) are tier A. Under `msdiff --strict` the combined cells still differ
+in the text of the `ion mobility lower/upper limit` userParams: 1/K0 differs from the SDK by 1-4 ulp
+(relative 4e-16) for about half the scans. No evaluation order tried reproduces the SDK on every file (best
+82% on the HT file, 91% on diaPASEF.d, with different forms winning on each); exact rational arithmetic
+is worse, so the SDK does not compute the closed form exactly.
+
 ## Modes that fail closed
 
 - `--passEntireDiaPasefFrame` (isolation arrays of whole diaPASEF frames), and `sortAndJitter` with
