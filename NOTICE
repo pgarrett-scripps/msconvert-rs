@@ -9,8 +9,6 @@ Ported files carry a header naming their pwiz source path.
 Third-party code ported or adapted from other projects is listed below with
 repository, commit and SPDX licence.
 
-- vendor/timsrust-tdf: MannLabs/timsrust timsrust-tdf 0.6.6 (Apache-2.0), see vendor/timsrust-tdf/MIGRATION.md
-- vendor/mzdata: mzdata 0.67.1 (Apache-2.0), see vendor/PATCHES.md
 - crates/numcodec: MS-Numpress (Johan Teleman, Copyright 2013, Apache-2.0) as carried in
   ProteoWizard pwiz/data/msdata/MSNumpress.cpp at ed8dc8a; the Zstandard codecs follow
   pwiz/utility/misc/mzd.hpp at ed8dc8a (no per-file licence header; pwiz repository, Apache-2.0)

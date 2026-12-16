@@ -1,7 +1,5 @@
 [workspace]
 members = [
-    "crates/core",
-    "crates/cli",
     # Clone workspace (docs/CLONE-PLAN.md). One owner per crate, see docs/clone/WORKBOARD.md.
     "crates/cv",
     "crates/model",
@@ -41,13 +39,3 @@ serde_json = "1"
 
 [profile.release]
 lto = "thin"
-
-[patch.crates-io]
-timsrust-tdf = { path = "vendor/timsrust-tdf" }
-mzdata = { path = "vendor/mzdata" }
-
-filemanager = { path = "vendor/filemanager" }
-
-# Keep executable integrity checks practical in debug builds.
-[profile.dev.package.sha2]
-opt-level = 3
