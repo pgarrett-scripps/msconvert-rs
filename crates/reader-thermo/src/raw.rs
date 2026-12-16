@@ -1,0 +1,903 @@
+// Original work for msconvert-rs (Apache-2.0). Plays the role of pwiz's vendor_api `RawFile`
+// (which wraps Thermo's RawFileReader and is not opened by this project) on top of the open
+// sage-plus-raw reader. Every layout fact used here beyond the sage-plus-raw API comes from
+// black-box study of RAW files against oracle output; each is noted where it is used.
+
+//! Per-file and per-scan access to a Thermo RAW file, shaped like the vendor API pwiz calls.
+
+use crate::detail::{
+    InstrumentModelType, IonizationType, MassAnalyzerType, PolarityType, ScanType, activation,
+    is_ft_icr_family, is_lcq_family, parse_instrument_model_type,
+};
+use msc_io::{Error, Result};
+use sage_plus_raw::scan_event::ScanEvent;
+use sage_plus_raw::scan_index::ScanIndexEntry;
+use sage_plus_raw::{OpenOptions, RawFileReader, ScanParams};
+use std::fs::File;
+use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// pwiz vendor_api `ControllerType`, numbered as in the RAW controller table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ControllerType {
+    /// Mass spectrometer.
+    Ms = 0,
+    /// Analog input.
+    Analog = 1,
+    /// A/D card.
+    AdCard = 2,
+    /// Photodiode array detector.
+    Pda = 3,
+    /// UV detector.
+    Uv = 4,
+}
+
+/// One entry of the RAW controller table.
+#[derive(Clone, Debug)]
+pub struct Controller {
+    /// Device type.
+    pub type_: ControllerType,
+    /// Run header address.
+    pub addr: u64,
+}
+
+/// pwiz vendor_api `InstrumentData` (the fields Reader_Thermo uses).
+#[derive(Clone, Debug, Default)]
+pub struct InstrumentData {
+    /// Instrument name.
+    pub name: String,
+    /// Instrument model string.
+    pub model: String,
+    /// Serial number.
+    pub serial_number: String,
+    /// Acquisition software version.
+    pub software_version: String,
+}
+
+/// An open RAW file shared by the spectrum and chromatogram lists (pwiz `RawFilePtr`).
+pub struct RawFile {
+    /// The sage-plus-raw reader (scan index, events, trailers).
+    pub raw: RawFileReader,
+    path: PathBuf,
+    pool: Mutex<Vec<BufReader<File>>>,
+    /// InstID block of the MS controller.
+    pub instrument_data: InstrumentData,
+    /// Parsed instrument model.
+    pub model: InstrumentModelType,
+    /// Decimal places of masses in filter strings.
+    pub filter_mass_precision: usize,
+    /// Controller table, in file order.
+    pub controllers: Vec<Controller>,
+    method_text: std::sync::OnceLock<Option<String>>,
+}
+
+/// Size of a version 64+ RunHeader: SampleInfo (592), 13 file names (13 x 520) with two
+/// doubles before the seventh (16), ten u32 (40), seven u64 addresses (56), two u32 (8), the
+/// own address (8) and 96 unread bytes. Matches sage-plus-raw's RunHeader reader.
+const RUN_HEADER_SIZE_V64: u64 = 592 + 13 * 520 + 16 + 40 + 56 + 8 + 8 + 96;
+/// Offset in the RunHeader of the u32 holding the filter mass precision (the tenth u32 after
+/// the file names). Observed: 2 or 4, matching the decimals of every oracle filter string.
+const FILTER_PRECISION_OFFSET: u64 = 592 + 13 * 520 + 16 + 9 * 4;
+
+fn malformed(msg: impl Into<String>) -> Error {
+    Error::Malformed(msg.into())
+}
+
+fn raw_error(context: &str, e: sage_plus_raw::Error) -> Error {
+    Error::Malformed(format!("[Reader_Thermo] {context}: {e}"))
+}
+
+impl RawFile {
+    /// Opens `path` (pwiz `RawFile::create`).
+    pub fn open(path: &Path) -> Result<RawFile> {
+        let file = File::open(path)?;
+        let raw = RawFileReader::open_with(
+            BufReader::new(file),
+            OpenOptions::default().with_scan_parameters(),
+        )
+        .map_err(|e| raw_error("cannot open RAW file", e))?;
+        if !(64..=66).contains(&raw.version) {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] Thermo RAW file format version {} is not supported: only versions 64 to 66 have been qualified against ProteoWizard",
+                raw.version
+            )));
+        }
+        if raw.flat_peaks {
+            return Err(Error::Unsupported(
+                "[Reader_Thermo] Thermo SRM/flat-peak scan data (TSQ triple quadrupole) is not supported: its scan metadata cannot be read faithfully".into(),
+            ));
+        }
+        if raw.scan_index.len() != raw.num_scans as usize
+            || raw.scan_events.len() != raw.num_scans as usize
+        {
+            return Err(malformed(
+                "[Reader_Thermo] incomplete RAW scan index or scan events",
+            ));
+        }
+        let mut f = BufReader::new(File::open(path)?);
+        let own = raw.run_header.own_addr;
+        let filter_mass_precision = read_u32_at(&mut f, own + FILTER_PRECISION_OFFSET)?;
+        if !(0..=10).contains(&filter_mass_precision) {
+            return Err(malformed(format!(
+                "[Reader_Thermo] implausible filter mass precision {filter_mass_precision}"
+            )));
+        }
+        let instrument_data = read_inst_id(&mut f, own + RUN_HEADER_SIZE_V64)?;
+        let controllers = read_controller_table(&mut f, &raw)?;
+        let mut model = parse_instrument_model_type(&instrument_data.model);
+        if model == InstrumentModelType::Unknown {
+            model = parse_instrument_model_type(&instrument_data.name);
+        }
+        Ok(RawFile {
+            raw,
+            path: path.to_path_buf(),
+            pool: Mutex::new(vec![f]),
+            instrument_data,
+            model,
+            filter_mass_precision: filter_mass_precision as usize,
+            controllers,
+            method_text: std::sync::OnceLock::new(),
+        })
+    }
+
+    /// The embedded instrument method text, if any.
+    pub fn instrument_method_text(&self) -> Option<&str> {
+        self.method_text
+            .get_or_init(|| {
+                self.with_source(|src| Ok(self.raw.instrument_method_text(src)))
+                    .ok()
+                    .flatten()
+            })
+            .as_deref()
+    }
+
+    /// pwiz `getIsolationWidth(scanSegment, scanEvent)`: the "Isolation Width:" of a scan event
+    /// in the method's "Segment N Information" / "Scan Event Details:" listing (LTQ-style
+    /// method text), 0 when not found.
+    pub fn isolation_width_from_method(&self, segment: i32, event: i32) -> f64 {
+        self.instrument_method_text()
+            .and_then(|m| method_isolation_width(m, segment, event))
+            .unwrap_or(0.0)
+    }
+
+    /// Runs `f` with a file handle from the pool (one per concurrent caller).
+    pub fn with_source<T>(&self, f: impl FnOnce(&mut BufReader<File>) -> Result<T>) -> Result<T> {
+        let taken = self.pool.lock().unwrap_or_else(|e| e.into_inner()).pop();
+        let mut src = match taken {
+            Some(s) => s,
+            None => BufReader::new(File::open(&self.path)?),
+        };
+        let result = f(&mut src);
+        self.pool
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(src);
+        result
+    }
+
+    /// Number of controllers of a type (pwiz `getNumberOfControllersOfType`).
+    pub fn number_of_controllers_of_type(&self, t: ControllerType) -> usize {
+        self.controllers.iter().filter(|c| c.type_ == t).count()
+    }
+
+    /// First scan number.
+    pub fn first_scan(&self) -> u32 {
+        self.raw.run_header.sample_info.first_scan_number
+    }
+
+    /// Last scan number (pwiz `getLastScanNumber` for the MS controller).
+    pub fn last_scan(&self) -> u32 {
+        self.raw.run_header.sample_info.last_scan_number
+    }
+
+    /// Zero-based scan index of a scan number.
+    pub fn idx(&self, scan: u32) -> Result<usize> {
+        scan.checked_sub(self.first_scan())
+            .map(|i| i as usize)
+            .filter(|&i| i < self.raw.scan_index.len())
+            .ok_or_else(|| malformed(format!("[Reader_Thermo] scan {scan} out of range")))
+    }
+
+    /// File creation time (pwiz `getCreationDate`): the FileHeader audit-start time, a
+    /// local wall-clock time stored as a FILETIME. Observed to equal the oracle's
+    /// startTimeStamp (truncated to seconds) on every fixture.
+    pub fn creation_time(&self) -> f64 {
+        self.raw.header.audit_start.time
+    }
+
+    /// Sample ID (pwiz `getSampleID`): the sequence row ID.
+    pub fn sample_id(&self) -> &str {
+        &self.raw.seq_row.id
+    }
+
+    /// Scan event for a scan number.
+    pub fn event(&self, scan: u32) -> Result<&ScanEvent> {
+        Ok(&self.raw.scan_events[self.idx(scan)?])
+    }
+
+    /// Scan index entry for a scan number.
+    pub fn index_entry(&self, scan: u32) -> Result<&ScanIndexEntry> {
+        Ok(&self.raw.scan_index[self.idx(scan)?])
+    }
+
+    /// Retention time in minutes (pwiz `rt`).
+    pub fn rt(&self, scan: u32) -> Result<f64> {
+        Ok(self.index_entry(scan)?.start_time)
+    }
+
+    /// MS order of a scan (pwiz `getMSOrder`).
+    pub fn ms_order(&self, scan: u32) -> Result<i32> {
+        ms_order(self.event(scan)?, scan)
+    }
+
+    /// Scan type of a scan (pwiz `getScanType`).
+    pub fn scan_type(&self, scan: u32) -> Result<ScanType> {
+        scan_type(self.event(scan)?, scan)
+    }
+
+    /// Trailer record of a scan, `None` when the file has none for it.
+    pub fn trailer(&self, scan: u32) -> Result<Option<ScanParams<'_>>> {
+        match self.raw.scan_params(scan) {
+            Ok(p) => Ok(Some(p)),
+            Err(sage_plus_raw::Error::InvalidScanNumber(_)) => Ok(None),
+            Err(e) => Err(raw_error(&format!("scan {scan} trailer"), e)),
+        }
+    }
+
+    /// pwiz `getTrailerExtraValueLong(scan, label, default)`.
+    pub fn trailer_long(&self, scan: u32, label: &str, default: i64) -> Result<i64> {
+        Ok(self
+            .trailer(scan)?
+            .and_then(|t| t.0.get(label).and_then(|v| v.as_f64()))
+            .map(|v| v as i64)
+            .unwrap_or(default))
+    }
+
+    /// The analyzer of a scan as pwiz's vendor API reports it.
+    pub fn mass_analyzer(&self, event: &ScanEvent) -> MassAnalyzerType {
+        use sage_plus_raw::Analyzer as A;
+        match event.preamble.analyzer() {
+            Some(A::ITMS) if is_lcq_family(self.model) => MassAnalyzerType::QuadrupoleIonTrap,
+            Some(A::ITMS) => MassAnalyzerType::LinearIonTrap,
+            Some(A::FTMS) if is_ft_icr_family(self.model) => MassAnalyzerType::Fticr,
+            Some(A::FTMS) => MassAnalyzerType::Orbitrap,
+            Some(A::TQMS) => MassAnalyzerType::TripleQuadrupole,
+            Some(A::SQMS) => MassAnalyzerType::SingleQuadrupole,
+            Some(A::TOFMS) => MassAnalyzerType::Tof,
+            Some(A::Sector) => MassAnalyzerType::MagneticSector,
+            None => MassAnalyzerType::Unknown,
+        }
+    }
+
+    /// pwiz `getMassList(scan, "", Cutoff_None, 0, 0, centroid)`: the scan's peaks.
+    ///
+    /// Centroid scans, and profile scans when `centroid` is set, give the stored centroid
+    /// list. Profile scans otherwise give the stored profile signal with the zero-intensity
+    /// points RawFileReader adds around it (see [`pad_profile`]).
+    pub fn mass_list(&self, scan: u32, centroid: bool) -> Result<(Vec<f64>, Vec<f64>)> {
+        let idx = self.idx(scan)? as u32;
+        let event = self.event(scan)?;
+        let profile_scan = event.preamble.scan_mode() == Some(sage_plus_raw::ScanMode::Profile);
+        self.with_source(|src| {
+            if profile_scan && !centroid {
+                let packet = self
+                    .raw
+                    .read_scan(src, scan)
+                    .map_err(|e| raw_error(&format!("scan {scan}"), e))?;
+                if let Some(profile) = &packet.profile {
+                    return pad_profile(profile, &event.coefficients, scan);
+                }
+            }
+            let a = sage_plus_raw::try_extract_spectrum_arrays(&self.raw, src, idx, false)
+                .map_err(|e| raw_error(&format!("scan {scan}"), e))?;
+            if a.dropped_peaks != 0 {
+                return Err(malformed(format!(
+                    "[Reader_Thermo] scan {scan}: {} invalid peaks (non-finite or nonpositive m/z or intensity); refusing a spectrum with silently removed peaks",
+                    a.dropped_peaks
+                )));
+            }
+            Ok((a.mz, a.intensity))
+        })
+    }
+
+    /// Builds the [`ScanInfo`] of a scan (pwiz `getScanInfo`).
+    pub fn scan_info(&self, scan: u32) -> Result<ScanInfo<'_>> {
+        ScanInfo::new(self, scan)
+    }
+}
+
+/// Isolation width of `event` in `segment` from LTQ-style method text.
+pub fn method_isolation_width(method: &str, segment: i32, event: i32) -> Option<f64> {
+    let seg_header = format!("Segment {segment} Information");
+    let seg_start = method.find(&seg_header)?;
+    let rest = &method[seg_start + seg_header.len()..];
+    let rest = match rest.find("Segment ") {
+        Some(end) if rest[end..].contains(" Information") => {
+            let next = rest[end..]
+                .find(" Information")
+                .map(|i| end + i)
+                .unwrap_or(rest.len());
+            &rest[..next]
+        }
+        _ => rest,
+    };
+    let details = rest.find("Scan Event Details:")?;
+    let mut in_event = false;
+    for line in rest[details..].lines().skip(1) {
+        let t = line.trim();
+        if let Some((n, _)) = t.split_once(':')
+            && !n.is_empty()
+            && n.chars().all(|c| c.is_ascii_digit())
+        {
+            in_event = n.parse::<i32>().ok() == Some(event);
+            continue;
+        }
+        if in_event && let Some(v) = t.strip_prefix("Isolation Width:") {
+            return v.trim().parse().ok();
+        }
+    }
+    None
+}
+
+fn read_u32_at(f: &mut BufReader<File>, pos: u64) -> Result<u32> {
+    let mut b = [0u8; 4];
+    f.seek(SeekFrom::Start(pos))?;
+    f.read_exact(&mut b)?;
+    Ok(u32::from_le_bytes(b))
+}
+
+fn read_pascal(f: &mut BufReader<File>) -> Result<String> {
+    let mut b = [0u8; 4];
+    f.read_exact(&mut b)?;
+    let n = u32::from_le_bytes(b) as usize;
+    if n > 4096 {
+        return Err(malformed(
+            "[Reader_Thermo] implausible string length in the InstID block",
+        ));
+    }
+    let mut raw = vec![0u8; n * 2];
+    f.read_exact(&mut raw)?;
+    let units: Vec<u16> = raw
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+    String::from_utf16(&units[..end])
+        .map_err(|_| malformed("[Reader_Thermo] invalid UTF-16 in the InstID block"))
+}
+
+/// The InstID block that follows the MS RunHeader: three u32, then the pascal strings
+/// name, model, serial number and software version (layout of the first two shared with
+/// sage-plus-raw; the next two observed to equal the oracle's serial number and Xcalibur
+/// version on every fixture).
+fn read_inst_id(f: &mut BufReader<File>, pos: u64) -> Result<InstrumentData> {
+    f.seek(SeekFrom::Start(pos + 12))?;
+    Ok(InstrumentData {
+        name: read_pascal(f)?,
+        model: read_pascal(f)?,
+        serial_number: read_pascal(f)?,
+        software_version: read_pascal(f)?,
+    })
+}
+
+/// The controller table in RawFileInfo: 16-byte entries (u32 device type, u32 controller
+/// index, u64 run header address) whose addresses sage-plus-raw reads as `run_header_addrs`.
+/// Located by matching those addresses in the file head. Device types observed: 0 for the MS
+/// controller, 2 for pump pressure controllers (the oracle names their chromatograms "Pump
+/// Pressure n", which pwiz does for A/D card controllers).
+fn read_controller_table(f: &mut BufReader<File>, raw: &RawFileReader) -> Result<Vec<Controller>> {
+    let addrs: Vec<u64> = raw
+        .raw_file_info
+        .preamble
+        .run_header_addrs
+        .iter()
+        .copied()
+        .take(raw.raw_file_info.preamble.controller_count.max(1) as usize)
+        .collect();
+    if addrs.is_empty() || addrs.contains(&0) {
+        return Err(malformed("[Reader_Thermo] empty controller table"));
+    }
+    let head_len = raw.data_addr.min(1 << 20) as usize;
+    let mut head = vec![0u8; head_len];
+    f.seek(SeekFrom::Start(0))?;
+    f.read_exact(&mut head)?;
+    let needle = addrs[0].to_le_bytes();
+    let u32_at = |p: usize| u32::from_le_bytes(head[p..p + 4].try_into().expect("4 bytes"));
+    let u64_at = |p: usize| u64::from_le_bytes(head[p..p + 8].try_into().expect("8 bytes"));
+    let mut found = None;
+    let mut p = 8;
+    while p + 16 * addrs.len() <= head.len() {
+        if head[p..p + 8] == needle
+            && (0..addrs.len()).all(|k| {
+                let e = p + 16 * k;
+                u64_at(e) == addrs[k] && u32_at(e - 4) == k as u32 && u32_at(e - 8) <= 4
+            })
+        {
+            found = Some(p);
+            break;
+        }
+        p += 1;
+    }
+    let p = found.ok_or_else(|| malformed("[Reader_Thermo] cannot locate the controller table"))?;
+    Ok(addrs
+        .iter()
+        .enumerate()
+        .map(|(k, &addr)| Controller {
+            type_: match u32_at(p + 16 * k - 8) {
+                0 => ControllerType::Ms,
+                1 => ControllerType::Analog,
+                2 => ControllerType::AdCard,
+                3 => ControllerType::Pda,
+                _ => ControllerType::Uv,
+            },
+            addr,
+        })
+        .collect())
+}
+
+/// Profile signal as RawFileReader returns it: every stored bin, plus zero-intensity bins
+/// around each signal chunk. Observed against the oracle:
+///
+/// - Positions: an FT scan's bin `b` is at `freq_to_mz(first_value + b * step) + fudge`; an
+///   ion-trap scan (no calibration coefficients) reports bin `b` at `first_value + (b + 1) *
+///   step`. Below, `q` is that position index (`b` for FT, `b + 1` for ion trap).
+/// - Zero bins: four before and four after every chunk (fewer where chunks are closer), and
+///   `q` 1-4 and `nbins-3..=nbins` at the ends of the scan range, all where there is no signal.
+/// - A zero bin takes the m/z correction ("fudge") of the next chunk at or after it, or of the
+///   last chunk past the end.
+pub fn pad_profile(
+    profile: &sage_plus_raw::scan_data::Profile,
+    coefficients: &[f64],
+    scan: u32,
+) -> Result<(Vec<f64>, Vec<f64>)> {
+    use std::collections::BTreeMap;
+    let chunks = &profile.chunks;
+    if chunks.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let shift: i64 = if coefficients.is_empty() { 1 } else { 0 };
+    let mut bins: BTreeMap<i64, (f64, usize)> = BTreeMap::new(); // q -> (intensity, chunk for fudge)
+    for (ci, c) in chunks.iter().enumerate() {
+        for (i, &v) in c.signal.iter().enumerate() {
+            bins.insert(c.first_bin as i64 + i as i64 + shift, (v as f64, ci));
+        }
+    }
+    let nbins = profile.nbins as i64;
+    let mut zeros: Vec<i64> = Vec::new();
+    zeros.extend(1..=4);
+    zeros.extend(nbins - 3..=nbins);
+    let starts: Vec<i64> = chunks.iter().map(|c| c.first_bin as i64 + shift).collect();
+    for (c, &first) in chunks.iter().zip(&starts) {
+        let last = first + c.signal.len() as i64 - 1;
+        zeros.extend(first - 4..first);
+        zeros.extend(last + 1..=last + 4);
+    }
+    for q in zeros {
+        if q < 1 || q > nbins || bins.contains_key(&q) {
+            continue;
+        }
+        let next = starts.partition_point(|&s| s < q);
+        bins.insert(q, (0.0, next.min(chunks.len() - 1)));
+    }
+    let mut mz = Vec::with_capacity(bins.len());
+    let mut intensity = Vec::with_capacity(bins.len());
+    for (q, (v, ci)) in bins {
+        let freq = profile.first_value + q as f64 * profile.step;
+        let m = sage_plus_raw::scan_data::freq_to_mz(freq, coefficients)
+            + chunks[ci].fudge.unwrap_or(0.0) as f64;
+        if !m.is_finite() || !v.is_finite() {
+            return Err(malformed(format!(
+                "[Reader_Thermo] scan {scan}: profile point with non-finite m/z or intensity"
+            )));
+        }
+        mz.push(m);
+        intensity.push(v);
+    }
+    Ok((mz, intensity))
+}
+
+/// MS order from a scan event (pwiz `MSOrder`; only MS1..MS8 are readable).
+pub fn ms_order(event: &ScanEvent, scan: u32) -> Result<i32> {
+    use sage_plus_raw::MsPower as P;
+    Ok(match event.preamble.ms_power() {
+        Some(P::Ms1) => 1,
+        Some(P::Ms2) => 2,
+        Some(P::Ms3) => 3,
+        Some(P::Ms4) => 4,
+        Some(P::Ms5) => 5,
+        Some(P::Ms6) => 6,
+        Some(P::Ms7) => 7,
+        Some(P::Ms8) => 8,
+        _ => {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: unknown MS order in the scan event (neutral loss, neutral gain and parent scans cannot be read)"
+            )));
+        }
+    })
+}
+
+/// Scan type from a scan event (pwiz `ScanType`).
+pub fn scan_type(event: &ScanEvent, scan: u32) -> Result<ScanType> {
+    use sage_plus_raw::ScanType as S;
+    Ok(match event.preamble.scan_type() {
+        Some(S::Full) => ScanType::Full,
+        Some(S::Zoom) => ScanType::Zoom,
+        Some(S::Sim) => ScanType::Sim,
+        Some(S::Srm) => ScanType::Srm,
+        Some(S::Crm) => ScanType::Crm,
+        Some(S::Q1) => ScanType::Q1,
+        Some(S::Q3) => ScanType::Q3,
+        _ => {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: unknown scan type in the scan event"
+            )));
+        }
+    })
+}
+
+/// Thermo activation code of a reaction (the reaction word holds `code << 1 | flag`; codes
+/// observed against oracle filter strings: 0 CID, 4 ETD, 5 HCD), as pwiz activation flags.
+fn reaction_activation(word: u32, scan: u32) -> Result<(u32, &'static str)> {
+    Ok(match word >> 1 {
+        0 => (activation::CID, "cid"),
+        1 => (activation::MPD, "mpd"),
+        2 => (activation::ECD, "ecd"),
+        3 => (activation::PQD, "pqd"),
+        4 => (activation::ETD, "etd"),
+        5 => (activation::HCD, "hcd"),
+        code => {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: activation code {code} is not supported (only CID, MPD, ECD, PQD, ETD and HCD are read)"
+            )));
+        }
+    })
+}
+
+/// pwiz vendor_api `PrecursorInfo`.
+#[derive(Clone, Debug)]
+pub struct PrecursorInfo {
+    /// MS level of the scan the precursor was isolated from.
+    pub ms_level: i32,
+    /// Isolation m/z.
+    pub isolation_mz: f64,
+    /// Full isolation width.
+    pub isolation_width: f64,
+    /// Activation flags.
+    pub activation_type: u32,
+    /// Activation energy.
+    pub activation_energy: f64,
+    /// Charge state, 0 when unknown.
+    pub charge_state: i64,
+    /// Monoisotopic m/z, 0 when unknown.
+    pub monoisotopic_mz: f64,
+    /// Filter-string token of the activation.
+    pub activation_token: &'static str,
+}
+
+impl PrecursorInfo {
+    /// Filter-string activation token of a reaction word (validated when the scan's
+    /// precursors were built).
+    pub fn token(word: u32) -> &'static str {
+        reaction_activation(word, 0).map(|(_, t)| t).unwrap_or("")
+    }
+}
+
+/// pwiz vendor_api `ScanInfo`: the metadata of one scan.
+pub struct ScanInfo<'a> {
+    raw: &'a RawFile,
+    /// Scan number.
+    pub scan: u32,
+    /// Scan event.
+    pub event: &'a ScanEvent,
+    /// Scan index entry.
+    pub entry: &'a ScanIndexEntry,
+    trailer: Option<ScanParams<'a>>,
+    /// MS order.
+    pub ms_order: i32,
+    /// Scan type.
+    pub scan_type: ScanType,
+    /// Precursors, lowest MS level first.
+    pub precursors: Vec<PrecursorInfo>,
+    /// SPS MS3 (pwiz `isSPS`).
+    pub is_sps: bool,
+    /// Multiplexed (MSX) MS2.
+    pub is_msx: bool,
+}
+
+impl<'a> ScanInfo<'a> {
+    fn new(raw: &'a RawFile, scan: u32) -> Result<ScanInfo<'a>> {
+        let idx = raw.idx(scan)?;
+        let event = &raw.raw.scan_events[idx];
+        let entry = &raw.raw.scan_index[idx];
+        let trailer = raw.trailer(scan)?;
+        let ms_order = ms_order(event, scan)?;
+        let scan_type = scan_type(event, scan)?;
+        let mut info = ScanInfo {
+            raw,
+            scan,
+            event,
+            entry,
+            trailer,
+            ms_order,
+            scan_type,
+            precursors: Vec::new(),
+            is_sps: false,
+            is_msx: false,
+        };
+        if ms_order > 1 {
+            info.build_precursors()?;
+        }
+        Ok(info)
+    }
+
+    fn build_precursors(&mut self) -> Result<()> {
+        let scan = self.scan;
+        let reactions = &self.event.reactions;
+        if reactions
+            .iter()
+            .any(|r| r.precursor_mz.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater))
+        {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: supplemental activation (a reaction without precursor m/z, e.g. EThcD or ETciD) is not supported"
+            )));
+        }
+        if reactions.iter().any(|r| r.unknown_long2 != 0) {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: unqualified reaction flags in the scan event"
+            )));
+        }
+        let sps: Vec<f64> = self.sps_masses()?;
+        self.is_sps = !sps.is_empty() && self.ms_order >= 3;
+        self.is_msx = !self.is_sps && reactions.len() > self.ms_order as usize - 1;
+        if self.is_msx && self.ms_order != 2 {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: {} reactions for an MS{} scan (multiplexed MSn above MS2) is not supported",
+                reactions.len(),
+                self.ms_order
+            )));
+        }
+        if !self.is_msx && reactions.len() != self.ms_order as usize - 1 {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {scan}: {} reactions for an MS{} scan",
+                reactions.len(),
+                self.ms_order
+            )));
+        }
+        for (i, r) in reactions.iter().enumerate() {
+            let (activation_type, activation_token) = reaction_activation(r.unknown_long1, scan)?;
+            self.precursors.push(PrecursorInfo {
+                ms_level: if self.is_msx { 1 } else { i as i32 + 1 },
+                isolation_mz: r.precursor_mz,
+                isolation_width: r.unknown_double,
+                activation_type,
+                activation_energy: r.energy,
+                charge_state: 0,
+                monoisotopic_mz: 0.0,
+                activation_token,
+            });
+        }
+        if self.is_sps {
+            // The first SPS mass is the MSn-1 reaction itself (observed: the oracle reports
+            // the reaction's full-precision m/z for it and the trailer's rounded masses for
+            // the rest, all with the MSn-1 reaction's activation and width).
+            let last = self.precursors.last().cloned().expect("ms3 has reactions");
+            for &mz in &sps[1..] {
+                let mut p = last.clone();
+                p.isolation_mz = mz;
+                self.precursors.push(p);
+            }
+        }
+        Ok(())
+    }
+
+    /// SPS masses from the "SPS Masses:" and "SPS Masses Continued:" trailer values.
+    fn sps_masses(&self) -> Result<Vec<f64>> {
+        let mut out = Vec::new();
+        for label in ["SPS Masses:", "SPS Masses Continued:"] {
+            let v = self.trailer_string(label);
+            for tok in v.split(',') {
+                let tok = tok.trim();
+                if tok.is_empty() {
+                    continue;
+                }
+                let mz: f64 = tok.parse().map_err(|_| {
+                    malformed(format!(
+                        "[Reader_Thermo] scan {}: bad SPS mass \"{tok}\"",
+                        self.scan
+                    ))
+                })?;
+                out.push(mz);
+            }
+        }
+        Ok(out)
+    }
+
+    /// pwiz `trailerExtraValue(label)`: the value as text, empty when absent.
+    pub fn trailer_string(&self, label: &str) -> String {
+        use sage_plus_raw::generic_data::GenericValue as V;
+        let Some(t) = &self.trailer else {
+            return String::new();
+        };
+        match t.0.get(label) {
+            Some(V::String(s)) => s.clone(),
+            Some(V::Bool(b)) => if *b { "Yes" } else { "No" }.to_string(),
+            Some(V::Int8(v)) => v.to_string(),
+            Some(V::UInt8(v)) => v.to_string(),
+            Some(V::Int16(v)) => v.to_string(),
+            Some(V::UInt16(v)) => v.to_string(),
+            Some(V::Int32(v)) => v.to_string(),
+            Some(V::UInt32(v)) => v.to_string(),
+            Some(V::Float32(v)) => v.to_string(),
+            Some(V::Float64(v)) => v.to_string(),
+            Some(V::Gap) | None => String::new(),
+        }
+    }
+
+    /// pwiz `trailerExtraValueDouble(label)`: `None` where pwiz throws (absent or not numeric).
+    pub fn trailer_double(&self, label: &str) -> Option<f64> {
+        use sage_plus_raw::generic_data::GenericValue as V;
+        let v = self.trailer.as_ref()?.0.get(label)?;
+        match v {
+            V::String(s) => s.trim().parse().ok(),
+            other => other.as_f64(),
+        }
+    }
+
+    /// pwiz `trailerExtraValueLong(label)`: 0 when absent.
+    pub fn trailer_long(&self, label: &str) -> i64 {
+        self.trailer_double(label).map(|v| v as i64).unwrap_or(0)
+    }
+
+    /// Whether the scan has a trailer field.
+    pub fn has_trailer(&self, label: &str) -> bool {
+        self.trailer
+            .as_ref()
+            .is_some_and(|t| t.0.get(label).is_some())
+    }
+
+    /// pwiz `isProfileScan`.
+    pub fn is_profile_scan(&self) -> bool {
+        self.event.preamble.scan_mode() == Some(sage_plus_raw::ScanMode::Profile)
+    }
+
+    /// pwiz `isDependent` (preamble byte 10, observed 1 for every "d" filter token).
+    pub fn is_dependent(&self) -> bool {
+        self.event.preamble.is_dependent()
+    }
+
+    /// pwiz `polarityType`.
+    pub fn polarity_type(&self) -> PolarityType {
+        match self.event.preamble.polarity() {
+            Some(sage_plus_raw::Polarity::Positive) => PolarityType::Positive,
+            Some(sage_plus_raw::Polarity::Negative) => PolarityType::Negative,
+            None => PolarityType::Unknown,
+        }
+    }
+
+    /// pwiz `ionizationType`.
+    pub fn ionization_type(&self) -> IonizationType {
+        use sage_plus_raw::Ionization as I;
+        match self.event.preamble.ionization() {
+            Some(I::EI) => IonizationType::EI,
+            Some(I::CI) => IonizationType::CI,
+            Some(I::FABI) => IonizationType::FAB,
+            Some(I::ESI) => IonizationType::ESI,
+            Some(I::APCI) => IonizationType::APCI,
+            Some(I::NSI) => IonizationType::NSI,
+            Some(I::TSI) => IonizationType::TSP,
+            Some(I::FDI) => IonizationType::FD,
+            Some(I::MALDI) => IonizationType::MALDI,
+            Some(I::GDI) => IonizationType::GD,
+            None => IonizationType::Unknown,
+        }
+    }
+
+    /// pwiz `massAnalyzerType`.
+    pub fn mass_analyzer_type(&self) -> MassAnalyzerType {
+        self.raw.mass_analyzer(self.event)
+    }
+
+    /// pwiz `lowMass` (scan index).
+    pub fn low_mass(&self) -> f64 {
+        self.entry.low_mz
+    }
+    /// pwiz `highMass` (scan index).
+    pub fn high_mass(&self) -> f64 {
+        self.entry.high_mz
+    }
+    /// pwiz `basePeakMass`.
+    pub fn base_peak_mass(&self) -> f64 {
+        self.entry.base_mz
+    }
+    /// pwiz `basePeakIntensity`.
+    pub fn base_peak_intensity(&self) -> f64 {
+        self.entry.base_intensity
+    }
+    /// pwiz `totalIonCurrent`.
+    pub fn total_ion_current(&self) -> f64 {
+        self.entry.total_current
+    }
+
+    /// pwiz `scanRangeCount` / `scanRange(i)` (the event's mass ranges).
+    pub fn scan_ranges(&self) -> Vec<(f64, f64)> {
+        self.event
+            .fraction_collectors
+            .iter()
+            .map(|f| (f.low_mz, f.high_mz))
+            .collect()
+    }
+
+    /// pwiz `hasMultiplePrecursors` (SPS or MSX).
+    pub fn has_multiple_precursors(&self) -> bool {
+        self.is_sps || self.is_msx
+    }
+
+    /// pwiz `precursorMZ(i, preferMonoisotopic)`: the trailer's monoisotopic m/z for the
+    /// last precursor when present and positive, else the isolation m/z.
+    pub fn precursor_mz(&self, i: usize, prefer_monoisotopic: bool) -> f64 {
+        let p = &self.precursors[i];
+        if prefer_monoisotopic
+            && i + 1 == self.precursors.len()
+            && let Some(m) = self.trailer_double("Monoisotopic M/Z:")
+            && m > 0.0
+        {
+            return m;
+        }
+        p.isolation_mz
+    }
+
+    /// pwiz `precursorCharge`: the trailer charge state of an MS2 scan, 0 otherwise.
+    /// (Observed: the oracle reports no charge for MS3 precursors even when the trailer has
+    /// one.)
+    pub fn precursor_charge(&self) -> i64 {
+        if self.ms_order != 2 {
+            return 0;
+        }
+        self.trailer_long("Charge State:")
+    }
+
+    /// pwiz `FAIMSOn`.
+    pub fn faims_on(&self) -> bool {
+        self.trailer.as_ref().is_some_and(|t| {
+            matches!(
+                t.0.get("FAIMS Voltage On:"),
+                Some(sage_plus_raw::generic_data::GenericValue::Bool(true))
+            )
+        })
+    }
+
+    /// pwiz `compensationVoltage`.
+    pub fn compensation_voltage(&self) -> Option<f64> {
+        self.trailer_double("FAIMS CV:")
+    }
+
+    /// Source CID on (preamble byte 8: 0 for every "sid=" filter token observed, 1 or 2
+    /// otherwise).
+    pub fn source_cid_on(&self) -> bool {
+        self.event.preamble.bytes.get(8) == Some(&0)
+    }
+
+    /// pwiz `sourceOffsetVoltage`: the source CID energy when source CID is on.
+    pub fn source_offset_voltage(&self) -> Result<f64> {
+        if !self.source_cid_on() {
+            return Ok(0.0);
+        }
+        self.raw.raw.source_cid_energy_ev(self.scan).ok_or_else(|| {
+            Error::Unsupported(format!(
+                "[Reader_Thermo] scan {}: source CID is on but its energy is not recorded in a readable form",
+                self.scan
+            ))
+        })
+    }
+
+    /// Turbo scan (preamble byte 9: 0 for every "t" filter token observed).
+    pub fn turbo_scan(&self) -> bool {
+        self.event.preamble.bytes.get(9) == Some(&0)
+    }
+
+    /// The scan filter string, rendered as RawFileReader does (see `filter.rs`).
+    pub fn filter(&self) -> Result<String> {
+        crate::filter::render(self, self.raw.filter_mass_precision)
+    }
+}
