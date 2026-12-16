@@ -25,7 +25,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ matrix.rust }}
@@ -34,7 +34,11 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       # Includes msc-hdf5fmt: hdf5-metno-sys builds HDF5 from source with CMake and the
       # runner's C compiler (preinstalled on all three runner images).
-      - run: cargo test --locked --workspace
+      - name: cargo test --locked --workspace
+        run: cargo test --locked --workspace
+        env:
+          # CI has no local pwiz corpus or vendor fixtures under ~/.cache/msconvert-rs.
+          MSC_MZML_CORPUS_OPTIONAL: '1'
       - name: Mini parity (real conversions compared with cached oracle output)
         run: cargo test --locked -p msconvert --test mini_parity
       - name: Check qualification tools
@@ -52,7 +56,7 @@ jobs:
   advisories:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install cargo-audit --locked
       - run: cargo audit --deny warnings
@@ -60,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.97.1
       - run: cargo +1.97.1 install cargo-fuzz --version 0.13.2 --locked
       - uses: dtolnay/rust-toolchain@master

@@ -289,8 +289,10 @@ fn bad_file_round_trips() {
     let raw = include_bytes!("data/BinaryDataEncoderTest.bad.bin");
     assert_eq!(raw.len() % 8, 0);
     let data: Vec<f64> = raw
-        .chunks_exact(8)
-        .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|&c| f64::from_le_bytes(c))
         .collect();
     let config = cfg(
         Precision::Bits32,

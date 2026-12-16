@@ -193,12 +193,16 @@ pub(crate) fn read_chromatography_data_sqlite(root: &Path) -> msc_io::Result<Vec
                 )));
             }
             times.extend(
-                t.chunks_exact(8)
-                    .map(|b| f64::from_le_bytes(b.try_into().expect("8 bytes")) + offset),
+                t.as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|&b| f64::from_le_bytes(b) + offset),
             );
             intensities.extend(
-                i.chunks_exact(4)
-                    .map(|b| f64::from(f32::from_le_bytes(b.try_into().expect("4 bytes")))),
+                i.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|&b| f64::from(f32::from_le_bytes(b))),
             );
         }
         let description = text("Description");

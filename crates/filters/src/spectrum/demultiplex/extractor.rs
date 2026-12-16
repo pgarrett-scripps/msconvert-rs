@@ -99,8 +99,7 @@ impl SpectrumPeakExtractor {
                 }
                 bin_start += 1;
             }
-            for bin in bin_start..n {
-                let (lo, hi) = self.ranges[bin];
+            for (bin, &(lo, hi)) in self.ranges.iter().enumerate().skip(bin_start) {
                 if lo > query {
                     break;
                 }

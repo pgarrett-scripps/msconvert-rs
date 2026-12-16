@@ -808,7 +808,9 @@ impl RawData {
                 )));
             }
             let (times, values): (Vec<f32>, Vec<f32>) = body
-                .chunks_exact(8)
+                .as_chunks::<8>()
+                .0
+                .iter()
                 .map(|c| (le_f32(c, 0), le_f32(c, 4)))
                 .unzip();
             if times.iter().chain(&values).any(|v| !v.is_finite()) {

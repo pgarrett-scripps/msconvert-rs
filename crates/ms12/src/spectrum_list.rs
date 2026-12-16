@@ -603,16 +603,20 @@ impl SpectrumListMSn {
             let cm = r.vec(mz_len).ok_or_else(|| truncated("compressed m/z"))?;
             let md = uncompress(&cm, num_peaks * SIZE_DOUBLE)?;
             mzs = md
-                .chunks_exact(SIZE_DOUBLE)
-                .map(|c| f64::from_le_bytes(c.try_into().expect("8 bytes")))
+                .as_chunks::<SIZE_DOUBLE>()
+                .0
+                .iter()
+                .map(|&c| f64::from_le_bytes(c))
                 .collect();
             let ci = r
                 .vec(intensity_len)
                 .ok_or_else(|| truncated("compressed intensities"))?;
             let id = uncompress(&ci, num_peaks * SIZE_FLOAT)?;
             intensities = id
-                .chunks_exact(SIZE_FLOAT)
-                .map(|c| f32::from_le_bytes(c.try_into().expect("4 bytes")))
+                .as_chunks::<SIZE_FLOAT>()
+                .0
+                .iter()
+                .map(|&c| f32::from_le_bytes(c))
                 .collect();
         }
 

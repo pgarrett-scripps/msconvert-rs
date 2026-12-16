@@ -880,8 +880,10 @@ fn parse_peaks(w: &mut Walker, t: &Tag, s: &mut Spectrum, peaks_count: u32) -> R
                     ));
                 }
                 let pairs: Vec<MZIntensityPair> = decoded
-                    .chunks_exact(2)
-                    .map(|c| MZIntensityPair::new(c[0], c[1]))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&[mz, intensity]| MZIntensityPair::new(mz, intensity))
                     .collect();
                 s.set_mz_intensity_pairs(&pairs, MS_number_of_detector_counts);
             }

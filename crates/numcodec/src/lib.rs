@@ -1215,9 +1215,10 @@ impl Encoder {
                 let big = self.config.byte_order == ByteOrder::BigEndian && !little_endian;
                 match self.config.precision {
                     Precision::Bits32 => bytes
-                        .chunks_exact(4)
-                        .map(|c| {
-                            let a = [c[0], c[1], c[2], c[3]];
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|&a| {
                             (if big {
                                 f32::from_be_bytes(a)
                             } else {
@@ -1226,9 +1227,10 @@ impl Encoder {
                         })
                         .collect(),
                     Precision::Bits64 => bytes
-                        .chunks_exact(8)
-                        .map(|c| {
-                            let a: [u8; 8] = c.try_into().expect("8-byte chunk");
+                        .as_chunks::<8>()
+                        .0
+                        .iter()
+                        .map(|&a| {
                             if big {
                                 f64::from_be_bytes(a)
                             } else {
@@ -1259,9 +1261,10 @@ impl Encoder {
         let big = self.config.byte_order == ByteOrder::BigEndian && !little_endian;
         let values: Vec<i64> = match self.config.precision {
             Precision::Bits32 => bytes
-                .chunks_exact(4)
-                .map(|c| {
-                    let a = [c[0], c[1], c[2], c[3]];
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&a| {
                     (if big {
                         i32::from_be_bytes(a)
                     } else {
@@ -1270,9 +1273,10 @@ impl Encoder {
                 })
                 .collect(),
             Precision::Bits64 => bytes
-                .chunks_exact(8)
-                .map(|c| {
-                    let a: [u8; 8] = c.try_into().expect("8-byte chunk");
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|&a| {
                     if big {
                         i64::from_be_bytes(a)
                     } else {

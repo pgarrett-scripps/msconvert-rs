@@ -373,8 +373,10 @@ pub fn decode_slof(data: &[u8]) -> Result<Vec<f64>, NumpressError> {
         return Err(NumpressError("slof: odd payload length"));
     }
     Ok(data[8..]
-        .chunks_exact(2)
-        .map(|c| (u16::from_le_bytes([c[0], c[1]]) as f64 / fixed_point).exp() - 1.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&c| (u16::from_le_bytes(c) as f64 / fixed_point).exp() - 1.0)
         .collect())
 }
 
