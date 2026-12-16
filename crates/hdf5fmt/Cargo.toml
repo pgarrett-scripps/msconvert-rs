@@ -1,0 +1,23 @@
+[package]
+name = "msc-hdf5fmt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "mzMLb and mz5 readers and writers (ports of pwiz mzmlb/ and mz5/)"
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }
+msc-numcodec = { path = "../numcodec" }
+msc-io = { path = "../io" }
+msc-mzml = { path = "../mzml" }
+# HDF5 C library (1.14, bundled source built with CMake: no system libhdf5-dev needed).
+hdf5-sys = { package = "hdf5-metno-sys", version = "0.12.8", features = ["static", "zlib"] }
+libc = "0.2"
+parking_lot = "0.12"
+tempfile = "3"
+quick-xml = "0.41"
+
+[dev-dependencies]
+msc-diff = { path = "../diff" }
