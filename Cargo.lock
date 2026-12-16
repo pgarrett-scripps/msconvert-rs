@@ -2141,6 +2141,15 @@ name = "msc-cv"
 version = "0.1.0"
 
 [[package]]
+name = "msc-diff"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+]
+
+[[package]]
 name = "msc-filters"
 version = "0.1.0"
 dependencies = [
