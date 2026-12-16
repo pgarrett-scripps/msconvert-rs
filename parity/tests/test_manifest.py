@@ -21,7 +21,7 @@ def test_every_spectrum_filter_has_a_cell_or_a_reason():
     names = {c.args[1].split()[0] for c in m.cells() if c.kind == "filter" and c.args[0] == "--filter"}
     filters = json.loads(config.FILTERS_JSON.read_text())
     all_names = {f["name"] for f in filters["spectrum_filters"]}
-    assert all_names - names <= {"mzRefiner", "diaUmpire"}  # need external ident/params files
+    assert all_names - names <= {"diaUmpire"}  # needs an external params file
     assert names <= all_names
 
 

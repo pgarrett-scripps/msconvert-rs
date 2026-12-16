@@ -556,6 +556,21 @@ cellsets = ["demux-common", "demux-overlap"]
 precision = 1e-6
 tags = ["pwiz-corpus"]
 
+# S5-mzrefiner fixture: pwiz SpectrumList_MZRefinerTest.data pair plus an idconvert pepXML and modified copies
+# (mods/, cterm/) in the same input directory, which mzRefiner reads as in/<file>. The cache key covers only
+# the mzML: if the identification files change, re-seed with --force. See docs/differences/filters-mzrefiner.md.
+[[fixture]]
+id = "pwiz-mzml-thermo-qe-mzrefiner"
+path = "${CACHE}/oracle-mzrefiner/in/JD_06232014_sample4_C.mzML"
+sha256 = "3963c0080799119cafea00a469d22c8a955537a76d5e7903dba8d42c56de4da2"
+size = 4596309
+vendor = "thermo"
+input_format = "mzML"
+mode = "Q Exactive DDA, 610 spectra, with MS-GF+ mzid / pepXML identifications"
+licence = "Apache-2.0 (ProteoWizard repo at ed8dc8a) test data plus derived files; never committed"
+cellsets = ["mzrefiner"]
+tags = ["pwiz-corpus"]
+
 # ---------------------------------------------------------------- cell sets
 # A cell is (fixture, msconvert args). The oracle runs `wine msconvert in/<name> -o out <args>`.
 
@@ -604,6 +619,25 @@ cells = [
   { id = "demux-overlap-nointerp", kind = "filter", args = ["--filter", "demultiplex optimization=overlap_only interpolateRT=false"] },
   { id = "demux-overlap-nointerp-noweight", kind = "filter", args = ["--filter", "demultiplex optimization=overlap_only interpolateRT=false noWeighting=true"] },
   { id = "demux-overlap-edges-default", kind = "filter", args = ["--filter", "demultiplex removeNonOverlappingEdges=true"] },
+]
+
+# mzRefiner (S5-mzrefiner): 8 conversions + 6 error cells; the .mzRefinement.tsv side output is compared byte-exact.
+[cellset.mzrefiner]
+cells = [
+  { id = "mzrefiner-default", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.mzid"] },
+  { id = "mzrefiner-unittest", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.mzid thresholdScore=specEValue thresholdValue=-1e-10 msLevels=1-2"] },
+  { id = "mzrefiner-ms1only", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.mzid msLevels=1"] },
+  { id = "mzrefiner-steps", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.mzid thresholdValue=-1e-14 thresholdStep=10 maxSteps=3"] },
+  { id = "mzrefiner-glob-evalue", kind = "filter", args = ["--filter", "mzRefiner in/*.mzid thresholdScore=MS-GF:EValue thresholdValue=-1e-7 assumeHighRes=true"] },
+  { id = "mzrefiner-pepxml", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.pepXML"] },
+  { id = "mzrefiner-mzid-mods", kind = "filter", args = ["--filter", "mzRefiner in/mods/JD_06232014_sample4_C.mzid"] },
+  { id = "mzrefiner-pepxml-mods", kind = "filter", args = ["--filter", "mzRefiner in/mods/JD_06232014_sample4_C.pepXML"] },
+  { id = "mzrefiner-err-toofew", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.mzid thresholdValue=-1e-40"] },
+  { id = "mzrefiner-err-range", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.mzid thresholdValue=1-2-"] },
+  { id = "mzrefiner-err-cterm", kind = "filter", args = ["--filter", "mzRefiner in/cterm/JD_06232014_sample4_C.mzid"] },
+  { id = "mzrefiner-err-chars", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.mzid thresholdValue=-1e-10x"] },
+  { id = "mzrefiner-err-ms2only", kind = "filter", args = ["--filter", "mzRefiner in/JD_06232014_sample4_C.mzid msLevels=2"] },
+  { id = "mzrefiner-err-nofile", kind = "filter", args = ["--filter", "mzRefiner in/nothere.mzid"] },
 ]
 
 [cellset.vendor]

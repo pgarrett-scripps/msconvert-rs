@@ -32,6 +32,11 @@ from . import config
 from .fixtures import Cell, ensure_local, file_sha1, file_sha256, input_sha256
 
 _CHOWN = f"chown -R {os.getuid()}:{os.getgid()} /out"
+# Side outputs written to the working directory (e.g. mzRefiner's <identfile>.mzRefinement.tsv when the input
+# directory is read-only) are part of the cell's output: collect them into /out. The candidate does the same
+# with files it leaves in its staging directory (candidate.py).
+SIDE_OUTPUT_GLOB = "*.tsv"
+_COLLECT_SIDE = f'for f in /{SIDE_OUTPUT_GLOB}; do [ -f "$f" ] && cp "$f" /out/; done; '
 _RUNNING: set[str] = set()
 _RUNNING_LOCK = threading.Lock()
 _HANDLERS_INSTALLED = False
@@ -195,7 +200,7 @@ def docker_argv(
         config.ORACLE_IMAGE,
         "sh",
         "-c",
-        f'wine {tool} "$@"; rc=$?; {_CHOWN}; exit $rc',
+        f'wine {tool} "$@"; rc=$?; {_COLLECT_SIDE if tool == "msconvert" else ""}{_CHOWN}; exit $rc',
         "sh",
         *tool_args,
     ]

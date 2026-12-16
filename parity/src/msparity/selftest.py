@@ -112,6 +112,8 @@ def _scale_cv(accession: str, factor: float):
         if p is None:
             return False
         v = float(p.get("value"))
+        if not v and abs(factor - 1) < 1e-3:
+            return False  # a relative within-tolerance edit of 0 is not expressible; not applicable
         p.set("value", repr(v * factor if v else factor - 1))
         return True
 
@@ -426,6 +428,10 @@ def _index_probes(data: bytes) -> list[tuple[str, bytes]]:
 def _compare_probe(orc, name: str, data: bytes, precision: float, norm, workdir: Path, i: int) -> dict:
     cand = workdir / f"p{i:03d}"
     cand.mkdir(parents=True, exist_ok=True)
+    for other in orc.outputs:  # multi-output cells (e.g. one mzML per wiff sample): the rest is unchanged
+        if other != name:
+            (cand / other).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(orc.out_dir / other, cand / other)
     (cand / name).write_bytes(gzip.compress(data, mtime=0) if name.endswith(".gz") else data)
     stderr = (orc.dir / "stderr.txt").read_text(errors="replace") if (orc.dir / "stderr.txt").exists() else ""
     res = compare_dirs(

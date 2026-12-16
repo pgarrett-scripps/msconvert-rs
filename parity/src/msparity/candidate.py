@@ -23,7 +23,7 @@ from pathlib import Path
 
 from . import config
 from .fixtures import Cell, ensure_local, input_sha256
-from .oracle import cell_key_hash, docker_argv, rmtree_any, run_container, wine_argv
+from .oracle import SIDE_OUTPUT_GLOB, cell_key_hash, docker_argv, rmtree_any, run_container, wine_argv
 
 ORACLE_CANDIDATE = "docker-oracle"
 
@@ -134,6 +134,9 @@ def run_candidate(binary: str, cell: Cell, timeout: float = 3 * 3600, cpus: floa
     except subprocess.TimeoutExpired as exc:
         rc, out, err = -9, exc.stdout or b"", (exc.stderr or b"") + b"\n[parity] candidate timed out"
     duration = time.time() - t0
+    for side in staging.glob(SIDE_OUTPUT_GLOB):  # side outputs left in the working directory (see oracle.py)
+        if side.is_file():
+            shutil.move(str(side), staging / "out" / side.name)
     outputs = sorted(str(p.relative_to(staging / "out")) for p in (staging / "out").rglob("*") if p.is_file())
     return CandidateResult(
         staging=staging,

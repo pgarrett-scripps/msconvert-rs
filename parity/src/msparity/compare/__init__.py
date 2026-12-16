@@ -36,6 +36,7 @@ def format_of(name: str) -> str | None:
         (".cms1", "CMS1"),
         (".cms2", "CMS2"),
         (".txt", "text"),
+        (".tsv", "tsv"),
         (".mz5", "mz5"),
         (".mzmlb", "mzMLb"),
     ):
@@ -90,6 +91,16 @@ def compare_file(
     oracle_sha1: str | None = None,
 ) -> dict:
     result: dict = {"format": fmt}
+    if fmt == "tsv":  # side outputs such as <identfile>.mzRefinement.tsv: byte-exact (CRLF included)
+        sha_o = oracle_sha1 or file_sha1(oracle)
+        sha_c = file_sha1(candidate)
+        same = sha_o == sha_c
+        result.update(
+            tier="C" if same else "fail",
+            tier_c={"equal": same, "oracle_sha1": sha_o, "candidate_sha1": sha_c},
+            error=None if same else "side output differs (byte-exact comparison)",
+        )
+        return result
     if fmt not in COMPARATORS:
         result.update(tier="error", error=f"no tier A comparator for {fmt}")
         return result
