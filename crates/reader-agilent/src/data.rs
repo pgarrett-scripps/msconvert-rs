@@ -70,9 +70,6 @@ pub(crate) enum BlockKind {
     /// Time-of-flight scan whose profile is declared in MSScan.bin but whose MSProfile.bin is not in
     /// the directory: MHDAC returns the MSPeak.bin centroids for both calls.
     TofPeaksNoProfile,
-    /// Time-of-flight scan with an MSProfile.bin: the profile is unverified (fails closed when
-    /// read); the centroids are read for vendor centroiding.
-    TofProfileAndPeaks,
 }
 
 /// One MSScan.bin row with the vendor enumerations resolved.
@@ -221,7 +218,7 @@ impl MassHunterData {
             match row.block {
                 BlockKind::QuadProfile => has_profile = true,
                 BlockKind::QuadPoints => has_peak = true,
-                BlockKind::TofPeaksNoProfile | BlockKind::TofProfileAndPeaks => {
+                BlockKind::TofPeaksNoProfile => {
                     has_profile = true;
                     has_peak = true;
                 }
@@ -393,8 +390,17 @@ impl MassHunterData {
             .map_or(block_step, |p| {
                 format!("{}", p as f32).parse::<f64>().unwrap_or(p)
             });
+        // MHDAC returns these m/z values as the f32 grid point converted through 7 significant
+        // decimal digits (150.1, not 150.10000610351562), observed on every quadrupole profile of the
+        // fixtures, all sampled at 0.1; other sampling steps are unverified
+        if step != 0.1 {
+            return Err(runtime(format!(
+                "[Reader_Agilent] scan {}: quadrupole profile sampled every {step} m/z is not verified (verified: 0.1)",
+                r.scan_id
+            )));
+        }
         let x = (0..n)
-            .map(|k| f64::from(step.mul_add(k as f64, first) as f32))
+            .map(|k| decimal7(step.mul_add(k as f64, first) as f32))
             .collect();
         let y = counts.iter().map(|&c| c as f32).collect();
         Ok((x, y))
@@ -426,6 +432,13 @@ impl MassHunterData {
     pub fn non_ms_scan_count(&self) -> usize {
         self.dad.as_ref().map_or(0, |d| d.records.len())
     }
+}
+
+/// An f32 converted to f64 through its 7-significant-digit decimal form (150.1f32 -> 150.1).
+fn decimal7(v: f32) -> f64 {
+    format!("{:.6e}", f64::from(v))
+        .parse()
+        .unwrap_or(f64::from(v))
 }
 
 fn read_block(path: &Path, offset: i64, len: i64) -> msc_model::Result<Vec<u8>> {
@@ -556,10 +569,13 @@ fn classify(
             match (profile, peak) {
                 (Some(p), Some(c)) if p.point_count > 0 && c.point_count > 0 && has_peak_file => {
                     if has_profile_file {
-                        BlockKind::TofProfileAndPeaks
-                    } else {
-                        BlockKind::TofPeaksNoProfile
+                        // MHDAC's profiles (and its centroid and mass-range answers when a profile
+                        // is present) have no oracle fixture
+                        return Err(unsupported(
+                            "time-of-flight data with an MSProfile.bin is not supported: the profile spectra (m/z calibration, sampling) and MHDAC's answers next to them are unverified; only centroid-only (no MSProfile.bin) TOF data is verified",
+                        ));
                     }
+                    BlockKind::TofPeaksNoProfile
                 }
                 _ => {
                     return Err(unsupported(format!(
@@ -703,5 +719,29 @@ fn dad_spectra(acq: &Path) -> Result<Option<DadSpectra>> {
         _ => Err(unsupported(
             "several DAD spectrum files: their order is unverified",
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decimal7_gives_the_short_decimal() {
+        // GFb_4Scan_TimeSegs_1530_100ng.d scanId=1: 150.1, 150.2, 1599.8 in the oracle
+        assert_eq!(decimal7(0.1f64.mul_add(1.0, 150.0) as f32), 150.1);
+        assert_eq!(decimal7(0.1f64.mul_add(2.0, 150.0) as f32), 150.2);
+        assert_eq!(decimal7(0.1f64.mul_add(14498.0, 150.0) as f32), 1599.8);
+        assert_eq!(decimal7(1600.0), 1600.0);
+    }
+
+    #[test]
+    fn acquired_time_forms() {
+        assert_eq!(
+            start_time_stamp("2007-10-20T20:12:18").unwrap(),
+            "2007-10-20T20:12:18Z"
+        );
+        assert!(start_time_stamp("2005-11-20T5:53:39").is_err());
+        assert!(start_time_stamp("2015-01-01T10:00:00+02:00").is_err());
     }
 }

@@ -156,7 +156,7 @@ fn qqq_srm_as_spectra_matches_oracle() {
 fn global_chromatograms_are_ms1_only() {
     let name = "GFb_4Scan_TimeSegs_1530_100ng";
     let d = tarball_data().join(format!("{name}.d"));
-    let reference = tarball_data().join(format!(
+    let reference = pwiz_data().join(format!(
         "{name}-combineIMS-globalChromatogramsAreMs1Only.mzML"
     ));
     if !present(&[&d, &reference]) {

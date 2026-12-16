@@ -211,22 +211,15 @@ impl SpectrumListAgilent {
             ))
         };
         // (x, y, storage is profile)
-        let (x_array, y_array, has_profile) = match (row.block, do_centroid) {
-            (BlockKind::QuadProfile, _) => {
+        let (x_array, y_array, has_profile) = match row.block {
+            BlockKind::QuadProfile => {
                 let (x, y) = data.quad_profile(ie.row_number).map_err(read_err)?;
                 (x, y, true)
             }
-            (BlockKind::QuadPoints, _)
-            | (BlockKind::TofPeaksNoProfile, _)
-            | (BlockKind::TofProfileAndPeaks, true) => {
+            // getPeakSpectrumByRow, and getProfileSpectrumByRow without an MSProfile.bin
+            BlockKind::QuadPoints | BlockKind::TofPeaksNoProfile => {
                 let (x, y) = data.peaks(ie.row_number).map_err(read_err)?;
                 (x, y, false)
-            }
-            (BlockKind::TofProfileAndPeaks, false) => {
-                return Err(runtime(format!(
-                    "[SpectrumList_Agilent::spectrum] scan {}: time-of-flight profile spectra (MSProfile.bin) are not supported: their m/z calibration and sampling are unverified; use --filter \"peakPicking vendor\" to read the stored centroids",
-                    rec.scan_id
-                )));
             }
         };
         // getMeasuredMassRange(): the first and last x of the spectrum MHDAC returns
