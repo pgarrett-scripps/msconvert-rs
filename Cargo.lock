@@ -2147,6 +2147,7 @@ dependencies = [
  "msc-cv",
  "msc-io",
  "msc-model",
+ "serde_json",
 ]
 
 [[package]]
@@ -2155,6 +2156,7 @@ version = "0.1.0"
 dependencies = [
  "msc-cv",
  "msc-model",
+ "serde_json",
 ]
 
 [[package]]
@@ -2167,10 +2169,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "msc-mgf"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+ "msc-numcodec",
+]
+
+[[package]]
 name = "msc-model"
 version = "0.1.0"
 dependencies = [
  "msc-cv",
+]
+
+[[package]]
+name = "msc-ms12"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+ "msc-numcodec",
 ]
 
 [[package]]
@@ -2191,11 +2213,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "msc-mzxml"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+ "msc-numcodec",
+]
+
+[[package]]
 name = "msc-numcodec"
 version = "0.1.0"
 dependencies = [
  "flate2",
  "zstd",
+]
+
+[[package]]
+name = "msc-text"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+ "msc-numcodec",
+]
+
+[[package]]
+name = "msconvert"
+version = "0.1.0"
+dependencies = [
+ "msc-cli",
+ "msc-convert",
+ "msc-filters",
+ "msc-io",
+ "msc-model",
+ "msc-mzml",
 ]
 
 [[package]]

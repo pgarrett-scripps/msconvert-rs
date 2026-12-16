@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [[bin]]
-name = "msconvert"
+name = "msc-cli-contract"
 path = "src/main.rs"
 
 [dependencies]

@@ -6,10 +6,10 @@
 //! is in an int_set (0 means unknown, so empty spectra are always dropped).
 
 use crate::error::Result;
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::integer_set::IntegerSet;
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
-use msc_model::{MSData, Spectrum, SpectrumIdentity, SpectrumListPtr};
+use msc_model::{Spectrum, SpectrumIdentity, SpectrumListPtr};
 
 /// pwiz `SpectrumList_FilterPredicate_DefaultArrayLengthSet`.
 pub struct DefaultArrayLengthSetPredicate {
@@ -43,20 +43,23 @@ impl Predicate for DefaultArrayLengthSetPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
-    SpectrumListFilter::create(
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
         inner,
         DefaultArrayLengthSetPredicate::new(IntegerSet::parsed(arg)?),
     )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "defaultArrayLength",
     usage: "<peak_count_range>",
     details: "Keeps only spectra with peak counts within <peak_count_range>, expressed as an int_set. (In mzML the peak list length is expressed as \"defaultArrayLength\", hence the name.)  For example, to include only spectra with 100 or more peaks, you would use filter \"defaultArrayLength 100-\" .",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

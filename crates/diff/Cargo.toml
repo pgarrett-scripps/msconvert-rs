@@ -14,3 +14,6 @@ msc-io = { path = "../io" }
 [[bin]]
 name = "msc-msdiff"
 path = "src/bin/msc-msdiff.rs"
+
+[dev-dependencies]
+serde_json = { workspace = true }

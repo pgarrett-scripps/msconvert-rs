@@ -5,11 +5,11 @@
 //! `polarity <positive|negative|+|->`: keep spectra of one scan polarity.
 
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::istream::IStream;
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
 use msc_model::{
-    CVID, CVID_Unknown, MS_negative_scan, MS_positive_scan, MS_scan_polarity, MSData, Spectrum,
+    CVID, CVID_Unknown, MS_negative_scan, MS_positive_scan, MS_scan_polarity, Spectrum,
     SpectrumIdentity, SpectrumListPtr,
 };
 
@@ -41,7 +41,7 @@ impl Predicate for PolarityPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
     let mut parser = IStream::new(arg);
     let mut polarity_arg = String::new();
     parser.read_token(&mut polarity_arg);
@@ -58,16 +58,22 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumLi
             "[SpectrumListFactory::filterCreator_polarityFilter()] invalid polarity (expected \"positive\" or \"negative\")",
         ));
     }
-    SpectrumListFilter::create(inner, PolarityPredicate::new(polarity))
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
+        inner,
+        PolarityPredicate::new(polarity),
+    )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "polarity",
     usage: "<polarity>",
     details: "Keeps only spectra with scan of the selected <polarity>.\n   <polarity> is any one of \"positive\" \"negative\" \"+\" or \"-\".",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

@@ -4,10 +4,10 @@
 //! `index <index_value_set>`: keep spectra by 0-based index.
 
 use crate::error::Result;
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::integer_set::IntegerSet;
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
-use msc_model::{MSData, SpectrumIdentity, SpectrumListPtr};
+use msc_model::{SpectrumIdentity, SpectrumListPtr};
 
 /// pwiz `SpectrumList_FilterPredicate_IndexSet`.
 pub struct IndexSetPredicate {
@@ -41,18 +41,20 @@ impl Predicate for IndexSetPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+fn create(_ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
     let index_set = IntegerSet::parsed(arg)?;
     SpectrumListFilter::create(inner, IndexSetPredicate::new(index_set))
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "index",
     usage: "<index_value_set>",
     details: "Selects spectra by index - an index value 0-based numerical order in which the spectrum appears in the input.\n  <index_value_set> is an int_set of indexes.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

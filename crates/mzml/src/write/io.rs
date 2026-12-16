@@ -631,6 +631,9 @@ pub struct ListWriteOptions<'p> {
     pub progress: &'p mut dyn Progress,
     /// pwiz `continueOnError`: skip items whose retrieval fails.
     pub continue_on_error: bool,
+    /// Diagnostic sink for the per-item "Skipping spectrum ..." lines pwiz prints to
+    /// `cerr` under `continueOnError`.
+    pub log: &'p mut dyn FnMut(&str),
 }
 
 /// `write(SpectrumList, ...)`. Spectra are pulled one at a time, with binary data, in index
@@ -662,7 +665,7 @@ pub fn write_spectrum_list(
                     .spectrum_identity(i)
                     .map(|s| s.id.clone())
                     .unwrap_or_default();
-                eprintln!("Skipping spectrum {i} \"{sid}\": {e}");
+                (opts.log)(&format!("Skipping spectrum {i} \"{sid}\": {e}"));
                 skipped += 1;
                 if let Some(p) = positions.as_deref_mut() {
                     p.push(-1);
@@ -713,7 +716,7 @@ pub fn write_chromatogram_list(
                     .chromatogram_identity(i)
                     .map(|c| c.id.clone())
                     .unwrap_or_default();
-                eprintln!("Skipping chromatogram {i} \"{cid}\": {e}");
+                (opts.log)(&format!("Skipping chromatogram {i} \"{cid}\": {e}"));
                 skipped += 1;
                 if let Some(p) = positions.as_deref_mut() {
                     p.push(-1);

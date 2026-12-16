@@ -1,0 +1,56 @@
+//! `msconvert`: drop-in command line of ProteoWizard msconvert 3.0.26121.
+
+mod registry;
+
+use msc_cli::{Console, emit_outcome, parse_args, run};
+use msc_convert::{Converter, FilterFactory};
+use msc_model::MSData;
+
+/// Adapter from the driver's filter hook to msc-filters (pwiz SpectrumListFactory /
+/// ChromatogramListFactory).
+struct Filters;
+
+fn map(e: msc_filters::FilterError) -> msc_io::Error {
+    match e {
+        msc_filters::FilterError::User(m) => msc_io::Error::User(m),
+        msc_filters::FilterError::Runtime(m) => msc_io::Error::Malformed(m),
+    }
+}
+
+impl FilterFactory for Filters {
+    fn wrap_spectrum_list(
+        &self,
+        msd: &mut MSData,
+        filter: &str,
+        _warn: &mut dyn FnMut(&str),
+    ) -> msc_io::Result<()> {
+        msc_filters::wrap(msd, filter).map_err(map)
+    }
+    fn wrap_chromatogram_list(
+        &self,
+        msd: &mut MSData,
+        filter: &str,
+        _warn: &mut dyn FnMut(&str),
+    ) -> msc_io::Result<()> {
+        msc_filters::wrap_chromatogram(msd, filter).map_err(map)
+    }
+}
+
+fn main() {
+    let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let code = match parse_args(&argv) {
+        Err(outcome) => {
+            emit_outcome(&outcome, &mut Console::stdio(false));
+            outcome.exit_code
+        }
+        Ok(config) => {
+            if !config.parse_notices.is_empty() {
+                Console::stdio(false).stdout(&config.parse_notices);
+            }
+            let engine = Converter::new(registry::readers(), registry::writers())
+                .with_filters(Box::new(Filters));
+            run(&config, &engine)
+        }
+    };
+    std::process::exit(code);
+}

@@ -9,7 +9,7 @@ use msc_mzml::write::io::{ListWriteOptions, write_chromatogram_list, write_spect
 use msc_mzml::write::xml::{XmlWriter, XmlWriterConfig, encode_xml_id};
 use msc_mzml::write::{
     MzMLWriter, PWIZ_VERSION, SerializerConfig, get_software_pwiz, strip_software_version,
-    write_mzml,
+    write_mzml, write_mzml_with_log,
 };
 use msc_numcodec::{Compression, Numpress, Precision, accession};
 use sha1::{Digest, Sha1};
@@ -235,6 +235,7 @@ fn spectrum_list_with_positions() {
     let mut opts = ListWriteOptions {
         progress: &mut NoProgress,
         continue_on_error: false,
+        log: &mut |_| {},
     };
     write_spectrum_list(
         &mut w,
@@ -268,6 +269,7 @@ fn chromatogram_list_with_positions() {
     let mut opts = ListWriteOptions {
         progress: &mut NoProgress,
         continue_on_error: false,
+        log: &mut |_| {},
     };
     write_chromatogram_list(
         &mut w,
@@ -322,6 +324,7 @@ fn spectrum_list_write_progress() {
         let mut opts = ListWriteOptions {
             progress: &mut rec,
             continue_on_error: false,
+            log: &mut |_| {},
         };
         write_spectrum_list(
             &mut w,
@@ -366,7 +369,19 @@ fn write_skip_error() {
         continue_on_error: true,
         ..Default::default()
     };
-    let text = write(&msd, &config);
+    let mut logged = Vec::new();
+    let mut out = Vec::new();
+    write_mzml_with_log(&msd, &mut out, &config, &mut NoProgress, &mut |m| {
+        logged.push(m.to_string())
+    })
+    .unwrap();
+    let text = String::from_utf8(out).unwrap();
+    assert_eq!(
+        logged,
+        [
+            "Skipping spectrum 1 \"scan=20\": the index you are asking for is not available, please try again later"
+        ]
+    );
     check_index(&text);
     let doc = roxmltree::Document::parse(&text).unwrap();
     let sl = doc

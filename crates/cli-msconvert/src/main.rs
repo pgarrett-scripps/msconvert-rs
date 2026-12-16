@@ -1,4 +1,4 @@
-//! `msconvert`: drop-in command line of ProteoWizard msconvert 3.0.26121.
+//! `msc-cli-contract`: the CLI with a stub engine, used only by the oracle contract tests. The real `msconvert` binary is crates/app.
 
 use msc_cli::{Console, UnwiredEngine, emit_outcome, parse_args, run};
 

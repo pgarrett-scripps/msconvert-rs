@@ -8,7 +8,7 @@
 
 use crate::args::{FilterMode, parse_key_value_pair, to_upper};
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::istream::IStream;
 use crate::spectrum_list_filter::{
     Predicate, SpectrumListFilter, Tribool, is_mass_spectrum, ms_level,
@@ -76,7 +76,7 @@ impl Predicate for ActivationTypePredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumListPtr> {
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumListPtr> {
     let mut arg = carg.to_string();
     let mode = parse_key_value_pair(&mut arg, "mode=", FilterMode::Include)?;
     let mut has_not = mode == FilterMode::Exclude;
@@ -145,16 +145,22 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumL
             )));
         }
     }
-    SpectrumListFilter::create(inner, ActivationTypePredicate::new(cvids, has_not)?)
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
+        inner,
+        ActivationTypePredicate::new(cvids, has_not)?,
+    )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "activation",
     usage: "<precursor_activation_type> [mode=<include|exclude (include)>]",
     details: "Keeps only spectra whose precursors have the specified activation type. It doesn't affect non-MS spectra, and doesn't affect MS1 spectra. Use it to create output files containing only ETD or CID MSn data where both activation modes have been interleaved within a given input vendor data file (eg: Thermo's Decision Tree acquisition mode).\n   <precursor_activation_type> is any one of: ETD CID SA HCD HECID BIRD ECD IRMPD PD PSD PQD SID or SORI.\n   <mode> is optional and must be either \"include\" (the default) or \"exclude\". If \"exclude\" is used, the filter drops spectra that match the activation type instead of keeping them.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

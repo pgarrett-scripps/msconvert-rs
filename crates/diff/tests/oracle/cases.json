@@ -1,368 +1,1715 @@
 {
- "base": "pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-HCD-centroid.mzML at ed8dc8a",
- "generator": "python3 perturb.py BASE OUTDIR, then msdiff FLAGS base.mzML CASE.mzML run inside OUTDIR",
+ "bases": {
+  "bsa": "pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-HCD-centroid.mzML",
+  "qc": "pwiz/data/vendor_readers/Waters/Reader_Waters_Test.data/QC_LCMS2-2_23_268-1-1.mzML"
+ },
+ "generator": "python3 perturb.py PWIZ_ROOT OUTDIR; in OUTDIR/<base>: msdiff FLAGS base.mzML <case>.mzML",
  "oracle": "wine msdiff in proteowizard/pwiz-skyline-i-agree-to-the-vendor-licenses:3.0.26121-ed8dc8a, recorded 2026-12-16",
- "note": "The mzML reader adds a sourceFile named after each input file, so without -i every pair differs (exit 1), including identical content.",
+ "notes": [
+  "pwiz's mzML reader adds a sourceFile (id = name = input file name), so without -i every pair differs, identical content included.",
+  "strict_expected_exit is our expectation for --strict (msconvert-rs extension). For flags [] it applies after removing that reader-added sourceFile from both documents; for [\"-i\"] as is.",
+  "qc/default_array_length is a reader error in pwiz (exit 1, stderr), not a diff."
+ ],
  "cases": [
   {
-   "case": "chromatogram_intensity",
-   "flags": [],
-   "oracle_exit": 1
-  },
-  {
+   "base": "bsa",
    "case": "chromatogram_intensity",
    "flags": [
     "-i"
    ],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Chromatogram binary data array difference, 0.0010000196144309063, xsd:float\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 0.0010000196144309063\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Chromatogram binary data array difference, 0.0010000196144309063, xsd:float\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n+\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
   },
   {
+   "base": "bsa",
    "case": "chromatogram_intensity",
    "flags": [
     "-i",
     "-p",
     "1e-3"
    ],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Chromatogram binary data array difference, 0.0010000196144309063, xsd:float\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 0.0010000196144309063\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Chromatogram binary data array difference, 0.0010000196144309063, xsd:float\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n+\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": ""
   },
   {
+   "base": "bsa",
    "case": "chromatogram_intensity",
    "flags": [
     "-i",
     "-p",
     "1e-9"
    ],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Chromatogram binary data array difference, 0.0010000196144309063, xsd:float\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 0.0010000196144309063\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Chromatogram binary data array difference, 0.0010000196144309063, xsd:float\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n+\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": ""
   },
   {
-   "case": "cv_big",
+   "base": "bsa",
+   "case": "chromatogram_intensity",
    "flags": [],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      userParam: Chromatogram binary data array difference, 0.0010000196144309063, xsd:float\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 0.0010000196144309063\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: chromatogram_intensity.mzML\n          name: chromatogram_intensity.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      userParam: Chromatogram binary data array difference, 0.0010000196144309063, xsd:float\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n+\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0.0010000196144309063, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
   },
   {
-   "case": "cv_big",
-   "flags": [
-    "-i"
-   ],
-   "oracle_exit": 0
-  },
-  {
-   "case": "cv_big",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-3"
-   ],
-   "oracle_exit": 0
-  },
-  {
+   "base": "bsa",
    "case": "cv_big",
    "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "cv_big",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "cv_big",
+   "flags": [
     "-i",
     "-p",
     "1e-9"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
+   "base": "bsa",
+   "case": "cv_big",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: cv_big.mzML\n          name: cv_big.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.5, electronvolt\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "bsa",
+   "case": "cv_tiny",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "cv_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "-1"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 0, xsd:float\n      userParam: Chromatogram binary data array difference, 0, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (1 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 0, xsd:float\n      userParam: Chromatogram binary data array difference, 0, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (1 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n+\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: time array, minute\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: non-standard data array, ms level, dimensionless unit\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: time array, minute\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: non-standard data array, ms level, dimensionless unit\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "cv_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "0"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "cv_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "cv_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "cv_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "1e300"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
    "case": "cv_tiny",
    "flags": [],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: cv_tiny.mzML\n          name: cv_tiny.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
   },
   {
-   "case": "cv_tiny",
-   "flags": [
-    "-i"
-   ],
-   "oracle_exit": 0
-  },
-  {
-   "case": "cv_tiny",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-3"
-   ],
-   "oracle_exit": 0
-  },
-  {
-   "case": "cv_tiny",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-9"
-   ],
-   "oracle_exit": 0
-  },
-  {
-   "case": "drop_cv",
-   "flags": [],
-   "oracle_exit": 1
-  },
-  {
+   "base": "bsa",
    "case": "drop_cv",
    "flags": [
     "-i"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
   },
   {
+   "base": "bsa",
    "case": "drop_cv",
    "flags": [
     "-i",
     "-p",
     "1e-3"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
+   "base": "bsa",
    "case": "drop_cv",
    "flags": [
     "-i",
     "-p",
     "1e-9"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
-   "case": "int_leading_zero",
+   "base": "bsa",
+   "case": "drop_cv",
    "flags": [],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: drop_cv.mzML\n          name: drop_cv.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: collision energy, 30.0, electronvolt\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
   },
   {
-   "case": "int_leading_zero",
-   "flags": [
-    "-i"
-   ],
-   "oracle_exit": 0
-  },
-  {
-   "case": "int_leading_zero",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-3"
-   ],
-   "oracle_exit": 0
-  },
-  {
+   "base": "bsa",
    "case": "int_leading_zero",
    "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "int_leading_zero",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "int_leading_zero",
+   "flags": [
     "-i",
     "-p",
     "1e-9"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
+   "base": "bsa",
+   "case": "int_leading_zero",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: int_leading_zero.mzML\n          name: int_leading_zero.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "mz_big",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 0.00010001033363653745, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 0.00010001033363653745\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 0.00010001033363653745, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "bsa",
+   "case": "mz_big",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "mz_big",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 0.00010001033363653745, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 0.00010001033363653745\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 0.00010001033363653745, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
    "case": "mz_big",
    "flags": [],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 0.00010001033363653745, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 0.00010001033363653745\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: mz_big.mzML\n          name: mz_big.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 0.00010001033363653745, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 0.00010001033363653745, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
   },
   {
-   "case": "mz_big",
-   "flags": [
-    "-i"
-   ],
-   "oracle_exit": 1
-  },
-  {
-   "case": "mz_big",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-3"
-   ],
-   "oracle_exit": 0
-  },
-  {
-   "case": "mz_big",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-9"
-   ],
-   "oracle_exit": 1
-  },
-  {
-   "case": "mz_tiny",
-   "flags": [],
-   "oracle_exit": 1
-  },
-  {
+   "base": "bsa",
    "case": "mz_tiny",
    "flags": [
     "-i"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
   },
   {
+   "base": "bsa",
+   "case": "mz_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "-1"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 4.5876299833274057e-07, xsd:float\n      userParam: Chromatogram binary data array difference, 0, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 4.5876299833274057e-07\n      chromatogramList (1 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 4.5876299833274057e-07, xsd:float\n      userParam: Chromatogram binary data array difference, 0, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (1 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n+\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: time array, minute\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: non-standard data array, ms level, dimensionless unit\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  chromatogram:\n    index: 0\n    id: TIC\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 0, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: time array, minute\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: non-standard data array, ms level, dimensionless unit\n      userParam: Binary data array difference, 0, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "mz_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "0"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 4.5876299833274057e-07, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 4.5876299833274057e-07\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 4.5876299833274057e-07, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
    "case": "mz_tiny",
    "flags": [
     "-i",
     "-p",
     "1e-3"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
+   "base": "bsa",
    "case": "mz_tiny",
    "flags": [
     "-i",
     "-p",
     "1e-9"
    ],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 4.5876299833274057e-07, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 4.5876299833274057e-07\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      userParam: Spectrum binary data array difference, 4.5876299833274057e-07, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n    userParam: Binary data array difference at index, 3, xsd:float\n    binaryDataArray:\n      cvParam: m/z array, m/z\n      userParam: Binary data array difference, 4.5876299833274057e-07, xsd:float\n      userParam: Binary data array difference at index, 3, xsd:float\n",
+   "oracle_stderr": ""
   },
   {
+   "base": "bsa",
+   "case": "mz_tiny",
+   "flags": [
+    "-i",
+    "-p",
+    "1e300"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "mz_tiny",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: mz_tiny.mzML\n          name: mz_tiny.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "param_group",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "param_group",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "param_group",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "param_group",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    paramGroupList: \n      paramGroup:\n        id: CommonInstrumentParams\n        cvParam: Thermo Electron instrument model\n    instrumentConfigurationList: \n      instrumentConfiguration:\n        id: IC1\n        referenceableParamGroupRef: CommonInstrumentParams\n        componentList:\n          source: \n            order: 1\n            cvParam: nanoelectrospray\n            cvParam: nanospray inlet\n          analyzer: \n            order: 2\n            cvParam: fourier transform ion cyclotron resonance\n          detector: \n            order: 3\n            cvParam: inductive detector\n        softwareRef: Xcalibur\n    run:\n      id: BSA-FT-HCD\n      defaultInstrumentConfigurationRef: IC1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: param_group.mzML\n          name: param_group.mzML\n          location: file:///\n    paramGroupList: \n      paramGroup:\n        id: CommonInstrumentParams\n        cvParam: instrument serial number, X1\n        cvParam: Thermo Electron instrument model\n    instrumentConfigurationList: \n      instrumentConfiguration:\n        id: IC1\n        referenceableParamGroupRef: CommonInstrumentParams\n        componentList:\n          source: \n            order: 1\n            cvParam: nanoelectrospray\n            cvParam: nanospray inlet\n          analyzer: \n            order: 2\n            cvParam: fourier transform ion cyclotron resonance\n          detector: \n            order: 3\n            cvParam: inductive detector\n        softwareRef: Xcalibur\n    run:\n      id: BSA-FT-HCD\n      defaultInstrumentConfigurationRef: IC1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC1\n          referenceableParamGroupRef: CommonInstrumentParams\n          componentList:\n            source: \n              order: 1\n              cvParam: nanoelectrospray\n              cvParam: nanospray inlet\n            analyzer: \n              order: 2\n              cvParam: fourier transform ion cyclotron resonance\n            detector: \n              order: 3\n              cvParam: inductive detector\n          softwareRef: Xcalibur\n        cvParam: scan start time, 16.0606255656, minute\n        cvParam: mass resolving power, 15000\n        cvParam: filter string, FTMS + p NSI d Full ms2 722.32@hcd30.00 [120.00-1455.00]\n        cvParam: ion injection time, 55.047115325928, millisecond\n        userParam: [Thermo Trailer Extra]Monoisotopic M/Z:, 722.32421875, xsd:float\n        scanWindowList: \n          scanWindow:\n            cvParam: scan window lower limit, 120.0, m/z\n            cvParam: scan window upper limit, 1455.0, m/z\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC1\n          referenceableParamGroupRef: CommonInstrumentParams\n          componentList:\n            source: \n              order: 1\n              cvParam: nanoelectrospray\n              cvParam: nanospray inlet\n            analyzer: \n              order: 2\n              cvParam: fourier transform ion cyclotron resonance\n            detector: \n              order: 3\n              cvParam: inductive detector\n          softwareRef: Xcalibur\n        cvParam: scan start time, 16.0606255656, minute\n        cvParam: mass resolving power, 15000\n        cvParam: filter string, FTMS + p NSI d Full ms2 722.32@hcd30.00 [120.00-1455.00]\n        cvParam: ion injection time, 55.047115325928, millisecond\n        userParam: [Thermo Trailer Extra]Monoisotopic M/Z:, 722.32421875, xsd:float\n        scanWindowList: \n          scanWindow:\n            cvParam: scan window lower limit, 120.0, m/z\n            cvParam: scan window upper limit, 1455.0, m/z\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "bsa",
+   "case": "same",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "same",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "same",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
    "case": "same",
    "flags": [],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: same.mzML\n          name: same.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
   },
   {
+   "base": "bsa",
+   "case": "selected_ion",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.4, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "bsa",
+   "case": "selected_ion",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "selected_ion",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.4, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "selected_ion",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: selected_ion.mzML\n          name: selected_ion.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.4, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "bsa",
+   "case": "software_version",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "software_version",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "software_version",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "software_version",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    softwareList: \n      software:\n        id: pwiz\n        version: 3.0.23188\n        cvParam: ProteoWizard software\n    dataProcessingList: \n      dataProcessing:\n        id: pwiz_Reader_Thermo_conversion\n        processingMethod:\n          order: 0\n          softwareRef: pwiz\n          cvParam: Conversion to mzML\n        processingMethod:\n          order: 1\n          softwareRef: pwiz\n          cvParam: peak picking\n          userParam: Thermo/Xcalibur peak picking\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: software_version.mzML\n          name: software_version.mzML\n          location: file:///\n    softwareList: \n      software:\n        id: pwiz\n        version: 9.9.9\n        cvParam: ProteoWizard software\n    dataProcessingList: \n      dataProcessing:\n        id: pwiz_Reader_Thermo_conversion\n        processingMethod:\n          order: 0\n          softwareRef: pwiz\n          cvParam: Conversion to mzML\n        processingMethod:\n          order: 1\n          softwareRef: pwiz\n          cvParam: peak picking\n          userParam: Thermo/Xcalibur peak picking\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "bsa",
+   "case": "spectrum_id",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=19\n    defaultArrayLength: 0\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "bsa",
+   "case": "spectrum_id",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=19\n    defaultArrayLength: 0\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "spectrum_id",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=19\n    defaultArrayLength: 0\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "spectrum_id",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: spectrum_id.mzML\n          name: spectrum_id.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=19\n    defaultArrayLength: 0\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "bsa",
+   "case": "user_param",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "bsa",
+   "case": "user_param",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "user_param",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "bsa",
+   "case": "user_param",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: BSA-FT-HCD\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: user_param.mzML\n          name: user_param.mzML\n          location: file:///\n    run:\n      id: BSA-FT-HCD\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 1\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n-\n  spectrum:\n    index: 0\n    id: controllerType=0 controllerNumber=1 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window target m/z, 722.32421875, m/z\n          cvParam: isolation window lower offset, 0.5, m/z\n          cvParam: isolation window upper offset, 0.5, m/z\n          userParam: ms level, 2\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 722.32421875, m/z\n            cvParam: charge state, 2\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 30.0, electronvolt\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "activation",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "activation",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "activation",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "activation",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: activation.mzML\n          name: activation.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window upper offset, 400.0, m/z\n          cvParam: isolation window lower offset, 400.0, m/z\n          cvParam: isolation window target m/z, 500.0, m/z\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 500.0, m/z\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 3.0, electronvolt\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window upper offset, 400.0, m/z\n          cvParam: isolation window lower offset, 400.0, m/z\n          cvParam: isolation window target m/z, 500.0, m/z\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 500.0, m/z\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 4.0, electronvolt\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "array_length",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 191\n    binaryDataArray:\n      cvParam: wavelength array, nanometer\n      userParam: Binary data array size: 191\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array size: 191\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 190\n    binaryDataArray:\n      cvParam: wavelength array, nanometer\n      userParam: Binary data array size: 190\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array size: 190\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "array_length",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 191\n    binaryDataArray:\n      cvParam: wavelength array, nanometer\n      userParam: Binary data array size: 191\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array size: 191\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 190\n    binaryDataArray:\n      cvParam: wavelength array, nanometer\n      userParam: Binary data array size: 190\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array size: 190\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "array_length",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 191\n    binaryDataArray:\n      cvParam: wavelength array, nanometer\n      userParam: Binary data array size: 191\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array size: 191\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 190\n    binaryDataArray:\n      cvParam: wavelength array, nanometer\n      userParam: Binary data array size: 190\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array size: 190\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "array_length",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: array_length.mzML\n          name: array_length.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 191\n    binaryDataArray:\n      cvParam: wavelength array, nanometer\n      userParam: Binary data array size: 191\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array size: 191\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 190\n    binaryDataArray:\n      cvParam: wavelength array, nanometer\n      userParam: Binary data array size: 190\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array size: 190\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "cv_duplicate",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "cv_duplicate",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "cv_duplicate",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "cv_duplicate",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: cv_duplicate.mzML\n          name: cv_duplicate.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "cv_large_value",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "cv_large_value",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "cv_large_value",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "cv_large_value",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: cv_large_value.mzML\n          name: cv_large_value.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    cvParam: total ion current, 3.91191e05\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    cvParam: total ion current, 3.91192e05\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "cv_reorder",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "cv_reorder",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "cv_reorder",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "cv_reorder",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: cv_reorder.mzML\n          name: cv_reorder.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "data_processing",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "data_processing",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "data_processing",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "data_processing",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    dataProcessingList: \n      dataProcessing:\n        id: pwiz_Reader_Waters_conversion\n        processingMethod:\n          order: 0\n          softwareRef: pwiz_Reader_Waters\n          cvParam: Conversion to mzML\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: data_processing.mzML\n          name: data_processing.mzML\n          location: file:///\n    dataProcessingList: \n      dataProcessing:\n        id: pwiz_Reader_Waters_conversion\n        processingMethod:\n          order: 1\n          softwareRef: pwiz_Reader_Waters\n          cvParam: Conversion to mzML\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "default_array_length",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "",
+   "oracle_stderr": "[IO::HandlerBinaryDataArray] At position 11635: expected array of size 190, but decoded array is actually size 191.\n",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "default_array_length",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "",
+   "oracle_stderr": "[IO::HandlerBinaryDataArray] At position 11635: expected array of size 190, but decoded array is actually size 191.\n"
+  },
+  {
+   "base": "qc",
+   "case": "default_array_length",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "",
+   "oracle_stderr": "[IO::HandlerBinaryDataArray] At position 11635: expected array of size 190, but decoded array is actually size 191.\n"
+  },
+  {
+   "base": "qc",
+   "case": "default_array_length",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "",
+   "oracle_stderr": "[IO::HandlerBinaryDataArray] At position 11635: expected array of size 190, but decoded array is actually size 191.\n",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "drop_array",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array count: 2\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array count: 1\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "drop_array",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array count: 2\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array count: 1\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "drop_array",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array count: 2\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array count: 1\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "drop_array",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: drop_array.mzML\n          name: drop_array.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array count: 2\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array count: 1\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "drop_chromatogram",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (0 chromatograms)\nin ChromatogramList diff: ChromatogramList sizes differ (expected 4, got 5)\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "drop_chromatogram",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (0 chromatograms)\nin ChromatogramList diff: ChromatogramList sizes differ (expected 4, got 5)\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "drop_chromatogram",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (0 chromatograms)\nin ChromatogramList diff: ChromatogramList sizes differ (expected 4, got 5)\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "drop_chromatogram",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (1 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: drop_chromatogram.mzML\n          name: drop_chromatogram.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (0 chromatograms)\nin ChromatogramList diff: ChromatogramList sizes differ (expected 4, got 5)\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "drop_spectrum",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (0 chromatograms)\nin SpectrumList diff: SpectrumList sizes differ (expected 9, got 10)\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "drop_spectrum",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (0 chromatograms)\nin SpectrumList diff: SpectrumList sizes differ (expected 9, got 10)\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "drop_spectrum",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (0 chromatograms)\nin SpectrumList diff: SpectrumList sizes differ (expected 9, got 10)\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "drop_spectrum",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: drop_spectrum.mzML\n          name: drop_spectrum.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (0 spectra)\n      chromatogramList (0 chromatograms)\nin SpectrumList diff: SpectrumList sizes differ (expected 9, got 10)\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "instrument_configuration_ref",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "instrument_configuration_ref",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "instrument_configuration_ref",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "instrument_configuration_ref",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: instrument_configuration_ref.mzML\n          name: instrument_configuration_ref.mzML\n          location: file:///\n    instrumentConfigurationList: \n      instrumentConfiguration:\n        id: IC2\n        cvParam: Waters instrument model\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC\n          cvParam: Waters instrument model\n        cvParam: preset scan configuration, 2\n        cvParam: scan start time, 0.005366666708, minute\n        scanWindowList: \n          scanWindow:\n            cvParam: scan window lower limit, 100.0, m/z\n            cvParam: scan window upper limit, 900.0, m/z\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC2\n          cvParam: Waters instrument model\n        cvParam: preset scan configuration, 2\n        cvParam: scan start time, 0.005366666708, minute\n        scanWindowList: \n          scanWindow:\n            cvParam: scan window lower limit, 100.0, m/z\n            cvParam: scan window upper limit, 900.0, m/z\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "int_array_64",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "int_array_64",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "int_array_64",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "int_array_64",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: int_array_64.mzML\n          name: int_array_64.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "int_array_negative",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "int_array_negative",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "int_array_negative",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "int_array_negative",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: int_array_negative.mzML\n          name: int_array_negative.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "int_array_plus_one",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "int_array_plus_one",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "int_array_plus_one",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "int_array_plus_one",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: int_array_plus_one.mzML\n          name: int_array_plus_one.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "isolation_window",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "isolation_window",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "isolation_window",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "isolation_window",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: isolation_window.mzML\n          name: isolation_window.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window upper offset, 400.0, m/z\n          cvParam: isolation window lower offset, 400.0, m/z\n          cvParam: isolation window target m/z, 500.0, m/z\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 500.0, m/z\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 3.0, electronvolt\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    precursorList: \n      precursor:\n        spectrumRef: \n        isolationWindow:\n          cvParam: isolation window upper offset, 400.0, m/z\n          cvParam: isolation window lower offset, 400.0, m/z\n          cvParam: isolation window target m/z, 501.0, m/z\n        selectedIons:\n          selectedIon:\n            cvParam: selected ion m/z, 500.0, m/z\n        activation:\n          cvParam: beam-type collision-induced dissociation\n          cvParam: collision energy, 3.0, electronvolt\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "nan_value",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "nan_value",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "nan_value",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "nan_value",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: nan_value.mzML\n          name: nan_value.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "near_zero_value",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "near_zero_value",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "near_zero_value",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "near_zero_value",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: near_zero_value.mzML\n          name: near_zero_value.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "negative_value",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "negative_value",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "negative_value",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "negative_value",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: negative_value.mzML\n          name: negative_value.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "no_compression",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "no_compression",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "no_compression",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "no_compression",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: no_compression.mzML\n          name: no_compression.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "precision_64",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "precision_64",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "precision_64",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "precision_64",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: precision_64.mzML\n          name: precision_64.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
+  },
+  {
+   "base": "qc",
+   "case": "reorder_spectra",
+   "flags": [
+    "-i"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 42, xsd:float\n      spectrumList (2 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 42\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 42, xsd:float\n      spectrumList (2 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=2\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n+\n  spectrum:\n    index: 1\n    id: function=3 process=0 scan=2\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n-\n  spectrum:\n    index: 1\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
+   "case": "reorder_spectra",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-3"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 42, xsd:float\n      spectrumList (2 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 42\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 42, xsd:float\n      spectrumList (2 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=2\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n+\n  spectrum:\n    index: 1\n    id: function=3 process=0 scan=2\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n-\n  spectrum:\n    index: 1\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "reorder_spectra",
+   "flags": [
+    "-i",
+    "-p",
+    "1e-9"
+   ],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 42, xsd:float\n      spectrumList (2 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 42\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 42, xsd:float\n      spectrumList (2 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=2\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n+\n  spectrum:\n    index: 1\n    id: function=3 process=0 scan=2\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n-\n  spectrum:\n    index: 1\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n",
+   "oracle_stderr": ""
+  },
+  {
+   "base": "qc",
+   "case": "reorder_spectra",
+   "flags": [],
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 42, xsd:float\n      spectrumList (2 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 42\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: reorder_spectra.mzML\n          name: reorder_spectra.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 42, xsd:float\n      spectrumList (2 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    cvParam: base peak m/z, 0.0\n    cvParam: base peak intensity, 0.0\n    cvParam: total ion current, 0.0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC\n          cvParam: Waters instrument model\n        cvParam: preset scan configuration, 3\n        cvParam: scan start time, 0.0, minute\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n-\n  spectrum:\n    index: 0\n    id: function=3 process=0 scan=2\n    defaultArrayLength: 0\n    cvParam: base peak m/z, 391.953003\n    cvParam: base peak intensity, 42.0\n    cvParam: total ion current, -4389.0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC\n          cvParam: Waters instrument model\n        cvParam: preset scan configuration, 3\n        cvParam: scan start time, 8.33333353512e-04, minute\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n+\n  spectrum:\n    index: 1\n    id: function=3 process=0 scan=2\n    defaultArrayLength: 0\n    cvParam: base peak m/z, 391.953003\n    cvParam: base peak intensity, 42.0\n    cvParam: total ion current, -4389.0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC\n          cvParam: Waters instrument model\n        cvParam: preset scan configuration, 3\n        cvParam: scan start time, 8.33333353512e-04, minute\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n-\n  spectrum:\n    index: 1\n    id: function=3 process=0 scan=1\n    defaultArrayLength: 0\n    cvParam: base peak m/z, 0.0\n    cvParam: base peak intensity, 0.0\n    cvParam: total ion current, 0.0\n    userParam: Binary data array difference, 42, xsd:float\n    userParam: Binary data array difference at index, 182, xsd:float\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC\n          cvParam: Waters instrument model\n        cvParam: preset scan configuration, 3\n        cvParam: scan start time, 0.0, minute\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 42, xsd:float\n      userParam: Binary data array difference at index, 182, xsd:float\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
+  },
+  {
+   "base": "qc",
    "case": "same",
    "flags": [
     "-i"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
   },
   {
+   "base": "qc",
    "case": "same",
    "flags": [
     "-i",
     "-p",
     "1e-3"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
+   "base": "qc",
    "case": "same",
    "flags": [
     "-i",
     "-p",
     "1e-9"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
-   "case": "selected_ion",
+   "base": "qc",
+   "case": "same",
    "flags": [],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: same.mzML\n          name: same.mzML\n          location: file:///\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
   },
   {
-   "case": "selected_ion",
+   "base": "qc",
+   "case": "scan_window",
    "flags": [
     "-i"
    ],
-   "oracle_exit": 1
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": "",
+   "strict_expected_exit": 0
   },
   {
-   "case": "selected_ion",
+   "base": "qc",
+   "case": "scan_window",
    "flags": [
     "-i",
     "-p",
     "1e-3"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
-   "case": "selected_ion",
+   "base": "qc",
+   "case": "scan_window",
    "flags": [
     "-i",
     "-p",
     "1e-9"
    ],
-   "oracle_exit": 1
+   "oracle_exit": 0,
+   "oracle_stdout": "",
+   "oracle_stderr": ""
   },
   {
-   "case": "software_version",
+   "base": "qc",
+   "case": "scan_window",
    "flags": [],
-   "oracle_exit": 1
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: scan_window.mzML\n          name: scan_window.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC\n          cvParam: Waters instrument model\n        cvParam: preset scan configuration, 2\n        cvParam: scan start time, 0.005366666708, minute\n        scanWindowList: \n          scanWindow:\n            cvParam: scan window lower limit, 100.0, m/z\n            cvParam: scan window upper limit, 900.0, m/z\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    scanList:\n      scan:\n        instrumentConfiguration:\n          id: IC\n          cvParam: Waters instrument model\n        cvParam: preset scan configuration, 2\n        cvParam: scan start time, 0.005366666708, minute\n        scanWindowList: \n          scanWindow:\n            cvParam: scan window lower limit, 100.0, m/z\n            cvParam: scan window upper limit, 901.0, m/z\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
   },
   {
-   "case": "software_version",
+   "base": "qc",
+   "case": "zero_value",
    "flags": [
     "-i"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 22334, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 22334\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 22334, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 22334, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 22334, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 22334, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 22334, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
   },
   {
-   "case": "software_version",
+   "base": "qc",
+   "case": "zero_value",
    "flags": [
     "-i",
     "-p",
     "1e-3"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 22334, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 22334\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 22334, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 22334, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 22334, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 22334, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 22334, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": ""
   },
   {
-   "case": "software_version",
+   "base": "qc",
+   "case": "zero_value",
    "flags": [
     "-i",
     "-p",
     "1e-9"
    ],
-   "oracle_exit": 0
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 22334, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 22334\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 22334, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 22334, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 22334, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 22334, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 22334, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": ""
   },
   {
-   "case": "spectrum_id",
+   "base": "qc",
+   "case": "zero_value",
    "flags": [],
-   "oracle_exit": 1
-  },
-  {
-   "case": "spectrum_id",
-   "flags": [
-    "-i"
-   ],
-   "oracle_exit": 1
-  },
-  {
-   "case": "spectrum_id",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-3"
-   ],
-   "oracle_exit": 1
-  },
-  {
-   "case": "spectrum_id",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-9"
-   ],
-   "oracle_exit": 1
-  },
-  {
-   "case": "user_param",
-   "flags": [],
-   "oracle_exit": 1
-  },
-  {
-   "case": "user_param",
-   "flags": [
-    "-i"
-   ],
-   "oracle_exit": 0
-  },
-  {
-   "case": "user_param",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-3"
-   ],
-   "oracle_exit": 0
-  },
-  {
-   "case": "user_param",
-   "flags": [
-    "-i",
-    "-p",
-    "1e-9"
-   ],
-   "oracle_exit": 0
+   "oracle_exit": 1,
+   "oracle_stdout": "+\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: base.mzML\n          name: base.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 22334, xsd:float\n      spectrumList (1 spectra)\n        dataProcessing:\n          id: \n          processingMethod:\n            order: 0\n            userParam: Maximum binary data array difference, 22334\n      chromatogramList (0 chromatograms)\n-\n  msdata:\n    id: QC_LCMS2-2_23_268-1-1\n    version: 1.1.0\n    fileDescription:\n      fileContent:\n      sourceFileList: \n        sourceFile:\n          id: zero_value.mzML\n          name: zero_value.mzML\n          location: file:///\n    run:\n      id: QC_LCMS2-2_23_268-1-1\n      userParam: Spectrum binary data array difference, 22334, xsd:float\n      spectrumList (1 spectra)\n      chromatogramList (0 chromatograms)\n+\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 22334, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 22334, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n-\n  spectrum:\n    index: 8\n    id: function=2 process=0 scan=1\n    defaultArrayLength: 0\n    userParam: Binary data array difference, 22334, xsd:float\n    userParam: Binary data array difference at index, 0, xsd:float\n    binaryDataArray:\n      cvParam: intensity array, number of detector counts\n      userParam: Binary data array difference, 22334, xsd:float\n      userParam: Binary data array difference at index, 0, xsd:float\n",
+   "oracle_stderr": "",
+   "strict_expected_exit": 1
   }
  ]
 }

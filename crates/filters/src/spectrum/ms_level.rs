@@ -5,12 +5,12 @@
 //! (non-MS spectra count as level 0).
 
 use crate::error::Result;
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::integer_set::IntegerSet;
 use crate::spectrum_list_filter::{
     Predicate, SpectrumListFilter, Tribool, is_mass_spectrum, ms_level,
 };
-use msc_model::{MSData, Spectrum, SpectrumIdentity, SpectrumListPtr};
+use msc_model::{Spectrum, SpectrumIdentity, SpectrumListPtr};
 
 /// pwiz `SpectrumList_FilterPredicate_MSLevelSet`.
 pub struct MsLevelSetPredicate {
@@ -42,17 +42,23 @@ impl Predicate for MsLevelSetPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
-    SpectrumListFilter::create(inner, MsLevelSetPredicate::new(IntegerSet::parsed(arg)?))
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
+        inner,
+        MsLevelSetPredicate::new(IntegerSet::parsed(arg)?),
+    )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "msLevel",
     usage: "<mslevels>",
     details: "This filter selects only spectra with the indicated <mslevels>, expressed as an int_set.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

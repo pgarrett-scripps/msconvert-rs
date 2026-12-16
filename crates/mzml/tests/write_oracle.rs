@@ -41,7 +41,38 @@ struct Refs {
     codec_set: bool,
 }
 
+/// pwiz `decode_xml_id`: `_xHHHH_` back to the byte it encodes.
+fn decode_xml_id(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b.len() - i >= 7
+            && &b[i..i + 2] == b"_x"
+            && b[i + 6] == b'_'
+            && b[i + 2..i + 6].iter().all(u8::is_ascii_hexdigit)
+        {
+            let v =
+                u32::from_str_radix(std::str::from_utf8(&b[i + 2..i + 6]).unwrap(), 16).unwrap();
+            if v < 256 {
+                out.push(v as u8);
+                i += 7;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).expect("decoded id is UTF-8")
+}
+
+/// An xml:ID / IDREF attribute, decoded as pwiz's reader does.
+fn xid(n: Node, name: &str) -> String {
+    decode_xml_id(&attr(n, name))
+}
+
 fn get<T>(map: &HashMap<String, Arc<T>>, id: &str, what: &str) -> R<Arc<T>> {
+    let id = &decode_xml_id(id);
     map.get(id)
         .cloned()
         .ok_or_else(|| format!("unresolved {what} ref {id}"))
@@ -325,7 +356,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     if let Some(l) = kid(m, "cvList") {
         for c in kids(l, "cv") {
             msd.cvs.push(CV {
-                id: attr(c, "id"),
+                id: xid(c, "id"),
                 uri: attr(c, "URI"),
                 full_name: attr(c, "fullName"),
                 version: attr(c, "version"),
@@ -334,7 +365,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     }
     if let Some(l) = kid(m, "referenceableParamGroupList") {
         for g in kids(l, "referenceableParamGroup") {
-            let mut pg = ParamGroup::new(attr(g, "id"));
+            let mut pg = ParamGroup::new(xid(g, "id"));
             pg.params = params(g, &refs)?;
             let pg = Arc::new(pg);
             refs.groups.insert(pg.id.clone(), pg.clone());
@@ -347,7 +378,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     }
     if let Some(l) = kid(fd, "sourceFileList") {
         for s in kids(l, "sourceFile") {
-            let mut sf = SourceFile::new(attr(s, "id"), attr(s, "name"), attr(s, "location"));
+            let mut sf = SourceFile::new(xid(s, "id"), attr(s, "name"), attr(s, "location"));
             sf.params = params(s, &refs)?;
             let sf = Arc::new(sf);
             refs.source_files.insert(sf.id.clone(), sf.clone());
@@ -361,7 +392,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     }
     if let Some(l) = kid(m, "sampleList") {
         for s in kids(l, "sample") {
-            let mut sa = Sample::new(attr(s, "id"), attr(s, "name"));
+            let mut sa = Sample::new(xid(s, "id"), attr(s, "name"));
             sa.params = params(s, &refs)?;
             let sa = Arc::new(sa);
             refs.samples.insert(sa.id.clone(), sa.clone());
@@ -370,7 +401,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     }
     if let Some(l) = kid(m, "softwareList") {
         for s in kids(l, "software") {
-            let mut sw = Software::new(attr(s, "id"));
+            let mut sw = Software::new(xid(s, "id"));
             sw.version = attr(s, "version");
             sw.params = params(s, &refs)?;
             let sw = Arc::new(sw);
@@ -380,7 +411,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     }
     if let Some(l) = kid(m, "scanSettingsList") {
         for s in kids(l, "scanSettings") {
-            let mut ss = ScanSettings::new(attr(s, "id"));
+            let mut ss = ScanSettings::new(xid(s, "id"));
             if let Some(rl) = kid(s, "sourceFileRefList") {
                 for r in kids(rl, "sourceFileRef") {
                     ss.source_file_ptrs.push(get(
@@ -402,7 +433,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     }
     if let Some(l) = kid(m, "instrumentConfigurationList") {
         for i in kids(l, "instrumentConfiguration") {
-            let mut ic = InstrumentConfiguration::new(attr(i, "id"));
+            let mut ic = InstrumentConfiguration::new(xid(i, "id"));
             ic.params = params(i, &refs)?;
             if let Some(cl) = kid(i, "componentList") {
                 for c in cl.children().filter(|c| c.is_element()) {
@@ -428,7 +459,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     }
     if let Some(l) = kid(m, "dataProcessingList") {
         for d in kids(l, "dataProcessing") {
-            let mut dp = DataProcessing::new(attr(d, "id"));
+            let mut dp = DataProcessing::new(xid(d, "id"));
             for p in kids(d, "processingMethod") {
                 let mut pm = ProcessingMethod {
                     order: attr(p, "order").parse().unwrap_or(0),
@@ -444,7 +475,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
         }
     }
     let run = kid(m, "run").ok_or("no run")?;
-    msd.run.id = attr(run, "id");
+    msd.run.id = xid(run, "id");
     msd.run.default_instrument_configuration_ptr = opt_ref(
         run,
         "defaultInstrumentConfigurationRef",
@@ -461,13 +492,37 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
     )?;
     msd.run.params = params(run, &refs)?;
     if let Some(sl) = kid(run, "spectrumList") {
-        let mut list = SpectrumListSimple {
+        let mut list = SourceSpectrumList {
             spectra: Vec::new(),
+            identities: Vec::new(),
             dp: opt_ref(sl, "defaultDataProcessingRef", &refs.dps, "dataProcessing")?,
         };
         for s in kids(sl, "spectrum") {
             list.spectra.push(Arc::new(spectrum(s, &mut refs)?));
         }
+        // Like a pwiz reader, the list's identities come from the source index, which can
+        // differ from the spectrum element (the Bruker TSF reader's identities carry no
+        // spotID while its spectra do); the writer's index uses the identities.
+        let index: Vec<SpectrumIdentity> = if indexed {
+            root.descendants()
+                .filter(|n| n.has_tag_name("index") && n.attribute("name") == Some("spectrum"))
+                .flat_map(|n| kids(n, "offset"))
+                .enumerate()
+                .map(|(i, o)| SpectrumIdentity {
+                    index: i,
+                    id: attr(o, "idRef"),
+                    spot_id: attr(o, "spotID"),
+                    ..Default::default()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        list.identities = if index.len() == list.spectra.len() {
+            index
+        } else {
+            list.spectra.iter().map(|s| s.identity.clone()).collect()
+        };
         msd.run.spectrum_list_ptr = Some(Arc::new(list));
     }
     if let Some(cl) = kid(run, "chromatogramList") {
@@ -489,6 +544,28 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
             continue_on_error: false,
         },
     ))
+}
+
+/// In-memory spectrum list whose identities are given separately, as a file reader's are.
+struct SourceSpectrumList {
+    spectra: Vec<SpectrumPtr>,
+    identities: Vec<SpectrumIdentity>,
+    dp: Option<DataProcessingPtr>,
+}
+
+impl SpectrumList for SourceSpectrumList {
+    fn size(&self) -> usize {
+        self.spectra.len()
+    }
+    fn spectrum_identity(&self, index: usize) -> msc_model::Result<&SpectrumIdentity> {
+        Ok(&self.identities[index])
+    }
+    fn spectrum(&self, index: usize, _: bool) -> msc_model::Result<SpectrumPtr> {
+        Ok(self.spectra[index].clone())
+    }
+    fn data_processing_ptr(&self) -> Option<DataProcessingPtr> {
+        self.dp.clone()
+    }
 }
 
 fn oracle_files() -> Vec<PathBuf> {
@@ -560,7 +637,16 @@ fn mask(text: &str) -> String {
     }
     let mut t = mask_between(text, "<binary>", "</binary>");
     t = mask_between(&t, "encodedLength=\"", "\"");
-    t = mask_between(&t, "\">", "</offset>");
+    t = t
+        .split_inclusive('\n')
+        .map(|l| {
+            if l.contains("<offset ") {
+                mask_between(l, "\">", "</offset>")
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
     t = mask_between(&t, "<indexListOffset>", "<");
     mask_between(&t, "<fileChecksum>", "<")
 }
@@ -679,4 +765,21 @@ fn oracle_mzml_rewrite_parity() {
         "{} oracle files differ",
         failures.len()
     );
+}
+
+#[test]
+fn mask_touches_only_payload_fields() {
+    let doc = "<indexedmzML a=\"b\">\n  <mzML id=\"x\">\n    <binaryDataArray encodedLength=\"12\">\n      <binary>AAAA</binary>\n  <offset idRef=\"s\">123</offset>\n  <indexListOffset>9</indexListOffset>\n  <fileChecksum>ab</fileChecksum>\n";
+    assert_eq!(
+        mask(doc),
+        "<indexedmzML a=\"b\">\n  <mzML id=\"x\">\n    <binaryDataArray encodedLength=\"#\">\n      <binary>#</binary>\n  <offset idRef=\"s\">#</offset>\n  <indexListOffset>#</indexListOffset>\n  <fileChecksum>#</fileChecksum>\n"
+    );
+}
+
+#[test]
+fn xml_id_decode_round_trip() {
+    for s in ["20perc.d\\a", "a b", "é", "plain_id"] {
+        let enc = msc_mzml::write::xml::encode_xml_id(s).unwrap();
+        assert_eq!(decode_xml_id(&enc), s);
+    }
 }

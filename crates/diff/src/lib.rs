@@ -58,6 +58,21 @@ pub struct DiffConfig {
     pub ignore_chromatograms: bool,
     /// Do not compare data processing.
     pub ignore_data_processing: bool,
+    /// msconvert-rs extension, not in pwiz: stricter equality for parity tier A.
+    ///
+    /// - Floating values (array elements and numeric cvParam values, parsed as
+    ///   f64 at any magnitude) differ when `|a-b| > strict_absolute_tolerance`
+    ///   and `|a-b| / max(|a|,|b|) > precision`; NaN differs from any number
+    ///   (two NaNs are equal), so negative values and values near zero are
+    ///   compared properly.
+    /// - Integer array elements differ on any difference.
+    /// - Vectors (params, scans, precursors, selected ions, lists...) are
+    ///   compared position by position, so reordering and duplicates count.
+    ///
+    /// With `strict == false` the semantics are pwiz's, unchanged.
+    pub strict: bool,
+    /// Absolute floor for strict floating comparisons (default 1e-12).
+    pub strict_absolute_tolerance: f64,
 }
 
 impl Default for DiffConfig {
@@ -72,11 +87,31 @@ impl Default for DiffConfig {
             ignore_spectra: false,
             ignore_chromatograms: false,
             ignore_data_processing: false,
+            strict: false,
+            strict_absolute_tolerance: 1e-12,
         }
     }
 }
 
 impl DiffConfig {
+    /// Default config in strict mode (see [`DiffConfig::strict`]).
+    pub fn strict() -> Self {
+        DiffConfig {
+            strict: true,
+            ..Default::default()
+        }
+    }
+
+    /// True iff a binary-data difference measure exceeds the precision:
+    /// pwiz's `measure > precision + epsilon`, or `measure > precision` in strict mode.
+    fn exceeds(&self, measure: f64) -> bool {
+        if self.strict {
+            measure > self.precision
+        } else {
+            measure > self.precision + f64::EPSILON
+        }
+    }
+
     /// Default config with the given precision.
     pub fn with_precision(precision: f64) -> Self {
         DiffConfig {
@@ -197,7 +232,12 @@ fn diff_ids(a: &str, b: &str, a_b: &mut String, b_a: &mut String, config: &DiffC
         };
         let (aa, ndotsa) = trailing(a);
         let (bb, ndotsb) = trailing(b);
-        if ndotsa == 2 && ndotsb == 2 && bb > 0 && aa > 0 && a[..aa as usize] == b[..bb as usize] {
+        if ndotsa == 2
+            && ndotsb == 2
+            && bb > 0
+            && aa > 0
+            && a.as_bytes()[..aa as usize] == b.as_bytes()[..bb as usize]
+        {
             return;
         }
     }
@@ -228,7 +268,7 @@ fn diff_cvid(a: CVID, b: CVID, a_b: &mut CVID, b_a: &mut CVID) {
 /// `diff_floating<double>`: returns `(a_b, b_a)`, both `|a-b|` when the
 /// values differ at `max(1, |log10(precision)|)` significant figures, else 0.
 fn diff_floating(a: f64, b: f64, config: &DiffConfig) -> (f64, f64) {
-    let sig_figs = 1.max(config.precision.log10().abs() as i32);
+    let sig_figs = 1.max(x86_double_to_int(config.precision.log10().abs()));
     let a_sig = sigfig(a, sig_figs);
     let b_sig = sigfig(b, sig_figs);
     if (a_sig - b_sig).abs() > f64::EPSILON {
@@ -236,6 +276,45 @@ fn diff_floating(a: f64, b: f64, config: &DiffConfig) -> (f64, f64) {
     } else {
         (0.0, 0.0)
     }
+}
+
+/// C++ `(int)x` as compiled by MSVC for x86-64 (`cvttsd2si`): truncation, and
+/// `INT_MIN` for NaN, infinities and out-of-range values. So `-p 0` (log10 is
+/// -inf) and negative precisions (log10 is NaN) give 1 significant figure in pwiz.
+fn x86_double_to_int(x: f64) -> i32 {
+    if x.is_finite() && x > i32::MIN as f64 - 1.0 && x < i32::MAX as f64 + 1.0 {
+        x as i32
+    } else {
+        i32::MIN
+    }
+}
+
+/// Strict floating comparison (see [`DiffConfig::strict`]): the relative
+/// difference `|a-b| / max(|a|,|b|)`, 0 when within the absolute tolerance or
+/// both NaN, and `f64::MAX` for NaN against a number or a non-finite ratio.
+fn strict_measure(a: f64, b: f64, config: &DiffConfig) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        return if a.is_nan() && b.is_nan() {
+            0.0
+        } else {
+            f64::MAX
+        };
+    }
+    if a == b {
+        return 0.0;
+    }
+    let d = (a - b).abs();
+    if d <= config.strict_absolute_tolerance {
+        return 0.0;
+    }
+    let m = d / a.abs().max(b.abs());
+    if m.is_finite() { m } else { f64::MAX }
+}
+
+/// Full-string f64 parse for strict cvParam values.
+fn strict_parse(s: &str) -> Option<f64> {
+    let (v, n) = strtod(s);
+    (n > 0 && n == s.len() && !s.starts_with(|c: char| c.is_ascii_whitespace())).then_some(v)
 }
 
 /// `lexical_cast<int>(str, success)` (Windows `(int)strtol`).
@@ -282,6 +361,20 @@ impl Diffable for CVParam {
         if a.value == b.value {
             a_b.value.clear();
             b_a.value.clear();
+        } else if config.strict {
+            match (strict_parse(&a.value), strict_parse(&b.value)) {
+                (Some(x), Some(y)) => {
+                    if strict_measure(x, y, config) > config.precision {
+                        let d = (x - y).abs().lexical_string();
+                        a_b.value = d.clone();
+                        b_a.value = d;
+                    } else {
+                        a_b.value.clear();
+                        b_a.value.clear();
+                    }
+                }
+                _ => diff_string(&a.value, &b.value, &mut a_b.value, &mut b_a.value),
+            }
         } else {
             let mut as_string = false;
             let float_like = |s: &str| s.contains(['.', 'e', 'E']);
@@ -500,6 +593,9 @@ fn vector_diff_diff<T: Diffable + Clone>(
 ) -> Result<()> {
     a_b.clear();
     b_a.clear();
+    if config.strict {
+        return ordered_diff(a, b, a_b, b_a, |x, y| same(x, y, config));
+    }
     for x in a {
         if !contains_same(x, b, config)? {
             a_b.push(x.clone());
@@ -508,6 +604,31 @@ fn vector_diff_diff<T: Diffable + Clone>(
     for y in b {
         if !contains_same(y, a, config)? {
             b_a.push(y.clone());
+        }
+    }
+    Ok(())
+}
+
+/// Strict-mode vector comparison: position by position; unmatched positions
+/// (including extra elements of the longer side) go to the results.
+fn ordered_diff<T: Clone>(
+    a: &[T],
+    b: &[T],
+    a_b: &mut Vec<T>,
+    b_a: &mut Vec<T>,
+    same: impl Fn(&T, &T) -> Result<bool>,
+) -> Result<()> {
+    for i in 0..a.len().max(b.len()) {
+        match (a.get(i), b.get(i)) {
+            (Some(x), Some(y)) => {
+                if !same(x, y)? {
+                    a_b.push(x.clone());
+                    b_a.push(y.clone());
+                }
+            }
+            (Some(x), None) => a_b.push(x.clone()),
+            (None, Some(y)) => b_a.push(y.clone()),
+            (None, None) => {}
         }
     }
     Ok(())
@@ -523,6 +644,9 @@ fn vector_diff_deep<T: Diffable>(
 ) -> Result<()> {
     a_b.clear();
     b_a.clear();
+    if config.strict {
+        return ordered_diff(a, b, a_b, b_a, |x, y| same(x.as_ref(), y.as_ref(), config));
+    }
     let mut quick = *config;
     quick.partial_diff_ok = true;
     let found = |x: &T, list: &[Arc<T>]| -> Result<bool> {
@@ -1060,9 +1184,9 @@ trait DataArray: Diffable + Clone + std::ops::DerefMut<Target = ParamContainer> 
     fn dp_mut(&mut self) -> &mut Option<DataProcessingPtr>;
     fn values(&self) -> &[Self::Value];
     /// `fabs(*i - *j) / denominator` assigned to `value_type`.
-    fn relative(a: Self::Value, b: Self::Value) -> Self::Value;
+    fn relative(a: Self::Value, b: Self::Value, config: &DiffConfig) -> Self::Value;
     /// `value > config.precision + numeric_limits<value_type>::epsilon()`.
-    fn exceeds(value: Self::Value, precision: f64) -> bool;
+    fn exceeds(value: Self::Value, config: &DiffConfig) -> bool;
 }
 
 /// `std::min(a, b)`: `(b < a) ? b : a`.
@@ -1087,15 +1211,18 @@ impl DataArray for BinaryDataArray {
     fn values(&self) -> &[f64] {
         &self.data
     }
-    fn relative(a: f64, b: f64) -> f64 {
+    fn relative(a: f64, b: f64, config: &DiffConfig) -> f64 {
+        if config.strict {
+            return strict_measure(a, b, config);
+        }
         let mut denominator = std_min(a, b);
         if denominator == 0.0 {
             denominator = 1.0;
         }
         (a - b).abs() / denominator
     }
-    fn exceeds(value: f64, precision: f64) -> bool {
-        value > precision + f64::EPSILON
+    fn exceeds(value: f64, config: &DiffConfig) -> bool {
+        config.exceeds(value)
     }
 }
 
@@ -1118,27 +1245,38 @@ impl DataArray for IntegerDataArray {
     }
     /// Integer arithmetic as in pwiz: `fabs(int64)` promotes to double, and the
     /// quotient is truncated back to int64.
-    fn relative(a: i64, b: i64) -> i64 {
+    /// Strict mode: 1 for any difference, else 0.
+    fn relative(a: i64, b: i64, config: &DiffConfig) -> i64 {
+        if config.strict {
+            return i64::from(a != b);
+        }
         let mut denominator = std_min(a, b);
         if denominator == 0 {
             denominator = 1;
         }
         ((a.wrapping_sub(b) as f64).abs() / denominator as f64) as i64
     }
-    fn exceeds(value: i64, precision: f64) -> bool {
+    fn exceeds(value: i64, config: &DiffConfig) -> bool {
+        if config.strict {
+            return value > 0;
+        }
         // numeric_limits<int64_t>::epsilon() is 0
-        value as f64 > precision
+        value as f64 > config.precision
     }
 }
 
 /// `maxdiff_and_index`: index and magnitude of the largest relative difference.
-fn maxdiff_and_index<A: DataArray>(a: &[A::Value], b: &[A::Value]) -> Result<(usize, A::Value)> {
+fn maxdiff_and_index<A: DataArray>(
+    a: &[A::Value],
+    b: &[A::Value],
+    config: &DiffConfig,
+) -> Result<(usize, A::Value)> {
     if a.len() != b.len() {
         return Err(Error::runtime("[Diff::maxdiff()] Sizes differ."));
     }
     let mut max = (0usize, A::Value::default());
     for (k, (&x, &y)) in a.iter().zip(b).enumerate() {
-        let current = A::relative(x, y);
+        let current = A::relative(x, y, config);
         if max.1 < current {
             max = (k, current);
         }
@@ -1175,8 +1313,8 @@ fn diff_binary_data_array<A: DataArray>(
             b.values().len()
         )));
     } else {
-        let max = maxdiff_and_index::<A>(a.values(), b.values())?;
-        if A::exceeds(max.1, config.precision) {
+        let max = maxdiff_and_index::<A>(a.values(), b.values(), config)?;
+        if A::exceeds(max.1, config) {
             push_difference(a_b, b_a, max.1.lexical_string(), max.0, "xsd:float");
         }
     }
@@ -1345,7 +1483,7 @@ fn diff_spectrum_arrays<P: std::ops::DerefMut<Target = ParamContainer>>(
         )?;
     }
 
-    if max_precision_diff.1 > config.precision + f64::EPSILON {
+    if config.exceeds(max_precision_diff.1) {
         push_difference(
             a_b,
             b_a,
@@ -1896,7 +2034,7 @@ impl Diffable for Run {
             diff_spectrum_list(temp_a, temp_b, &mut temp_a_b, &mut temp_b_a, config)?;
 
             let max = list_max_precision_diff(&temp_a_b.dp)?;
-            if max > config.precision + f64::EPSILON {
+            if config.exceeds(max) {
                 for side in [&mut a_b.params, &mut b_a.params] {
                     side.user_params.push(UserParam::new(
                         "Spectrum binary data array difference",
@@ -1921,7 +2059,7 @@ impl Diffable for Run {
             diff_chromatogram_list(temp_a, temp_b, &mut temp_a_b, &mut temp_b_a, config)?;
 
             let max = list_max_precision_diff(&temp_a_b.dp)?;
-            if max > config.precision + f64::EPSILON {
+            if config.exceeds(max) {
                 for side in [&mut a_b.params, &mut b_a.params] {
                     side.user_params.push(UserParam::new(
                         "Chromatogram binary data array difference",
@@ -2149,10 +2287,12 @@ impl Diff<MSData> {
 }
 
 impl fmt::Display for Diff<MSData> {
+    /// The report, or a line naming the error if the result lists fail
+    /// (never `fmt::Error`, so `to_string()` cannot panic).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.report() {
             Ok(s) => f.write_str(&s),
-            Err(_) => Err(fmt::Error),
+            Err(e) => writeln!(f, "[msdiff] error writing the diff report: {e}"),
         }
     }
 }

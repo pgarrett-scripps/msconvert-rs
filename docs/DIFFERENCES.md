@@ -8,3 +8,4 @@ Each area keeps its deliberate differences from msconvert 3.0.26121 in its own f
 - [cli](differences/cli.md)
 - [convert](differences/convert.md)
 - [filters](differences/filters.md)
+- [mzml-write](differences/mzml-write.md)

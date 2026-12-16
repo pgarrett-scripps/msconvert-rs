@@ -8,13 +8,13 @@
 
 use crate::args::{FilterMode, parse_key_value_pair, parse_key_value_pair_n};
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::istream::IStream;
 use crate::mz_tolerance::{MzTolerance, MzUnits};
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool, ms_level};
 use msc_model::{
     MS_isolation_window_lower_offset, MS_isolation_window_target_m_z,
-    MS_isolation_window_upper_offset, MSData, Spectrum, SpectrumIdentity, SpectrumListPtr,
+    MS_isolation_window_upper_offset, Spectrum, SpectrumIdentity, SpectrumListPtr,
 };
 
 type Window = (f64, f64);
@@ -100,7 +100,7 @@ impl Predicate for IsolationWindowSetPredicate {
 
 const EXPECTED: &str = "[SpectrumListFactory::filterCreator_isolationWindows()] expected a list of isolation windows formatted like \"[123.4,234.5] [345.6,456.7]\"";
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumListPtr> {
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumListPtr> {
     let mut arg = carg.to_string();
     let mz_tol =
         parse_key_value_pair_n(&mut arg, "mzTol=", MzTolerance::new(10.0, MzUnits::Ppm), 2)?;
@@ -127,19 +127,22 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumL
     if set_mz.is_empty() {
         return Err(FilterError::user(EXPECTED));
     }
-    SpectrumListFilter::create(
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
         inner,
         IsolationWindowSetPredicate::new(set_mz, mz_tol, mode),
     )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "isolationWindows",
     usage: "<isolation_window_list> [mzTol=<mzTol (10 ppm)>] [mode=<include|exclude (include)>]",
     details: "Filters spectra based on precursor isolation windows found in the <isolation_window_list>, with <mzTol> m/z tolerance. To retain only spectra with isolation windows [123.4,153.4] and [567.8,617.8], use --filter \"isolationWindows [123.4,153.4] [567.8,617.8]\". Note that this filter will drop MS1 scans unless you include [0,0] in the list of isolation windows.   <mzTol> is optional and must be specified as a number and units (PPM or MZ). For example, \"5 PPM\" or \"2.1 MZ\".\n   <mode> is optional and must be either \"include\" (the default) or \"exclude\".  If \"exclude\" is used, the filter drops spectra that match the various criteria instead of keeping them.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

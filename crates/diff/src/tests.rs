@@ -1294,3 +1294,141 @@ fn msdiff_exit_codes_without_readers() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+// ---------------------------------------------------------------------------
+// Robustness (no panics) and strict mode
+// ---------------------------------------------------------------------------
+
+#[test]
+fn diff_ids_non_ascii_does_not_panic() {
+    let mut config = DiffConfig::default();
+    config.ignore_versions = true;
+    let a = ParamGroup::new("é1.0.0");
+    let b = ParamGroup::new("éé1.0.1");
+    assert!(diff_with(&a, &b, &config).is_different());
+    let c = ParamGroup::new("ü_1.2.3");
+    let d = ParamGroup::new("ü_1.2.4");
+    assert!(!diff_with(&c, &d, &config).is_different());
+}
+
+#[test]
+fn degenerate_precision_does_not_panic() {
+    // pwiz (x86): (int)|log10(p)| is INT_MIN for p <= 0, giving 1 significant figure
+    for p in [0.0, -1.0, f64::NAN, 1e300, f64::MIN_POSITIVE, 5e-324] {
+        let config = DiffConfig::with_precision(p);
+        let _ = cv_same("1.5", "1.6", &config);
+        let a = BinaryDataArray {
+            data: vec![1.0, 2.0],
+            ..Default::default()
+        };
+        let _ = diff_with(&a, &a.clone(), &config);
+    }
+    assert!(cv_same("1.5", "1.6", &DiffConfig::with_precision(0.0)));
+    assert!(!cv_same("1.5", "2.5", &DiffConfig::with_precision(0.0)));
+    // oracle: -p -1 makes every spectrum different (0 > -1 + epsilon)
+    let t = tiny();
+    assert!(diff_with(&t, &tiny(), &DiffConfig::with_precision(-1.0)).is_different());
+    assert!(!diff_with(&t, &tiny(), &DiffConfig::with_precision(0.0)).is_different());
+}
+
+#[test]
+fn msdiff_non_ascii_arguments() {
+    use crate::msdiff::parse_command_line;
+    assert!(parse_command_line(&args(&["-é", "a", "b"])).is_err());
+    assert!(parse_command_line(&args(&["-pé", "a", "b"])).is_err());
+    assert!(parse_command_line(&args(&["-iü", "a", "b"])).is_err());
+    let c = parse_command_line(&args(&["--strict", "é.mzML", "b"])).unwrap();
+    assert!(c.diff_config.strict);
+    assert_eq!(c.filenames[0], "é.mzML");
+}
+
+fn arr(v: Vec<f64>) -> BinaryDataArray {
+    BinaryDataArray {
+        data: v,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn strict_arrays() {
+    let s = DiffConfig::strict();
+    let pwiz = DiffConfig::default();
+    let cases: [(f64, f64, bool, bool); 9] = [
+        // (a, b, pwiz differs, strict differs)
+        (-1.0, -2.0, false, true),
+        (f64::NAN, 0.0, false, true),
+        (f64::NAN, f64::NAN, false, false),
+        (0.0, 1e-9, false, true),
+        (0.0, 1e-13, false, false),
+        (100.0, 100.00001, false, false),
+        (100.0, 100.001, true, true),
+        (f64::INFINITY, f64::INFINITY, false, false),
+        (1.0, f64::INFINITY, true, true),
+    ];
+    for (a, b, p, st) in cases {
+        let (x, y) = (arr(vec![a]), arr(vec![b]));
+        assert_eq!(diff_with(&x, &y, &pwiz).is_different(), p, "pwiz {a} {b}");
+        assert_eq!(diff_with(&x, &y, &s).is_different(), st, "strict {a} {b}");
+    }
+    let i = |v: i64| IntegerDataArray {
+        data: vec![v],
+        ..Default::default()
+    };
+    assert!(!diff_with(&i(10_000_000_000), &i(10_000_000_001), &pwiz).is_different());
+    assert!(diff_with(&i(10_000_000_000), &i(10_000_000_001), &s).is_different());
+    assert!(!diff_with(&i(-5), &i(5), &pwiz).is_different());
+    assert!(diff_with(&i(-5), &i(5), &s).is_different());
+
+    // spectrum level carries the measure through
+    let mut sa = Spectrum::default();
+    sa.binary_data_array_ptrs.push(bda(vec![-1.0]));
+    let mut sb = Spectrum::default();
+    sb.binary_data_array_ptrs.push(bda(vec![-2.0]));
+    let d = diff_with(&sa, &sb, &s);
+    assert!(d.is_different());
+    assert_eq!(
+        d.a_b.user_param("Binary data array difference").value,
+        "0.5"
+    );
+}
+
+#[test]
+fn strict_cv_params() {
+    let s = DiffConfig::strict();
+    assert!(cv_same("1.0E5", "100000", &s));
+    assert!(cv_same("007", "7", &s));
+    assert!(!cv_same("1.00001", "1.00002", &s));
+    assert!(cv_same("1.0000001", "1.0000002", &s));
+    assert!(!cv_same("1a", "1b", &s));
+    assert!(!cv_same("abc", "abd", &s));
+    assert!(!cv_same("3.91191e05", "3.91192e05", &s));
+    assert!(cv_same("3.911910e05", "3.9119100001e05", &s));
+}
+
+#[test]
+fn strict_ordered_vectors() {
+    let s = DiffConfig::strict();
+    let mut a = Spectrum::default();
+    a.set_cv(MS_MSn_spectrum);
+    a.set(MS_ms_level, 2, CVID_Unknown);
+    let mut reordered = Spectrum::default();
+    reordered.set(MS_ms_level, 2, CVID_Unknown);
+    reordered.set_cv(MS_MSn_spectrum);
+    assert!(!diff(&a, &reordered).is_different());
+    assert!(diff_with(&a, &reordered, &s).is_different());
+
+    let mut dup = a.clone();
+    dup.cv_params.push(CVParam::new(MS_MSn_spectrum));
+    assert!(!diff(&a, &dup).is_different());
+    assert!(diff_with(&a, &dup, &s).is_different());
+
+    let mut p1 = Precursor::new(500.0);
+    p1.selected_ions.push(SelectedIon::new(600.0));
+    let mut p2 = Precursor::new(600.0);
+    p2.selected_ions.push(SelectedIon::new(500.0));
+    assert!(!diff(&p1, &p2).is_different());
+    assert!(diff_with(&p1, &p2, &s).is_different());
+
+    // identical documents are the same in strict mode
+    assert!(!diff_with(&tiny(), &tiny(), &s).is_different());
+}

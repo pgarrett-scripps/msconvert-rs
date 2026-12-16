@@ -1,6 +1,6 @@
 // Ported from ProteoWizard pwiz/analysis/spectrum_processing/SpectrumListFactory.cpp and
-// pwiz/analysis/chromatogram_processing/ChromatogramListFactory.cpp (wrap, usage) at ed8dc8a
-// (Apache-2.0). See NOTICE.
+// pwiz/analysis/chromatogram_processing/ChromatogramListFactory.cpp (wrap, usage) and
+// pwiz/utility/misc/IterationListener.hpp at ed8dc8a (Apache-2.0). See NOTICE.
 
 //! `--filter` and `--chromatogramFilter` dispatch.
 //! pwiz: `SpectrumListFactory`, `ChromatogramListFactory`.
@@ -9,25 +9,81 @@ use crate::error::{FilterError, Result};
 use crate::istream::is_space;
 use crate::registry::{CHROMATOGRAM_FILTERS, SPECTRUM_FILTERS};
 use msc_model::{ChromatogramListPtr, MSData, SpectrumListPtr};
+use std::sync::Arc;
 
-/// Builds a spectrum filter: `(msd, inner list, argument text)`.
+/// Answer of an [`IterationListener`]. pwiz: `IterationListener::Status`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IterationStatus {
+    /// pwiz `Status_Ok`.
+    Ok,
+    /// pwiz `Status_Cancel`: stop the iteration.
+    Cancel,
+}
+
+/// Progress listener for long filter work (pwiz `IterationListenerRegistry`,
+/// which filters receive as `ilr`). Called with (index, count, message), e.g.
+/// `"filtering spectra (by set of MS levels)"`.
+pub trait IterationListener: Send + Sync {
+    /// pwiz `broadcastUpdateMessage(UpdateMessage(index, count, message))`.
+    fn update(&self, index: usize, count: usize, message: &str) -> IterationStatus;
+}
+
+/// Everything a filter constructor gets besides its inner list and argument.
+/// pwiz: the `(const MSData& msd, ..., IterationListenerRegistry* ilr)` parameters.
+#[derive(Clone)]
+pub struct FilterContext<'a> {
+    /// The document being converted (pwiz `msd`).
+    pub msd: &'a MSData,
+    /// Progress listener (pwiz `ilr`; `None` = null pointer).
+    pub progress: Option<Arc<dyn IterationListener>>,
+}
+
+impl<'a> FilterContext<'a> {
+    /// Context without a progress listener.
+    pub fn new(msd: &'a MSData) -> Self {
+        FilterContext {
+            msd,
+            progress: None,
+        }
+    }
+
+    /// Context with an optional progress listener.
+    pub fn with_progress(msd: &'a MSData, progress: Option<Arc<dyn IterationListener>>) -> Self {
+        FilterContext { msd, progress }
+    }
+
+    /// The listener as a borrowed trait object (pwiz passes `ilr` on).
+    pub fn progress(&self) -> Option<&dyn IterationListener> {
+        self.progress.as_deref()
+    }
+}
+
+/// Builds a spectrum filter: `(context, inner list, argument text)`.
 /// The argument is everything after the filter name, including the leading
 /// space. pwiz: `FilterCreator` (`msd.run.spectrumListPtr` is passed as `inner`).
-pub type SpectrumFilterCreator = fn(&MSData, SpectrumListPtr, &str) -> Result<SpectrumListPtr>;
+pub type SpectrumFilterCreator =
+    fn(&FilterContext, SpectrumListPtr, &str) -> Result<SpectrumListPtr>;
 
 /// Builds a chromatogram filter. pwiz: ChromatogramListFactory `FilterCreator`.
 pub type ChromatogramFilterCreator =
-    fn(&MSData, ChromatogramListPtr, &str) -> Result<ChromatogramListPtr>;
+    fn(&FilterContext, ChromatogramListPtr, &str) -> Result<ChromatogramListPtr>;
 
-/// One `--filter` entry. pwiz: `JumpTableEntry` (`command`, `usage[0]`, `usage[1]`, `creator`).
-#[derive(Clone, Copy)]
-pub struct SpectrumFilterEntry {
+/// A filter's name and help text. pwiz: `command` and `UsageInfo`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FilterInfo {
     /// Filter name, matched case-sensitively (pwiz `command`).
     pub name: &'static str,
     /// Argument synopsis, exactly as pwiz (`usage[0]`).
     pub usage: &'static str,
     /// Detailed help, exactly as pwiz (`usage[1]`).
     pub details: &'static str,
+}
+
+/// One `--filter` entry. pwiz: `JumpTableEntry`.
+#[derive(Clone, Copy)]
+pub struct SpectrumFilterEntry {
+    /// Name and help text.
+    pub info: FilterInfo,
     /// Constructor (pwiz `filterCreator_*`).
     pub create: SpectrumFilterCreator,
 }
@@ -35,79 +91,20 @@ pub struct SpectrumFilterEntry {
 /// One `--chromatogramFilter` entry.
 #[derive(Clone, Copy)]
 pub struct ChromatogramFilterEntry {
-    /// Filter name.
-    pub name: &'static str,
-    /// Argument synopsis, exactly as pwiz.
-    pub usage: &'static str,
-    /// Detailed help, exactly as pwiz.
-    pub details: &'static str,
+    /// Name and help text.
+    pub info: FilterInfo,
     /// Constructor.
     pub create: ChromatogramFilterCreator,
 }
 
-/// pwiz's spectrum jump table order (SpectrumListFactory.cpp:1689); help lists
-/// registered filters in this order whatever order the registry lines are in.
-pub const PWIZ_SPECTRUM_FILTER_ORDER: [&str; 39] = [
-    "index",
-    "id",
-    "msLevel",
-    "chargeState",
-    "precursorRecalculation",
-    "mzRefiner",
-    "lockmassRefiner",
-    "precursorRefine",
-    "peakPicking",
-    "scanNumber",
-    "scanEvent",
-    "scanTime",
-    "sortByScanTime",
-    "stripIT",
-    "metadataFixer",
-    "titleMaker",
-    "threshold",
-    "mzWindow",
-    "mzPrecursors",
-    "isolationWindows",
-    "isolationWidth",
-    "defaultArrayLength",
-    "zeroSamples",
-    "mzPresent",
-    "scanSumming",
-    "thermoScanFilter",
-    "mzShift",
-    "MS2Denoise",
-    "MS2Deisotope",
-    "ETDFilter",
-    "demultiplex",
-    "chargeStatePredictor",
-    "turbocharger",
-    "activation",
-    "collisionEnergy",
-    "analyzer",
-    "analyzerType",
-    "polarity",
-    "diaUmpire",
-];
-
-/// pwiz's chromatogram jump table order.
-pub const PWIZ_CHROMATOGRAM_FILTER_ORDER: [&str; 2] = ["index", "lockmassRefiner"];
-
-fn order_of(order: &[&str], name: &str) -> usize {
-    order.iter().position(|n| *n == name).unwrap_or(usize::MAX)
+/// Ported spectrum filters in pwiz jump-table (help) order.
+pub fn spectrum_filters() -> impl Iterator<Item = &'static SpectrumFilterEntry> + Clone {
+    SPECTRUM_FILTERS.iter().flatten()
 }
 
-/// Registered spectrum filters in pwiz help order.
-pub fn spectrum_filters() -> Vec<&'static SpectrumFilterEntry> {
-    let mut v: Vec<_> = SPECTRUM_FILTERS.iter().collect();
-    v.sort_by_key(|e| order_of(&PWIZ_SPECTRUM_FILTER_ORDER, e.name));
-    v
-}
-
-/// Registered chromatogram filters in pwiz help order.
-pub fn chromatogram_filters() -> Vec<&'static ChromatogramFilterEntry> {
-    let mut v: Vec<_> = CHROMATOGRAM_FILTERS.iter().collect();
-    v.sort_by_key(|e| order_of(&PWIZ_CHROMATOGRAM_FILTER_ORDER, e.name));
-    v
+/// Ported chromatogram filters in pwiz jump-table order.
+pub fn chromatogram_filters() -> impl Iterator<Item = &'static ChromatogramFilterEntry> + Clone {
+    CHROMATOGRAM_FILTERS.iter().flatten()
 }
 
 /// Splits `wrapper` into (command, arg) like pwiz: `iss >> command` (first
@@ -126,14 +123,14 @@ fn split_command(wrapper: &str) -> (String, String) {
 
 /// Resolves the entry for `wrapper`, retrying with one layer of quotes removed
 /// (a quoted command line copied into a config file, e.g. `filter="index [3,7]"`).
-/// Returns the entry index and the argument text.
-fn lookup<'a, E>(
-    entries: &'a [E],
+/// Returns the entry and the argument text.
+fn lookup<E: 'static>(
+    entries: impl Iterator<Item = &'static E> + Clone,
     name_of: fn(&E) -> &str,
     wrapper: &str,
-) -> Option<(&'a E, String)> {
+) -> Option<(&'static E, String)> {
     let (mut command, mut arg) = split_command(wrapper);
-    if let Some(e) = entries.iter().find(|e| name_of(e) == command) {
+    if let Some(e) = entries.clone().find(|e| name_of(e) == command) {
         return Some((e, arg));
     }
     let quot = if command.starts_with('"') {
@@ -155,7 +152,7 @@ fn lookup<'a, E>(
         command.pop();
     }
     entries
-        .iter()
+        .into_iter()
         .find(|e| name_of(e) == command)
         .map(|e| (e, arg))
 }
@@ -163,38 +160,60 @@ fn lookup<'a, E>(
 /// Applies one `--filter` to `list`. Like pwiz's `wrap` but without touching
 /// an `MSData`: the caller replaces its list and calls `msd.filter_applied()`
 /// (use [`wrap`] to do both). Unknown filter: `User("[SpectrumListFactory] Unknown wrapper: ...")`.
-pub fn wrap_list(list: SpectrumListPtr, wrapper: &str, msd: &MSData) -> Result<SpectrumListPtr> {
-    let Some((entry, arg)) = lookup(SPECTRUM_FILTERS, |e| e.name, wrapper) else {
+pub fn wrap_list(
+    list: SpectrumListPtr,
+    wrapper: &str,
+    ctx: &FilterContext,
+) -> Result<SpectrumListPtr> {
+    let Some((entry, arg)) = lookup(spectrum_filters(), |e| e.info.name, wrapper) else {
         return Err(FilterError::user(format!(
             "[SpectrumListFactory] Unknown wrapper: {wrapper}"
         )));
     };
-    (entry.create)(msd, list, &arg)
+    (entry.create)(ctx, list, &arg)
+}
+
+/// [`wrap_with`] without a progress listener.
+pub fn wrap(msd: &mut MSData, wrapper: &str) -> Result<()> {
+    wrap_with(msd, wrapper, None)
 }
 
 /// Wraps `msd.run.spectrum_list_ptr` with one filter and counts it
 /// (`msd.filter_applied()`). No-op without a spectrum list.
-/// pwiz: `SpectrumListFactory::wrap(MSData&, const string&)`.
-pub fn wrap(msd: &mut MSData, wrapper: &str) -> Result<()> {
+/// pwiz: `SpectrumListFactory::wrap(MSData&, const string&, ilr)`.
+pub fn wrap_with(
+    msd: &mut MSData,
+    wrapper: &str,
+    progress: Option<Arc<dyn IterationListener>>,
+) -> Result<()> {
     let Some(list) = msd.run.spectrum_list_ptr.clone() else {
         return Ok(());
     };
-    let filtered = wrap_list(list, wrapper, msd)?;
+    let filtered = wrap_list(list, wrapper, &FilterContext::with_progress(msd, progress))?;
     msd.filter_applied(); // increase the filter count
     msd.run.spectrum_list_ptr = Some(filtered);
     Ok(())
+}
+
+/// [`wrap_all_with`] without a progress listener.
+pub fn wrap_all(msd: &mut MSData, wrappers: &[impl AsRef<str>]) -> Result<()> {
+    wrap_all_with(msd, wrappers, None)
 }
 
 /// Applies every filter in order, collecting errors like pwiz: all filters are
 /// attempted; if any non-user error occurred the result is
 /// `Runtime(other errors + user errors)`, else `User(user errors)`; each
 /// message is followed by `\n`.
-/// pwiz: `SpectrumListFactory::wrap(MSData&, const vector<string>&)`.
-pub fn wrap_all(msd: &mut MSData, wrappers: &[impl AsRef<str>]) -> Result<()> {
+/// pwiz: `SpectrumListFactory::wrap(MSData&, const vector<string>&, ilr)`.
+pub fn wrap_all_with(
+    msd: &mut MSData,
+    wrappers: &[impl AsRef<str>],
+    progress: Option<Arc<dyn IterationListener>>,
+) -> Result<()> {
     let mut user_errors = String::new();
     let mut other_errors = String::new();
     for w in wrappers {
-        match wrap(msd, w.as_ref()) {
+        match wrap_with(msd, w.as_ref(), progress.clone()) {
             Ok(()) => {}
             Err(FilterError::User(m)) => {
                 user_errors.push_str(&m);
@@ -221,32 +240,51 @@ pub fn wrap_all(msd: &mut MSData, wrappers: &[impl AsRef<str>]) -> Result<()> {
 pub fn wrap_chromatogram_list(
     list: ChromatogramListPtr,
     wrapper: &str,
-    msd: &MSData,
+    ctx: &FilterContext,
 ) -> Result<Option<ChromatogramListPtr>> {
-    let Some((entry, arg)) = lookup(CHROMATOGRAM_FILTERS, |e| e.name, wrapper) else {
+    let Some((entry, arg)) = lookup(chromatogram_filters(), |e| e.info.name, wrapper) else {
         eprintln!("[ChromatogramListFactory] Ignoring wrapper: {wrapper}");
         return Ok(None);
     };
-    (entry.create)(msd, list, &arg).map(Some)
+    (entry.create)(ctx, list, &arg).map(Some)
 }
 
-/// pwiz `ChromatogramListFactory::wrap(MSData&, const string&)`.
+/// [`wrap_chromatogram_with`] without a progress listener.
 pub fn wrap_chromatogram(msd: &mut MSData, wrapper: &str) -> Result<()> {
+    wrap_chromatogram_with(msd, wrapper, None)
+}
+
+/// pwiz `ChromatogramListFactory::wrap(MSData&, const string&, ilr)`.
+pub fn wrap_chromatogram_with(
+    msd: &mut MSData,
+    wrapper: &str,
+    progress: Option<Arc<dyn IterationListener>>,
+) -> Result<()> {
     let Some(list) = msd.run.chromatogram_list_ptr.clone() else {
         return Ok(());
     };
-    if let Some(filtered) = wrap_chromatogram_list(list, wrapper, msd)? {
+    let ctx = FilterContext::with_progress(msd, progress);
+    if let Some(filtered) = wrap_chromatogram_list(list, wrapper, &ctx)? {
         msd.filter_applied();
         msd.run.chromatogram_list_ptr = Some(filtered);
     }
     Ok(())
 }
 
-/// pwiz `ChromatogramListFactory::wrap(MSData&, const vector<string>&)`:
-/// applied in order, the first error propagates (no aggregation).
+/// [`wrap_chromatogram_all_with`] without a progress listener.
 pub fn wrap_chromatogram_all(msd: &mut MSData, wrappers: &[impl AsRef<str>]) -> Result<()> {
+    wrap_chromatogram_all_with(msd, wrappers, None)
+}
+
+/// pwiz `ChromatogramListFactory::wrap(MSData&, const vector<string>&, ilr)`:
+/// applied in order, the first error propagates (no aggregation).
+pub fn wrap_chromatogram_all_with(
+    msd: &mut MSData,
+    wrappers: &[impl AsRef<str>],
+    progress: Option<Arc<dyn IterationListener>>,
+) -> Result<()> {
     for w in wrappers {
-        wrap_chromatogram(msd, w.as_ref())?;
+        wrap_chromatogram_with(msd, w.as_ref(), progress.clone())?;
     }
     Ok(())
 }
@@ -306,9 +344,12 @@ pub fn usage(detailed_help: bool, morehelp_prompt: Option<&str>, max_line_length
     }
     for e in spectrum_filters() {
         if detailed_help {
-            oss.push_str(&format!("{} {}\n{}\n\n", e.name, e.usage, e.details));
+            oss.push_str(&format!(
+                "{} {}\n{}\n\n",
+                e.info.name, e.info.usage, e.info.details
+            ));
         } else {
-            oss.push_str(&format!("{} {}\n", e.name, e.usage));
+            oss.push_str(&format!("{} {}\n", e.info.name, e.info.usage));
         }
     }
     oss.push('\n');
@@ -318,14 +359,17 @@ pub fn usage(detailed_help: bool, morehelp_prompt: Option<&str>, max_line_length
 /// Detailed help for one spectrum filter, or the list of filter names.
 /// pwiz: `SpectrumListFactory::usage(const std::string& detailedHelpForFilter)`.
 pub fn usage_for(detailed_help_for_filter: &str) -> String {
-    let filters = spectrum_filters();
-    if let Some(e) = filters.iter().find(|e| e.name == detailed_help_for_filter) {
-        return format!("{} {}\n{}\n", e.name, e.usage, e.details);
+    let filters: Vec<_> = spectrum_filters().collect();
+    if let Some(e) = filters
+        .iter()
+        .find(|e| e.info.name == detailed_help_for_filter)
+    {
+        return format!("{} {}\n{}\n", e.info.name, e.info.usage, e.info.details);
     }
     let mut oss =
         format!("Invalid filter name: {detailed_help_for_filter}\n\nSupported filters are:\n");
     for e in filters {
-        oss.push_str(e.name);
+        oss.push_str(e.info.name);
         oss.push('\n');
     }
     oss
@@ -352,9 +396,12 @@ pub fn chromatogram_usage(
     }
     for e in chromatogram_filters() {
         if detailed_help {
-            oss.push_str(&format!("{} {}\n{}\n\n", e.name, e.usage, e.details));
+            oss.push_str(&format!(
+                "{} {}\n{}\n\n",
+                e.info.name, e.info.usage, e.info.details
+            ));
         } else {
-            oss.push_str(&format!("{} {}\n", e.name, e.usage));
+            oss.push_str(&format!("{} {}\n", e.info.name, e.info.usage));
         }
     }
     oss.push('\n');

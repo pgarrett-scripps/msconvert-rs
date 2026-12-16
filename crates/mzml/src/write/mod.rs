@@ -23,6 +23,7 @@ use io::ListWriteOptions;
 use msc_io::{Error, Format, Progress, Result, WriteConfig, Writer};
 use msc_model::cv::MS_pwiz;
 use msc_model::{MSData, Software, SoftwarePtr};
+use std::io::Write as _;
 use std::sync::Arc;
 use xml::{Attributes, EmptyElementTag, STYLE_INLINE_INNER, XmlWriter, XmlWriterConfig};
 
@@ -126,14 +127,32 @@ fn write_index(
     Ok(())
 }
 
-/// pwiz `Serializer_mzML::Impl::write`. Writes `msd` as mzML to `out`, pulling spectra
-/// lazily in index order. Cancelling through `progress` stops writing as pwiz does (the
-/// output is then truncated and `Ok` is returned).
+/// [`write_mzml_with_log`] with skip messages going to stderr, where pwiz prints them.
 pub fn write_mzml(
     msd: &MSData,
     out: &mut dyn std::io::Write,
     config: &SerializerConfig,
     progress: &mut dyn Progress,
+) -> Result<()> {
+    write_mzml_with_log(msd, out, config, progress, &mut |m| {
+        let _ = writeln!(std::io::stderr(), "{m}");
+    })
+}
+
+/// pwiz `Serializer_mzML::Impl::write`. Writes `msd` as mzML to `out`, pulling spectra
+/// lazily in index order. Cancelling through `progress` stops writing as pwiz does (the
+/// output is then truncated and `Ok` is returned). `log` receives the "Skipping ..." lines
+/// pwiz prints under `continueOnError`.
+///
+/// Index entries (`idRef`, `spotID`) come from the list's `spectrum_identity(i)`, not from
+/// the written spectrum, as in pwiz. Readers must therefore give identities the spotID pwiz
+/// gives them (for example none for Bruker TSF, whose spectra do carry one).
+pub fn write_mzml_with_log(
+    msd: &MSData,
+    out: &mut dyn std::io::Write,
+    config: &SerializerConfig,
+    progress: &mut dyn Progress,
+    log: &mut dyn FnMut(&str),
 ) -> Result<()> {
     let mut w = XmlWriter::new(
         out,
@@ -163,6 +182,7 @@ pub fn write_mzml(
     let mut opts = ListWriteOptions {
         progress,
         continue_on_error: config.continue_on_error,
+        log,
     };
     io::write_msdata(
         &mut w,

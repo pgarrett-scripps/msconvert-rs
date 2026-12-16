@@ -98,7 +98,7 @@ struct Run {
 fn run_binary(scratch: &Scratch, args: &[String]) -> Run {
     let tmp = scratch.tmp_prefix();
     let args: Vec<String> = args.iter().map(|a| a.replace("/tmp/", &tmp)).collect();
-    let out = Command::new(env!("CARGO_BIN_EXE_msconvert"))
+    let out = Command::new(env!("CARGO_BIN_EXE_msc-cli-contract"))
         .args(&args)
         .current_dir(scratch.root.join("work"))
         .output()
@@ -216,7 +216,7 @@ fn argv_contract_matches_oracle() {
 #[test]
 fn help_is_byte_identical_to_reference() {
     let scratch = Scratch::new("help");
-    let out = Command::new(env!("CARGO_BIN_EXE_msconvert"))
+    let out = Command::new(env!("CARGO_BIN_EXE_msc-cli-contract"))
         .arg("--help")
         .current_dir(scratch.root.join("work"))
         .output()
