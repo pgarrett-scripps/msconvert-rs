@@ -21,3 +21,7 @@ repository, commit and SPDX licence.
 - Units of Measurement Ontology releases/2026-01-16, CC BY 4.0, https://github.com/bio-ontology-research-group/unit-ontology
 - crates/model/src/lexical.rs: real-number formatting reimplemented from boost::spirit::karma real_inserter
   (boost 1.86, BSL-1.0)
+- crates/filters/src/msvc_sort.rs and crates/filters/tools/msvc_sort_reference.cpp: std::sort from
+  microsoft/STL (https://github.com/microsoft/STL) commit 7581ffdf333eb8d85f5daf254687a0cc332f9336,
+  stl/inc/algorithm and stl/inc/__msvc_heap_algorithms.hpp, Copyright (c) Microsoft Corporation,
+  Apache-2.0 WITH LLVM-exception

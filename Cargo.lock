@@ -2156,6 +2156,7 @@ version = "0.1.0"
 dependencies = [
  "msc-cv",
  "msc-model",
+ "serde_json",
 ]
 
 [[package]]

@@ -6,13 +6,13 @@
 //! (known or possible) is in an int_set; 0 selects spectra without one.
 
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::integer_set::IntegerSet;
 use crate::spectrum_list_filter::{
     Predicate, SpectrumListFilter, Tribool, is_mass_spectrum, ms_level,
 };
 use msc_model::{
-    MS_charge_state, MS_possible_charge_state, MSData, Spectrum, SpectrumIdentity, SpectrumListPtr,
+    MS_charge_state, MS_possible_charge_state, Spectrum, SpectrumIdentity, SpectrumListPtr,
 };
 
 /// pwiz `SpectrumList_FilterPredicate_ChargeStateSet`.
@@ -64,20 +64,23 @@ impl Predicate for ChargeStateSetPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
-    SpectrumListFilter::create(
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
         inner,
         ChargeStateSetPredicate::new(IntegerSet::parsed(arg)?),
     )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "chargeState",
     usage: "<charge_states>",
     details: "This filter keeps spectra that match the listed charge state(s), expressed as an int_set.  Both known/single and possible/multiple charge states are tested.  Use 0 to include spectra with no charge state at all.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

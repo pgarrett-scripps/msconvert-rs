@@ -6,10 +6,10 @@
 //! `index=`) value is in an int_set; other ids count as scan number 0.
 
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::integer_set::IntegerSet;
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
-use msc_model::{MSData, SpectrumIdentity, SpectrumListPtr, id};
+use msc_model::{SpectrumIdentity, SpectrumListPtr, id};
 
 /// pwiz `SpectrumList_FilterPredicate_ScanNumberSet`.
 pub struct ScanNumberSetPredicate {
@@ -48,17 +48,19 @@ impl Predicate for ScanNumberSetPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+fn create(_ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
     SpectrumListFilter::create(inner, ScanNumberSetPredicate::new(IntegerSet::parsed(arg)?))
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "scanNumber",
     usage: "<scan_numbers>",
     details: "This filter selects spectra by scan number.  Depending on the input data type, scan number and spectrum index are not always the same thing - scan numbers are not always contiguous, and are usually 1-based.\n<scan_numbers> is an int_set of scan numbers to be kept.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

@@ -5,9 +5,9 @@
 
 use crate::args::trim;
 use crate::error::Result;
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
-use msc_model::{MSData, SpectrumIdentity, SpectrumListPtr};
+use msc_model::{SpectrumIdentity, SpectrumListPtr};
 use std::collections::BTreeSet;
 
 /// pwiz `SpectrumList_FilterPredicate_IdSet`.
@@ -31,18 +31,20 @@ impl Predicate for IdSetPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+fn create(_ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
     let id_set = arg.split(';').map(|id| trim(id).to_string()).collect();
     SpectrumListFilter::create(inner, IdSetPredicate::new(id_set))
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "id",
     usage: "<id_set>",
     details: "Selects one or more spectra by native IDs separated by semicolon (;).\n  <id_set> is a semicolon-delimited set of ids.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

@@ -7,11 +7,11 @@
 //! default) the scan stops at the first spectrum later than `high`.
 
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::istream::IStream;
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
 use msc_model::{
-    CVID_Unknown, MS_scan_start_time, MSData, Scan, Spectrum, SpectrumIdentity, SpectrumListPtr,
+    CVID_Unknown, MS_scan_start_time, Scan, Spectrum, SpectrumIdentity, SpectrumListPtr,
 };
 
 /// pwiz `SpectrumList_FilterPredicate_ScanTimeRange`.
@@ -59,7 +59,7 @@ impl Predicate for ScanTimeRangePredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+fn create(_ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
     let (mut low, mut high) = (0.0, 0.0);
     let mut assume_sorted = true; // LocaleBool default
     let (mut open, mut comma, mut close) = (0u8, 0u8, 0u8);
@@ -80,13 +80,15 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumLi
     SpectrumListFilter::create(inner, ScanTimeRangePredicate::new(low, high, assume_sorted))
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "scanTime",
     usage: "<scan_time_range>",
     details: "This filter selects only spectra within a given time range.\n  <scan_time_range> is a time range, specified in seconds.  For example, to select only spectra within the second minute of the run, use \"scanTime [60,119.99]\".",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

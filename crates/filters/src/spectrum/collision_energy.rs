@@ -7,13 +7,13 @@
 
 use crate::args::{FilterMode, parse_key_value_pair};
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::spectrum_list_filter::{
     Predicate, SpectrumListFilter, Tribool, is_mass_spectrum, ms_level,
 };
 use msc_model::{
-    MS_collision_energy, MS_collision_induced_dissociation, MS_dissociation_method, MSData,
-    Spectrum, SpectrumIdentity, SpectrumListPtr, cv_is_a,
+    MS_collision_energy, MS_collision_induced_dissociation, MS_dissociation_method, Spectrum,
+    SpectrumIdentity, SpectrumListPtr, cv_is_a,
 };
 
 /// pwiz `SpectrumList_FilterPredicate_CollisionEnergy`.
@@ -92,7 +92,7 @@ impl Predicate for CollisionEnergyPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumListPtr> {
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumListPtr> {
     let mut arg = carg.to_string();
     let low = parse_key_value_pair(&mut arg, "low=", -1.0)?;
     let high = parse_key_value_pair(&mut arg, "high=", -1.0)?;
@@ -104,7 +104,8 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumL
     let accept_non_cid = parse_key_value_pair(&mut arg, "acceptNonCID=", true)?;
     let accept_missing_ce = parse_key_value_pair(&mut arg, "acceptMissingCE=", false)?;
     let mode = parse_key_value_pair(&mut arg, "mode=", FilterMode::Include)?;
-    SpectrumListFilter::create(
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
         inner,
         CollisionEnergyPredicate::new(
             low.min(high),
@@ -116,13 +117,15 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, carg: &str) -> Result<SpectrumL
     )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "collisionEnergy",
     usage: "low=<real> high=<real> [mode=<include|exclude (include)>] [acceptNonCID=<true|false (true)] [acceptMissingCE=<true|false (false)]",
     details: "Includes/excludes MSn spectra with CID collision energy within the specified range [<low>, <high>].\n   Non-MS and MS1 spectra are always included. Non-CID MS2s and MS2s with missing CE are optionally included/excluded.",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {

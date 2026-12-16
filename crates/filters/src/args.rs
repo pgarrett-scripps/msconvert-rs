@@ -215,6 +215,39 @@ pub fn parse_key_value_pair_n<T: KvArg>(
     Ok(default)
 }
 
+/// The older `parseKeyValuePair` in ChromatogramListFactory.cpp: the value is
+/// the text up to the next space (no quote handling, no multi-token values)
+/// and a failed cast is an error at once. pwiz only instantiates it for
+/// `double` (chromatogram `lockmassRefiner`).
+pub fn parse_key_value_pair_chromatogram<T: KvArg>(
+    args: &mut String,
+    token: &str,
+    default: T,
+) -> Result<T> {
+    let Some(key_index) = args.rfind(token) else {
+        return Ok(default);
+    };
+    let value_index = key_index + token.len();
+    if value_index >= args.len() {
+        return Ok(default);
+    }
+    let space = find_from(args, b' ', value_index);
+    let value_str = substr(args, value_index, space.wrapping_sub(value_index)).to_string();
+    match T::cast(&value_str) {
+        Some(value) => {
+            let end = key_index
+                .saturating_add(space.wrapping_sub(key_index))
+                .min(args.len());
+            args.replace_range(key_index..end, "");
+            Ok(value)
+        }
+        None => Err(FilterError::runtime(format!(
+            "[parseKeyValuePair] error parsing \"{value_str}\" as value for \"{token}\"; expected {}",
+            T::NATURAL
+        ))),
+    }
+}
+
 /// `bal::trim` (C-locale whitespace).
 pub fn trim(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_ascii() && is_space(c as u8))
@@ -279,6 +312,21 @@ mod tests {
         assert!(
             e.what()
                 .ends_with("expected a filter mode ('include' or 'exclude')")
+        );
+
+        // the chromatogram variant: no quotes, single token, immediate error
+        let mut a = String::from(" mz=556.27 tol=0.1 x");
+        assert_eq!(
+            parse_key_value_pair_chromatogram(&mut a, "mz=", 0.0).unwrap(),
+            556.27
+        );
+        assert_eq!(a, "  tol=0.1 x");
+        let mut a = String::from(" tol=abc 1");
+        assert_eq!(
+            parse_key_value_pair_chromatogram(&mut a, "tol=", 1.0).unwrap_err(),
+            FilterError::runtime(
+                "[parseKeyValuePair] error parsing \"abc\" as value for \"tol=\"; expected a real number"
+            )
         );
 
         // pwiz's optimized bool cast accepts anything

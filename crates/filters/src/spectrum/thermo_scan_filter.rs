@@ -7,11 +7,11 @@
 
 use crate::args::{to_upper, trim};
 use crate::error::{FilterError, Result};
-use crate::factory::SpectrumFilterEntry;
+use crate::factory::{FilterContext, FilterInfo, SpectrumFilterEntry};
 use crate::istream::IStream;
 use crate::spectrum_list_filter::{Predicate, SpectrumListFilter, Tribool};
 use msc_model::{
-    CVID_Unknown, MS_filter_string, MSData, Scan, Spectrum, SpectrumIdentity, SpectrumListPtr,
+    CVID_Unknown, MS_filter_string, Scan, Spectrum, SpectrumIdentity, SpectrumListPtr,
 };
 
 /// pwiz `SpectrumList_FilterPredicate_ThermoScanFilter`.
@@ -58,7 +58,7 @@ impl Predicate for ThermoScanFilterPredicate {
     }
 }
 
-fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
+fn create(ctx: &FilterContext, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumListPtr> {
     let mut parser = IStream::new(arg);
     let (mut match_exact_arg, mut include_arg, mut match_string_arg) =
         (String::new(), String::new(), String::new());
@@ -86,19 +86,22 @@ fn create(_msd: &MSData, inner: SpectrumListPtr, arg: &str) -> Result<SpectrumLi
             ));
         }
     };
-    SpectrumListFilter::create(
+    SpectrumListFilter::create_with_progress(
+        ctx.progress(),
         inner,
         ThermoScanFilterPredicate::new(match_string, match_exact, inverse),
     )
 }
 
-/// Registry entry.
-pub const ENTRY: SpectrumFilterEntry = SpectrumFilterEntry {
+/// Name and pwiz help text.
+pub const INFO: FilterInfo = FilterInfo {
     name: "thermoScanFilter",
     usage: "<exact|contains> <include|exclude> <match string>",
     details: "   Includes or excludes scans based on the scan filter (Thermo instrumentation only).\n   <exact|contains>: If \"exact\" is set, spectra only match the search string if there is an exact match.\n                     If \"contains\" is set, spectra match the search string if the search string is \n                     contained somewhere in the scan filter.\n   <include|exclude>: If \"include\" is set, only spectra that match the filter will be kept.\n                      If \"exclude\" is set, only spectra that do NOT match the filter will be kept.\n                     used the filter drops data points that match the various criteria instead of keeping them.   <match string> specifies the search string to be compared to each scan filter (it may contain spaces)\n",
-    create,
 };
+
+/// Registry entry.
+pub const ENTRY: Option<SpectrumFilterEntry> = Some(SpectrumFilterEntry { info: INFO, create });
 
 #[cfg(test)]
 mod tests {
@@ -154,7 +157,14 @@ mod tests {
             });
         }
         let original = msd.run.spectrum_list_ptr.clone().unwrap();
-        let run = |f: &str| ids(&*wrap_list(original.clone(), f, &msd).unwrap());
+        let run = |f: &str| {
+            ids(&*wrap_list(
+                original.clone(),
+                f,
+                &crate::factory::FilterContext::new(&msd),
+            )
+            .unwrap())
+        };
         assert_eq!(
             run("thermoScanFilter contains include 395.0000-1005.0000"),
             vec!["scan=22"]
@@ -178,9 +188,13 @@ mod tests {
             5
         );
         assert!(
-            wrap_list(original.clone(), "thermoScanFilter fuzzy include x", &msd)
-                .unwrap_err()
-                .is_user_error()
+            wrap_list(
+                original.clone(),
+                "thermoScanFilter fuzzy include x",
+                &crate::factory::FilterContext::new(&msd)
+            )
+            .unwrap_err()
+            .is_user_error()
         );
     }
 }
