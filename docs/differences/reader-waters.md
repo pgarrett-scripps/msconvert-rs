@@ -1,0 +1,139 @@
+# reader-waters
+
+Waters MassLynx `.raw` input (`crates/reader-waters`, package `msc-reader-waters`).
+
+pwiz reads these directories through the MassLynx raw data library. The clone reads the files with
+openreadout-waters 0.4.0 (crates.io, MIT OR Apache-2.0) and reconstructs what the library reports from the
+directory files and from msconvert 3.0.26121 output; no vendor binary, vendor API wrapper or vendor archive
+was opened. The pwiz glue (`Reader_Waters`, `SpectrumList_Waters`, `ChromatogramList_Waters`,
+`Reader_Waters_Detail`) is ported line by line; the library calls are answered by `src/raw.rs`.
+
+## Decoder choice
+
+The plan named OpenWRaw (Apache-2.0) for non-IM data and OpenReadout for IM. Measured against the oracle,
+openreadout-waters reproduces the MassLynx arrays and OpenWRaw does not, so only openreadout-waters is used:
+
+- MSe_Short.raw: openreadout-waters returns 129732 / 111350 / 94233 points per function, equal in count to
+  the oracle, every m/z within 6e-8 relative (the oracle's single-precision rounding) and every intensity
+  equal. OpenWRaw 5.0.0 returns 105289 / 78980 / 64026 points: it drops the zero-intensity points the library
+  reports.
+- DDA_IsolationWindow.raw (SDK-written): OpenWRaw refuses to open it (`_extern.inf: Lteff field not found`).
+- 12-, 8- and 6-byte layouts (091204_NFDM_008, ATEHLSTLSEK_*, 160109_Mix1_calcurve_070,
+  QC_LCMS2-2_23_268-1-1): openreadout-waters points match the pwiz reference mzML files exactly.
+- OpenWRaw has no ion-mobility decoding; openreadout-waters decodes `_funcNNN.cdt`.
+
+`raw.rs` uses openreadout-waters' public parsers (`WatersRawDataset::functions`, the value decoders, the
+drift index and LZRW3 decoder, `parse_extern`, `parse_header_txt`) and adapts two of its private routines
+(point decoding from `dataset.rs`, `_CHROMS.INF` parsing from `layout.rs`) with attribution.
+
+## Reconstructed library behaviour (evidence)
+
+Every rule names the fixture it was verified on (pwiz `Reader_Waters_Test.data` at ed8dc8a, reference mzML
+beside each `.raw`, plus the parity oracle). Anything outside these conditions fails closed.
+
+- **Functions** (`FunctionIndexList`): functions with both `_FUNCnnn.IDX` and `_FUNCnnn.DAT`, in number
+  order. HDMSe_Short_noLM.raw lists a lock-spray function 3 in `_FUNCTNS.INF` without data; the oracle has no
+  spectra or TIC points for it.
+- **Function type**: the low 5 bits of the `_FUNCTNS.INF` record's first word. Verified codes only:
+  0 MS1 (QC_LCMS2), 6 Daughters MSn (160109), 9 MRM SRM (160109), 12 diode array EMR (QC_LCMS2),
+  16 TOF daughter MSn (DDA_IsolationWindow, 091204), 18 TOF MS MS1 (MSe_Short, HDMSe, 091204). Any other
+  code fails closed.
+- **Polarity**: bit 0x20 of the same word is negative (QC_LCMS2 function 1); all other fixtures positive.
+- **Lock-mass function** (`TryGetLockMassFunction`): the record whose first word has bit 0x8000
+  (MSe_Short, HDMSe, ATEHLSTLSEK_*, 091204 function 10). Used by the MSe heuristic and
+  `--ignoreCalibrationScans`.
+- **Profile or centroid** (`IsContinuum`): from (bytes per value, index record length, index flags):
+  12/22/0x130 and 0x020, 12/30/0x120, 8/22/0x020 are centroid; 8/30/0x060, 8/30/0x101, 6/22/0x060 are
+  profile (091204, ATEHLSTLSEK_LM, QC_LCMS2, MSe/HDMSe/profile, DDA/Minimal_DDA, 160109). Other
+  combinations fail closed when the function would produce spectra. `_extern.inf` "Data Format" is not
+  used: ATEHLSTLSEK_LM says "Continuum" for a function msconvert reports as centroid.
+- **Points** (`ReadScan`): openreadout-waters' decoding with the `Cal Function n` polynomial unless the index
+  flags the values as stored calibrated, then rounded to single precision. SDK-written files (index flags
+  0x101: DDA_IsolationWindow, Minimal_DDA) lose their first stored point (Minimal_DDA: (1.0, 1000) is absent
+  from every scan of the reference; DDA_IsolationWindow scans become empty).
+- **Retention time, TIC chromatogram**: the index's f32 retention time and stored TIC.
+- **Index scan statistics** (`GetScanStat` TOTAL_ION_CURRENT, BASE_PEAK_MASS, BASE_PEAK_INTENSITY): bytes
+  16..22 of each index record are a 6-byte value (23-bit mass base, 5-bit mass power, 4-bit intensity power,
+  16-bit intensity base), the mass calibrated like the points (MSe_Short: 785.834961, 328.999817,
+  341.014862). Functions stored as 6-byte values carry 8 more fraction bits (x256: 160109 function 13,
+  QC_LCMS2 function 3). Values travel as `%.6f` text; the TIC is rounded to an integer, ties to even
+  (091204: 1478.5627 -> 1479; ATEHLSTLSEK_LM_684: 163408.5 -> 163408). A negative stored base peak
+  intensity fails closed.
+- **STS scan statistics** (Collision Energy, Set Mass, Pusher Frequency): `_FUNCnnn.STS` items by name;
+  Set Mass falls back to the unnamed item 77 of SDK-written files (DDA_IsolationWindow: 500). Values travel
+  as `%g` text (091204: set mass 1229.81).
+- **Daughters set mass**: where the scan's Set Mass is 0, the f32 at +0x18 of the function record
+  (160109: 602.795). A non-zero scan value that differs from it fails closed.
+- **Start time**: `Acquired Date` + `Acquired Time` of `_HEADER.TXT`, local time written with "Z"
+  (MSe_Short: 2018-05-16T10:47:15Z); none when either is missing (DDA_IsolationWindow).
+- **Source files**: `_FUNC*.DAT` first, then every other file except `lmgt.inf`, in NTFS order (ordinal
+  comparison of upper-cased names; `mob_cal.csv` sorts before `_extern.inf`, `_func001.cdt` before
+  `_FUNC001.IDX`), as the oracle lists them.
+- **Ion-mobility drift bins** (`GetDriftScanCount`, `ReadScan(function, block, bin)`): `_funcNNN.cdt` holds
+  each bin's non-zero points as time-of-flight indices; their m/z is that of the drift-summed DAT point with
+  the same index (the bins must sum to the DAT point for point, else fail closed). The library pads every run
+  of indices with a zero point on each side (one shared zero when two runs are two indices apart; none after
+  a run ending at the last index) and frames a non-empty bin with the DAT's first point and the index after
+  its last point; empty bins have no points (HDMSe: 353 of 400 bins, framed by 49.979782 and 2000.115967;
+  HDDDA, HDMRM and SONAR references). Zero-point m/z come from the DAT; DAT points are placed on the index
+  grid by a line through sqrt(stored mass) of the first and last non-zero points (within 0.05 of an index,
+  else fail closed). The closing frame point's m/z is computed on that line, so it matches within the 1e-5
+  tolerance, not bit for bit. A run touching the first frame point is unverified and fails closed.
+- **Drift time** (`GetDriftTime`): bin x 1000 / `Pusher Frequency` in single precision with
+  `ADC Pushes Per IMS Increment` = 1 (HDMSe: 0.069252081215 ms per bin at 14440 Hz). Other push counts, or a
+  pusher frequency that changes between scans, fail closed.
+- **SONAR quadrupole range** (`SonarBinToPrecursorMzRange`, `GetPrecursorMassRange`): `_sonar.inf` gives,
+  at the start and end m/z, the bins of the window's upper edge, centre and lower edge; lower bound = line
+  through the lower-edge bins, upper bound = line through the upper-edge bins, single precision
+  (SONAR_Short: bin 0 379.53732-403.2869, bin 199 951.04797-975.94879). Any other `_sonar.inf` shape fails
+  closed.
+- **MRM chromatograms** (2-byte values only): Q1/Q3 from the function record (+0xA0, +0x120, one f32 per
+  transition), intensities 13-bit base x 4^(3-bit power), times from the index (160109: 24 chromatograms
+  exact).
+- **Analog chromatograms**: `_CHROnnn.DAT` (time, value) pairs as stored, without the `_CHROMS.INF`
+  conversion factor (QC_LCMS2 ELSD factor 999.999939, values equal the reference). `_CHROMS.INF` records are
+  counted by tiling the file (see upstream defects).
+
+## Fail closed (precise errors)
+
+- `--ddaProcessing` (MassLynx DDA processor: merged scans, refined precursors).
+- `lockmassRefiner` with a non-zero reference m/z (MassLynx lockmass correction; no oracle data). With both
+  m/z at 0 the stored spectra are returned, as pwiz does.
+- `peakPicking vendor` on profile spectra (`SpectrumListWaters::spectrum_centroided`): the MassLynx
+  centroider is not reconstructed. Centroid and ion-mobility spectra pass through as pwiz passes them.
+- `--srmAsSpectra` on MRM data; SIR (SIM) functions (no verified function type code).
+- `--reportSonarBins` (pwiz's bin-number array layout is unverified).
+- Unverified function type codes, storage layouts, MRM value layouts, drift push counts, `_sonar.inf` and
+  `_CHROMS.INF` shapes, non-finite analog samples, drift bins that do not sum to the DAT spectrum.
+- Unicode in the path (as pwiz), multiple runs (as pwiz).
+
+## Other differences
+
+- `can_convert_ion_mobility_and_ccs` is false: pwiz converts with the acquisition's CCS calibration
+  (`mob_cal.csv`), which is not reconstructed. No conversion path in this build uses it.
+- `peakPicking vendor` reaches `spectrum_centroided` only once `crates/filters` peak_picking routes Waters
+  lists to it (coordinator wiring); until then the filter takes its non-vendor fallback for every input.
+- Parity cells reach tier A, not B: the zlib streams of some binary arrays differ from the oracle's while the
+  decoded values are identical (msc-numcodec, outside this unit).
+
+## Parity and tests
+
+| Fixture | default | 32-zlib-noindex |
+| --- | --- | --- |
+| pwiz-waters-mse-short | A | A |
+| pwiz-waters-dda-isolationwindow | A | A |
+| pwiz-waters-hdmse-short | A | A |
+
+The image's msdiff agrees on all 6 cells; `msc-msdiff --strict -p 1e-5` reports only the source file
+location. `tests/reference.rs` ports `Reader_Waters_Test.cpp`: default config on all 13 corpus
+acquisitions (QC_LCMS2 with indexRange 0-9), `globalChromatogramsAreMs1Only`, and
+`combineIonMobilitySpectra` on HDMSe, HDDDA, HDMRM and SONAR, all equal to the references at precision
+1e-5; plus fail-closed checks for ddaProcessing, srmAsSpectra, reportSonarBins and vendor centroiding.
+Not ported: the CWT peak-picking, vendor peak-picking, ddaProcessing and isolation m/z + mobility filter
+cases (the filter is not a `ReaderConfig` option in this build).
+
+## Upstream defects (openreadout-waters 0.4.0)
+
+- `layout::parse_chroms` on QC_LCMS2-2_23_268-1-1.raw `_CHROMS.INF`: returns 1 record; the file holds 4
+  (85-byte records tiling bytes 128..468; the u16 at byte 2 is 1). pwiz reports 4 analog chromatograms.
+  Worked around consumer-side by counting tiled records.
