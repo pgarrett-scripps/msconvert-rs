@@ -2243,6 +2243,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "msc-reader-bruker"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+ "sage-plus-tdf",
+]
+
+[[package]]
+name = "msc-reader-thermo"
+version = "0.1.0"
+dependencies = [
+ "msc-cv",
+ "msc-io",
+ "msc-model",
+ "sage-plus-raw",
+]
+
+[[package]]
 name = "msc-text"
 version = "0.1.0"
 dependencies = [

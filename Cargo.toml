@@ -16,6 +16,8 @@ members = [
     "crates/mgf",
     "crates/ms12",
     "crates/text",
+    "crates/reader-thermo",
+    "crates/reader-bruker",
     "crates/diff",
 ]
 resolver = "2"
