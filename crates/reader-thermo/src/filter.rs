@@ -16,6 +16,50 @@ use crate::raw::ScanInfo;
 use msc_io::{Error, Result};
 use std::fmt::Write;
 
+/// `value` with `decimals` fractional digits, rounding the exact binary value half away from
+/// zero as RawFileReader (.NET) does: 895.28125 gives "895.2813" at 4 decimals (observed in
+/// oracle output), where Rust's formatter gives "895.2812".
+pub fn fixed(value: f64, decimals: usize) -> String {
+    if !value.is_finite() {
+        return format!("{value:.decimals$}");
+    }
+    // Rust prints the exact decimal expansion; 1100 digits cover any f64 fraction.
+    let exact = format!("{:.1100}", value.abs());
+    let (int_part, frac) = exact.split_once('.').expect("fixed notation");
+    let mut digits: Vec<u8> = int_part
+        .bytes()
+        .chain(frac.bytes().take(decimals))
+        .collect();
+    let round_up = frac.as_bytes().get(decimals).is_some_and(|&d| d >= b'5');
+    if round_up {
+        let mut i = digits.len();
+        loop {
+            if i == 0 {
+                digits.insert(0, b'1');
+                break;
+            }
+            i -= 1;
+            if digits[i] == b'9' {
+                digits[i] = b'0';
+            } else {
+                digits[i] += 1;
+                break;
+            }
+        }
+    }
+    let n_int = digits.len() - decimals;
+    let mut out = String::new();
+    if value < 0.0 {
+        out.push('-');
+    }
+    out.push_str(std::str::from_utf8(&digits[..n_int]).expect("ascii"));
+    if decimals > 0 {
+        out.push('.');
+        out.push_str(std::str::from_utf8(&digits[n_int..]).expect("ascii"));
+    }
+    out
+}
+
 /// Renders the filter string of a scan.
 pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
     use sage_plus_raw::Analyzer as A;
@@ -59,7 +103,7 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
         });
     }
     if info.source_cid_on() {
-        let _ = write!(out, " sid={:.2}", info.source_offset_voltage()?);
+        let _ = write!(out, " sid={}", fixed(info.source_offset_voltage()?, 2));
     }
     if info.turbo_scan() {
         out.push_str(" t");
@@ -70,7 +114,7 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
     if info.faims_on()
         && let Some(cv) = info.compensation_voltage()
     {
-        let _ = write!(out, " cv={cv:.2}");
+        let _ = write!(out, " cv={}", fixed(cv, 2));
     }
     out.push(' ');
     out.push_str(match info.scan_type {
@@ -100,8 +144,10 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
         let token = crate::raw::PrecursorInfo::token(r.unknown_long1);
         let _ = write!(
             out,
-            " {:.*}@{}{:.2}",
-            precision, r.precursor_mz, token, r.energy
+            " {}@{}{}",
+            fixed(r.precursor_mz, precision),
+            token,
+            fixed(r.energy, 2)
         );
     }
     let ranges = info.scan_ranges();
@@ -111,7 +157,7 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
             if i > 0 {
                 out.push_str(", ");
             }
-            let _ = write!(out, "{lo:.precision$}-{hi:.precision$}");
+            let _ = write!(out, "{}-{}", fixed(*lo, precision), fixed(*hi, precision));
         }
         out.push(']');
     }
@@ -122,8 +168,15 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
 mod tests {
     #[test]
     fn number_formatting() {
-        assert_eq!(format!("{:.*}", 2, 722.32421875), "722.32");
-        assert_eq!(format!("{:.*}", 4, 419.3155517578125), "419.3156");
-        assert_eq!(format!("{:.2}", 111.3924789428711), "111.39");
+        use super::fixed;
+        assert_eq!(fixed(722.32421875, 2), "722.32");
+        assert_eq!(fixed(419.3155517578125, 4), "419.3156");
+        assert_eq!(fixed(111.3924789428711, 2), "111.39");
+        assert_eq!(fixed(895.28125, 4), "895.2813");
+        assert_eq!(fixed(-50.0, 2), "-50.00");
+        assert_eq!(fixed(9.995, 2), "9.99"); // 9.995 is below the tie in binary
+        assert_eq!(fixed(99.995000000000005, 2), "100.00");
+        assert_eq!(fixed(0.125, 2), "0.13");
+        assert_eq!(fixed(-0.001, 2), "-0.00"); // .NET Core keeps the sign
     }
 }

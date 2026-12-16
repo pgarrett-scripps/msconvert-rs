@@ -162,6 +162,11 @@ impl SpectrumListThermo {
                     "[SpectrumList_Thermo::createIndex] scan {scan}: {scan_type:?} scans are not supported"
                 )));
             }
+            if scan_type == ScanType::Sim && raw.raw.version >= 66 {
+                return Err(msc_io::Error::Unsupported(format!(
+                    "[SpectrumList_Thermo::createIndex] scan {scan}: SIM scans of RAW format 66 are not supported (sage-plus-raw reads only one scan range per format-66 event, so SIM windows and chromatograms cannot be verified)"
+                )));
+            }
             self.spectra_by_ms_order[(ms_order + 3) as usize] += 1;
             self.spectra_by_scan_type[scan_type_slot(scan_type)] += 1;
             self.max_ms_level = self.max_ms_level.max(ms_order + 3);

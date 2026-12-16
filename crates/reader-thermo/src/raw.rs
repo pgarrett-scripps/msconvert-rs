@@ -280,13 +280,27 @@ impl RawFile {
         let event = self.event(scan)?;
         let profile_scan = event.preamble.scan_mode() == Some(sage_plus_raw::ScanMode::Profile);
         self.with_source(|src| {
-            if profile_scan && !centroid {
+            if profile_scan {
                 let packet = self
                     .raw
                     .read_scan(src, scan)
                     .map_err(|e| raw_error(&format!("scan {scan}"), e))?;
                 if let Some(profile) = &packet.profile {
-                    return pad_profile(profile, &event.coefficients, scan);
+                    if !centroid {
+                        return pad_profile(profile, &event.coefficients, scan);
+                    }
+                    // Vendor centroiding returns the stored centroid list (verified against
+                    // pwiz's -centroid.mzML references for FT scans). Ion-trap profile scans
+                    // store none: RawFileReader centroids them itself, which is not available.
+                    let has_signal = profile
+                        .chunks
+                        .iter()
+                        .any(|c| c.signal.iter().any(|&v| v != 0.0));
+                    if packet.peaks.is_empty() && has_signal {
+                        return Err(Error::Unsupported(format!(
+                            "[Reader_Thermo] scan {scan}: vendor centroiding of a profile scan without a stored centroid list (ion trap) is not available"
+                        )));
+                    }
                 }
             }
             let a = sage_plus_raw::try_extract_spectrum_arrays(&self.raw, src, idx, false)
