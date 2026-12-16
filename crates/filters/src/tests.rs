@@ -30,7 +30,7 @@ pub fn edit_tiny_spectrum(msd: &mut MSData, index: usize, f: impl FnOnce(&mut Sp
 
 #[test]
 fn wrap_basics() {
-    // testWrap (the peakPicking part waits for that filter)
+    // testWrap (the peakPicking part is in spectrum/peak_picking/tests.rs)
     let mut msd = tiny();
     let sl = msd.run.spectrum_list_ptr.clone().unwrap();
     assert!(sl.size() > 2);
@@ -83,9 +83,9 @@ fn unknown_and_error_kinds() {
     );
     // names are case-sensitive
     assert!(wrap(&mut msd, "MSLevel 1").unwrap_err().is_user_error());
-    // not yet ported filters are unknown, not silently ignored
+    // names are case-sensitive for ported filters too
     assert!(
-        wrap(&mut msd, "peakPicking true 1-")
+        wrap(&mut msd, "peakpicking true 1-")
             .unwrap_err()
             .is_user_error()
     );
