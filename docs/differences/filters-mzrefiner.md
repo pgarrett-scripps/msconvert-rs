@@ -119,3 +119,22 @@ mzRefiner picks the file by that name. Output format: mzML.
     `Shift calculation failed.`
 - **`pow(x, 2)` is computed as `x * x`.** The variance sums use MSVC's `pow`. Measured effect:
   none (all shift strings and stats are identical).
+
+## Harness runs (E2E-1, 2026-12-16)
+
+- **Stats file location in the parity harness.** pwiz writes `<identfile>.mzRefinement.tsv`
+  next to the identification file, then falls back to the working directory, then the temp
+  directory. The oracle's `/in` is read-only, so it falls back to `/`. The candidate's staging
+  `in` link pointed at the writable fixture directory, so the first full matrix wrote (and
+  appended to) the stats file there and the cells failed on output file names. The port was
+  correct; the fixture directories `~/.cache/msconvert-rs/oracle-mzrefiner/in{,/mods,/cterm}`
+  are now read-only (and the stray stats files removed), which makes the 8 conversion cells
+  tier A and the 5 error cells that write a stats file tier C.
+- **`mzrefiner-err-nofile` stays failing: a harness asymmetry, not a port difference.** With no
+  identification file pwiz's path is empty and boost's `replace_extension` gives
+  `.mzRefinement.tsv`; pwiz writes its header there before failing. Confirmed in the image: after
+  the run `/.mzRefinement.tsv` exists (286 bytes, the header line, CRLF). The harness's oracle
+  collector (`for f in /*.tsv` in `oracle.py`) skips dot files, while the candidate collector
+  (`staging.glob("*.tsv")` in `candidate.py`) includes them. The port writes the same file.
+  Fix belongs in the harness: collect dot files on both sides (and re-seed the cell) or skip them
+  on both.

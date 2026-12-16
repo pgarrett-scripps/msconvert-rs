@@ -264,6 +264,9 @@ impl RawFile {
             Some(A::SQMS) => MassAnalyzerType::SingleQuadrupole,
             Some(A::TOFMS) => MassAnalyzerType::Tof,
             Some(A::Sector) => MassAnalyzerType::MagneticSector,
+            // sage-plus-raw 0.2.0 has no variant for code 7; RAW files from the Orbitrap
+            // Astral use it for the Astral analyzer (pwiz reports ASTMS, MS:1003379).
+            None if is_astral_code(&event.preamble) => MassAnalyzerType::Astral,
             None => MassAnalyzerType::Unknown,
         }
     }
@@ -989,4 +992,11 @@ impl<'a> ScanInfo<'a> {
     pub fn filter(&self) -> Result<String> {
         crate::filter::render(self, self.raw.filter_mass_precision)
     }
+}
+
+/// Preamble byte 40 (mass analyzer) is 7: the Astral analyzer ("ASTMS" in pwiz's filter
+/// string). Black-box: every scan of local-thermo-astral-dia whose oracle filter string starts
+/// with "ASTMS" has this code; sage-plus-raw 0.2.0 does not decode it.
+pub(crate) fn is_astral_code(preamble: &sage_plus_raw::scan_event::ScanEventPreamble) -> bool {
+    preamble.bytes.get(40).copied() == Some(7)
 }

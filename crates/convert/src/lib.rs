@@ -141,6 +141,36 @@ fn wrapper_benefits(msd: &MSData) -> Option<bool> {
     list.wrapper().map(|_| list.benefits_from_worker_threads())
 }
 
+/// pwiz `SpectrumWorkerThreads::Impl` constructor, which every spectrum writer except `--text`
+/// (mzML, mzMLb, mzXML, MGF, MS1/MS2/CMS1/CMS2, mz5) builds before its spectrum loop, whether
+/// or not worker threads are used: it reads `spectrum(0, false)` and, if that throws, prints
+/// `[SpectrumWorkerThreads::ctor] <what>` to stderr and rethrows unless `continueOnError` is
+/// set. msconvert then reports the rethrown error as `Error writing run <n>:`. Errors on later
+/// spectra come from the writer's own loop and get no prefix.
+fn worker_threads_ctor_probe(
+    msd: &MSData,
+    wc: &msc_io::WriteConfig,
+    console: &mut Console,
+) -> msc_io::Result<()> {
+    if wc.format == msc_io::Format::Text {
+        return Ok(());
+    }
+    let Some(list) = msd.run.spectrum_list_ptr.as_ref() else {
+        return Ok(());
+    };
+    if list.size() == 0 {
+        return Ok(());
+    }
+    match list.spectrum(0, false) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            let e = Error::from(e);
+            console.stderr(&format!("[SpectrumWorkerThreads::ctor] {e}\n"));
+            if wc.continue_on_error { Ok(()) } else { Err(e) }
+        }
+    }
+}
+
 impl Converter {
     /// A converter with no filters wired ([`UnwiredFilters`]).
     pub fn new(readers: ReaderList, writers: Vec<Box<dyn Writer>>) -> Self {
@@ -223,6 +253,7 @@ impl Converter {
     ) -> msc_io::Result<()> {
         let mut wc = config.write_config.clone();
         wc.use_worker_threads = use_worker_threads;
+        worker_threads_ctor_probe(msd, &wc, console)?;
         let verbose = config.verbose && progress_period.is_some();
         let period = progress_period.unwrap_or(Period::Iterations(1));
         if config.output_path == "-" {

@@ -821,3 +821,15 @@ reason = "pwiz demultiplex optimization=overlap_only on MSX data: a size_t wrap 
 [[oracle_ub]]
 cell = "pwiz-demux-msx::demux-centroid-overlap-64"
 reason = "pwiz demultiplex optimization=overlap_only on MSX data: a size_t wrap reads outside the demux matrix"
+
+[[oracle_ub]]
+cell = "pwiz-mzml-bruker-pasef-6frames::filter-turbocharger"
+reason = "pwiz turbocharger (SpectrumList_chargeFromIsotope) divides by zero (rand() % 0) on an empty survey-scan peak list: 'Caught unknown exception.'"
+
+[[oracle_ub]]
+cell = "pwiz-mzml-waters-dda-isolationwindow::filter-turbocharger"
+reason = "pwiz turbocharger (SpectrumList_chargeFromIsotope) divides by zero (rand() % 0) on an empty survey-scan peak list: 'Caught unknown exception.'"
+
+[[oracle_ub]]
+cell = "pwiz-mzml-waters-mse-short::filter-turbocharger"
+reason = "pwiz CwtPeakDetector fixedPeaksKeep trim (keep=40, used by turbocharger) erases peak index 40 of 40 (reads past the array): unknown exception in worker thread"
