@@ -51,7 +51,7 @@ Read this, `docs/CLONE-PLAN.md` and your work-unit brief before writing code.
 - **Fail closed:** an unsupported mode or input fails with a precise error naming the mode. Never emit output that looks plausible but is unverified.
 - **Terminology:** use the field's standard term (PSI-MS CV names), one term per thing.
 - **Commits:** small and descriptive; end the message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- **Branches:** work on `clone/<stage>-<unit>`, push the branch, never push to main. The coordinator reviews and merges.
+- **Branches:** start from `origin/clone/integration` (the integration line until main is updated), work on `clone/<stage>-<unit>`, push the branch, never push to main. The coordinator reviews and merges into `clone/integration`. When told a dependency changed, `git merge origin/clone/integration`.
 
 ## Definition of done for a unit
 
