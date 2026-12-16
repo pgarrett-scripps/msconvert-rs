@@ -103,7 +103,9 @@ pub fn read_lcd(filename: &str, config: &ReaderConfig) -> IoResult<MSData> {
         &mut cl,
         &workaround_config,
     )?;
-    sl.set_default_instrument_configuration(result.run.default_instrument_configuration_ptr.clone());
+    sl.set_default_instrument_configuration(
+        result.run.default_instrument_configuration_ptr.clone(),
+    );
     result.run.spectrum_list_ptr = Some(Arc::new(sl));
     result.run.chromatogram_list_ptr = Some(Arc::new(cl));
     Ok(result)
@@ -171,7 +173,8 @@ fn initialize_instrument_configuration_ptrs(
         ));
     }
 
-    let component = |cvid: CVID, order: i32| Component::from_cvid(cvid, order).map_err(IoError::Model);
+    let component =
+        |cvid: CVID, order: i32| Component::from_cvid(cvid, order).map_err(IoError::Model);
     ic.component_list.push(component(MS_ESI, 1)?);
     // transitions present means SRM and QQQ; LcdFile only opens Q-TOF data, which has none
     ic.component_list.push(component(MS_quadrupole, 2)?);

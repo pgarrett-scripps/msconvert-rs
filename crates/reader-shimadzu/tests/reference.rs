@@ -12,8 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 fn data() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_default())
-        .join(".cache/msconvert-rs/pwiz/pwiz/data/vendor_readers/Shimadzu/Reader_Shimadzu_Test.data")
+    PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(
+        ".cache/msconvert-rs/pwiz/pwiz/data/vendor_readers/Shimadzu/Reader_Shimadzu_Test.data",
+    )
 }
 
 const QTOF: &str = "10nmol_Negative_MS_ID_ON_055";
@@ -109,8 +110,14 @@ fn qtof_profile() {
     assert_eq!(sa.cv_params[..2], sb.cv_params[..2]); // nativeID format, file format (then SHA-1)
     assert_eq!(ours.software_ptrs.len(), theirs.software_ptrs.len());
     assert_eq!(ours.software_ptrs[0].id, theirs.software_ptrs[0].id);
-    assert_eq!(ours.software_ptrs[0].version, theirs.software_ptrs[0].version);
-    assert_eq!(ours.software_ptrs[0].cv_params, theirs.software_ptrs[0].cv_params);
+    assert_eq!(
+        ours.software_ptrs[0].version,
+        theirs.software_ptrs[0].version
+    );
+    assert_eq!(
+        ours.software_ptrs[0].cv_params,
+        theirs.software_ptrs[0].cv_params
+    );
     let (ia, ib) = (
         &ours.instrument_configuration_ptrs[0],
         &theirs.instrument_configuration_ptrs[0],
@@ -164,7 +171,9 @@ fn qtof_vendor_centroid() {
 #[test]
 fn qtof_global_chromatograms_are_ms1_only_fails_closed() {
     let lcd = data().join(format!("{QTOF}.lcd"));
-    let reference = data().join(format!("{QTOF}-centroid-globalChromatogramsAreMs1Only.mzML"));
+    let reference = data().join(format!(
+        "{QTOF}-centroid-globalChromatogramsAreMs1Only.mzML"
+    ));
     if !present(&[&lcd, &reference]) {
         return;
     }
@@ -175,12 +184,27 @@ fn qtof_global_chromatograms_are_ms1_only_fails_closed() {
     let e = ReaderShimadzu
         .read(lcd.to_str().unwrap(), &[], 0, &cfg)
         .unwrap_err();
-    assert!(e.to_string().contains("globalChromatogramsAreMs1Only"), "{e}");
+    assert!(
+        e.to_string().contains("globalChromatogramsAreMs1Only"),
+        "{e}"
+    );
 
     let ours = read(QTOF, &ReaderConfig::default());
     let theirs = msc_mzml::read::read_mzml(&reference).unwrap();
-    let a = ours.run.chromatogram_list_ptr.as_ref().unwrap().chromatogram(0, true).unwrap();
-    let b = theirs.run.chromatogram_list_ptr.as_ref().unwrap().chromatogram(0, true).unwrap();
+    let a = ours
+        .run
+        .chromatogram_list_ptr
+        .as_ref()
+        .unwrap()
+        .chromatogram(0, true)
+        .unwrap();
+    let b = theirs
+        .run
+        .chromatogram_list_ptr
+        .as_ref()
+        .unwrap()
+        .chromatogram(0, true)
+        .unwrap();
     assert_eq!(
         a.get_intensity_array().unwrap().data,
         b.get_intensity_array().unwrap().data
@@ -237,4 +261,62 @@ fn qtof_index_and_detail_levels() {
     assert_eq!(cl.size(), 1);
     assert_eq!(cl.find("TIC"), 0);
     assert_eq!(cl.chromatogram(0, false).unwrap().default_array_length, 150);
+}
+
+/// The oracle's `--filter "peakPicking vendor msLevel=1-"` conversion (64-bit arrays), if the
+/// parity harness has cached one: vendor-centroided spectra diffed in full against it. The
+/// cell is not in the committed manifest (msconvert-rs has no vendor peak picking wired yet);
+/// see docs/differences/reader-shimadzu.md for how it was produced.
+#[test]
+fn qtof_vendor_centroid_oracle() {
+    const INPUT_SHA256: &str = "b56d14a031b531da3166685cdf4ebbc5738b45c2014e9da87f60c58717097ee2";
+    let dir = PathBuf::from(std::env::var("HOME").unwrap_or_default())
+        .join(".cache/msconvert-rs/oracle")
+        .join(INPUT_SHA256);
+    let Some(out) = std::fs::read_dir(&dir).ok().and_then(|entries| {
+        entries.flatten().map(|e| e.path()).find(|p| {
+            std::fs::read_to_string(p.join("meta.json"))
+                .is_ok_and(|m| m.contains("\"pwiz-shimadzu-qtof-neg::peakpick-vendor\""))
+        })
+    }) else {
+        eprintln!("skipping: no cached peakpick-vendor oracle output under {dir:?}");
+        return;
+    };
+    let reference = out.join(format!("out/{QTOF}.mzML"));
+    let lcd = data().join(format!("{QTOF}.lcd"));
+    if !present(&[&lcd, &reference]) {
+        return;
+    }
+    let ours = read(QTOF, &ReaderConfig::default());
+    let sl = ours.run.spectrum_list_ptr.as_ref().unwrap();
+    let sl = sl.as_any().downcast_ref::<SpectrumListShimadzu>().unwrap();
+    let centroided = SpectrumListSimple {
+        spectra: (0..sl.size())
+            .map(|i| {
+                let mut s = (*sl
+                    .spectrum_centroided(i, DetailLevel::FullData, &|_| true)
+                    .unwrap())
+                .clone();
+                s.params.cv_params.retain(|p| p.cvid != MS_profile_spectrum);
+                Arc::new(s)
+            })
+            .collect(),
+        dp: None,
+    };
+    let theirs = msc_mzml::read::read_mzml(&reference).unwrap();
+    let theirs_sl = theirs.run.spectrum_list_ptr.as_ref().unwrap();
+    assert_spectra_equal(&centroided, theirs_sl.as_ref(), "centroid vs oracle");
+    // bit-identical m/z and intensities (the oracle writes 64-bit m/z)
+    for i in 0..sl.size() {
+        let a = centroided.spectrum(i, true).unwrap();
+        let b = theirs_sl.spectrum(i, true).unwrap();
+        assert_eq!(
+            a.get_mz_array().unwrap().data,
+            b.get_mz_array().unwrap().data
+        );
+        assert_eq!(
+            a.get_intensity_array().unwrap().data,
+            b.get_intensity_array().unwrap().data
+        );
+    }
 }

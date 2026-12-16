@@ -25,7 +25,11 @@ pub struct InstrumentNameToModelMapping {
     pub match_type: MatchType,
 }
 
-const fn m(name: &'static str, model_type: CVID, match_type: MatchType) -> InstrumentNameToModelMapping {
+const fn m(
+    name: &'static str,
+    model_type: CVID,
+    match_type: MatchType,
+) -> InstrumentNameToModelMapping {
     InstrumentNameToModelMapping {
         name,
         model_type,
@@ -64,9 +68,17 @@ pub const NAME_TO_MODEL_MAPPING: &[InstrumentNameToModelMapping] = &[
     m("AXIMA-LNR", MS_AXIMA_LNR, Contains),           // predicted
     m("AXIMA-TOF", MS_AXIMA_TOF__sq__, Contains),     // predicted
     m("AXIMA RESONANCE", MS_AXIMA_Resonance, Contains), // predicted
-    m("AXIMA PERFORMANCE", MS_AXIMA_Performance_MALDI_TOF_TOF, Contains), // predicted
+    m(
+        "AXIMA PERFORMANCE",
+        MS_AXIMA_Performance_MALDI_TOF_TOF,
+        Contains,
+    ), // predicted
     m("AXIMA CONFIDENCE", MS_AXIMA_Confidence_MALDI_TOF, Contains), // predicted
-    m("AXIMA ASSURANCE", MS_AXIMA_Assurance_Linear_MALDI_TOF, Contains), // predicted
+    m(
+        "AXIMA ASSURANCE",
+        MS_AXIMA_Assurance_Linear_MALDI_TOF,
+        Contains,
+    ), // predicted
     m("GCMS-QP2010 PLUS", MS_GCMS_QP2010_Plus, Contains), // predicted
     m("GCMS-QP2010 ULTRA", MS_GCMS_QP2010_Ultra, Contains), // predicted
     m("GCMS-QP2010SE", MS_GCMS_QP2010SE, Contains),   // predicted
@@ -88,7 +100,11 @@ pub const NAME_TO_MODEL_MAPPING: &[InstrumentNameToModelMapping] = &[
     m("MALDI-8030 EASYCARE", MS_MALDI_8030_EasyCare, Contains), // predicted
     m("MALDI-8030", MS_MALDI_8030, Contains),         // predicted
     // instrument model not specified, use different fallback type to avoid error
-    m("LCMS", MS_Shimadzu_Scientific_Instruments_instrument_model, Exact),
+    m(
+        "LCMS",
+        MS_Shimadzu_Scientific_Instruments_instrument_model,
+        Exact,
+    ),
 ];
 
 /// pwiz `normalizeInstrumentName`: uppercase, spaces and dashes removed.

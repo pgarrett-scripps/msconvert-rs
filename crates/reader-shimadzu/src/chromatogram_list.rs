@@ -129,7 +129,12 @@ impl ChromatogramList for ChromatogramListShimadzu {
                 .tic(self.global_chromatograms_are_ms1_only)
                 .map_err(|e| runtime(e.to_string()))?;
             if get_binary_data {
-                result.set_time_intensity_arrays(&t, &v, UO_second, MS_number_of_detector_counts)?;
+                result.set_time_intensity_arrays(
+                    &t,
+                    &v,
+                    UO_second,
+                    MS_number_of_detector_counts,
+                )?;
             }
             result.default_array_length = t.len();
         }
