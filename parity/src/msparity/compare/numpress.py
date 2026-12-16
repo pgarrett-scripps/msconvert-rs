@@ -7,6 +7,10 @@ import struct
 
 import numpy as np
 
+# _FIXED_POINT_NOTE: MSNumpress.cpp's is_big_endian() returns true on little-endian hosts, so the 8-byte fixed
+# point is byte-reversed there: it is stored big-endian on x86 (the MS-Numpress format). Checked against oracle
+# `-n` output.
+
 
 def _to_i32(v: int) -> int:
     v &= 0xFFFFFFFF
@@ -53,7 +57,7 @@ class _HalfBytes:
 def decode_linear(data: bytes) -> np.ndarray:
     if len(data) < 8:
         raise ValueError("numpress linear: too short")
-    fixed = struct.unpack_from("<d", data, 0)[0]
+    fixed = struct.unpack_from(">d", data, 0)[0]  # see _FIXED_POINT_NOTE
     if len(data) < 12:
         raise ValueError("numpress linear: too short")
     out = []
@@ -91,7 +95,7 @@ def decode_pic(data: bytes) -> np.ndarray:
 def decode_slof(data: bytes) -> np.ndarray:
     if len(data) < 8:
         raise ValueError("numpress slof: too short")
-    fixed = struct.unpack_from("<d", data, 0)[0]
+    fixed = struct.unpack_from(">d", data, 0)[0]  # see _FIXED_POINT_NOTE
     xs = np.frombuffer(data[8 : 8 + ((len(data) - 8) // 2) * 2], dtype="<u2").astype(np.float64)
     with np.errstate(all="ignore"):  # fixed point 0 (all-zero array) gives NaN in pwiz too
         return np.exp(xs / fixed) - 1

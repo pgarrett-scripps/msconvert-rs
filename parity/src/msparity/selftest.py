@@ -166,13 +166,16 @@ def _change_id(root) -> bool:
     return True
 
 
-def _change_selected_ion(root) -> bool:
-    for si in root.iter(_q("selectedIon")):
-        for p in si.findall(_q("cvParam")):
-            if p.get("accession") == "MS:1000744":
-                p.set("value", repr(float(p.get("value")) + 0.01))
-                return True
-    return False
+def _change_selected_ion(factor: float):
+    def apply(root) -> bool:
+        for si in root.iter(_q("selectedIon")):
+            for p in si.findall(_q("cvParam")):
+                if p.get("accession") == "MS:1000744":
+                    p.set("value", repr(float(p.get("value")) * factor))
+                    return True
+        return False
+
+    return apply
 
 
 def _change_sha1(root) -> bool:
@@ -250,7 +253,7 @@ def mzml_perturbations(precision: float) -> list[Perturbation]:
         Perturbation("reordered spectra (indices kept)", False, _reorder),
         Perturbation("dropped last spectrum", False, _drop_last),
         Perturbation("changed native ID", False, _change_id),
-        Perturbation("selected ion m/z changed", False, _change_selected_ion),
+        Perturbation("selected ion m/z changed", False, _change_selected_ion(1 + 100 * precision)),
         Perturbation("source file SHA-1 changed", False, _change_sha1),
         Perturbation("software version changed", False, _change_software_version),
         Perturbation("chromatogram time beyond tolerance", False, _scale_array("MS:1000595", 1 + 100 * precision)),
@@ -419,7 +422,10 @@ def oracle_vs_oracle(out_dir: Path, exit_code: int, outputs: dict, precision: fl
     return compare_dirs(out_dir, exit_code, out_dir, exit_code, precision, Normaliser(), oracle_outputs=outputs)
 
 
-def run_selftest(cells, use_msdiff: bool = False, log=print) -> dict:
+def run_selftest(cells, use_msdiff: bool = False, perturb: str | None = None, log=print) -> dict:
+    """Oracle vs oracle for every cell; perturbations for cells matching the `perturb` globs (default all)."""
+    import fnmatch
+
     from . import oracle
 
     results = {"oracle_vs_oracle": {}, "perturbations": {}}
@@ -431,6 +437,8 @@ def run_selftest(cells, use_msdiff: bool = False, log=print) -> dict:
             prec = cell.fixture.diff_precision
             r = oracle_vs_oracle(orc.out_dir, orc.exit_code, orc.outputs, prec)
             results["oracle_vs_oracle"][cell.key] = r["tier"]
+            if perturb and not any(fnmatch.fnmatchcase(cell.cell_id, p) for p in perturb.split(",")):
+                continue
             for name in orc.outputs:
                 f = orc.out_dir / name
                 if f.stat().st_size > 50 * 1024 * 1024:

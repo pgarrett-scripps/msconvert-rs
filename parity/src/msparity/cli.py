@@ -150,7 +150,7 @@ def cmd_selftest(args) -> int:
 
     m = load_manifest(args.manifest)
     cells = _select(m, args)
-    res = run_selftest(cells, use_msdiff=args.msdiff)
+    res = run_selftest(cells, use_msdiff=args.msdiff, perturb=args.perturb_cells)
     out = config.RESULTS_DIR / "selftest.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(res, indent=1, default=str) + "\n")
@@ -229,6 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("selftest", help="oracle vs oracle (tier C) and perturbation detection on cached outputs")
     _add_selection(st)
     st.add_argument("--msdiff", action="store_true", help="also check msdiff on each mzML perturbation")
+    st.add_argument("--perturb-cells", help="only perturb outputs of cells whose id matches these globs")
     st.set_defaults(fn=cmd_selftest)
 
     ca = sub.add_parser("cache", help="report oracle cache size")
