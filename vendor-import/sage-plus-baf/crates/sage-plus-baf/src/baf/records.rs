@@ -487,7 +487,18 @@ mod tests {
         st.extend_from_slice(&0u32.to_le_bytes());
         st.extend_from_slice(b"a\0b\0");
         let r = rec(TAG_STRINGS, &st);
-        assert_eq!(parse_strings(&r), ["a", "b"]);
+        assert_eq!(parse_strings(&r), ["a", "b", ""]);
+
+        // A zero offset in the middle is an empty slot, not the end of the table: header size
+        // 24, offsets 26, 0, 28 (the apex-Qe operator slot).
+        let mut st = Vec::new();
+        st.extend_from_slice(&24u32.to_le_bytes());
+        for off in [26u32, 0, 28] {
+            st.extend_from_slice(&off.to_le_bytes());
+        }
+        st.extend_from_slice(b"a\0b\0c\0");
+        let r = rec(TAG_STRINGS, &st);
+        assert_eq!(parse_strings(&r), ["a", "b", "", "c"]);
 
         let def = VariableDef {
             value_text: "0:CID;1:ETD".into(),
