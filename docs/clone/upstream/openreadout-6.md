@@ -1,5 +1,7 @@
 # Agilent: MRM transition summary counts fewer transitions than the method holds
 
+**Status: withdrawn (2026-12-17).** Not a reader defect. The sage-plus-agilent fork audit (sageplus team `audits/fork-agilent-2026-12.md`) found the method lists 2 MRM compounds, and pwiz's extra chromatograms are the same transition split at product m/z about 0.0016 apart (Thyrxox: 16 vs 8, the same way). Do not file.
+
 **Crate:** openreadout-agilent-ms 0.5.0 (also 0.4.0)
 
 **Fixtures (pwiz test corpus, `Reader_Agilent_Test.data.tar.bz2`):** `GFb_4Scan_TimeSegs_1530_100ng.d` and

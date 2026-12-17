@@ -15,5 +15,5 @@ reader, so every defect found on 0.4.0 is still open.
 | [openreadout-3](openreadout-3.md) | openreadout-sciex | 4th `MassRange`/`MassRangeEx` value mislabelled |
 | [openreadout-4](openreadout-4.md) | openreadout-sciex | acquisition start time only for sample 1 |
 | [openreadout-5](openreadout-5.md) | openreadout-waters | `parse_chroms` takes the record count from a field that is 1 |
-| [openreadout-6](openreadout-6.md) | openreadout-agilent-ms | MRM transition summary merges transitions |
-| [openreadout-7](openreadout-7.md) | openreadout-agilent-ms | DAD signal device id does not match Devices.xml |
+| [openreadout-6](openreadout-6.md) | openreadout-agilent-ms | MRM transition summary merges transitions (withdrawn: not a defect) |
+| [openreadout-7](openreadout-7.md) | openreadout-agilent-ms | DAD signal device id does not match Devices.xml (fixed in sage-plus-agilent fix/signal-device 7327fb2, unreleased) |
