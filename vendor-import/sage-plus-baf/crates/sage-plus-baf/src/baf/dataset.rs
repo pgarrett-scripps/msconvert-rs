@@ -476,14 +476,27 @@ impl BafDataset {
         )
     }
 
-    #[allow(clippy::many_single_char_names)]
+    /// The scan window of spectrum `k`: `Mode_ScanBegin`/`Mode_ScanEnd` from its segment's
+    /// variable list (TOF files), else `MW_low`/`MW_high` from the spectrum's own variables or
+    /// its segment's list (FT-ICR files such as the apex-Qe `CsI_Pos_0_G1_000003.d`, whose
+    /// segment has no lists). The values are returned as stored; Bruker's BAF2SQL reports
+    /// `MW_low` 346.508 as 347.
     fn scan_window(&self, k: usize) -> Option<[f64; 2]> {
+        self.segment_window(k, "Mode_ScanBegin", "Mode_ScanEnd")
+            .or_else(|| {
+                Some([
+                    self.defs_value(k, "MW_low")?,
+                    self.defs_value(k, "MW_high")?,
+                ])
+            })
+            .or_else(|| self.segment_window(k, "MW_low", "MW_high"))
+    }
+
+    /// Variables `begin` and `end` from the variable list of spectrum `k`'s segment.
+    fn segment_window(&self, k: usize, begin: &str, end: &str) -> Option<[f64; 2]> {
         let s = &self.spectra[k].record;
         let h = &self.header;
-        let (b, e) = (
-            h.variable_id("Mode_ScanBegin")?,
-            h.variable_id("Mode_ScanEnd")?,
-        );
+        let (b, e) = (h.variable_id(begin)?, h.variable_id(end)?);
         let seg = self.segments.iter().find(|g| g.number == s.segment)?;
         let list = seg
             .lists

@@ -15,3 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the end of the table. The apex-Qe file `CsI_Pos_0_G1_000003.d` (pwiz test data) now reports
   its acquisition software (`Apex Control`), version, method and sample name, as msconvert
   does; before, only the source path and instrument were read.
+- FT-ICR spectra get a scan window. When a spectrum's segment has no `Mode_ScanBegin`/
+  `Mode_ScanEnd`, `scan_window_mz` comes from the `MW_low`/`MW_high` acquisition variables (the
+  spectrum's own, then its segment list's), as stored. The apex-Qe file `CsI_Pos_0_G1_000003.d`
+  now has 346.508-2000.0 (Bruker's BAF2SQL reports 347.0-2000.0); before, it had none.
+  TOF files are unchanged.
