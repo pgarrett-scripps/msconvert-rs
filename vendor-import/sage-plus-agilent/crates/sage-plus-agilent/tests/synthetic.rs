@@ -194,3 +194,30 @@ fn truncated_index_and_data_are_reported() {
     assert!(ds.read_spectrum(0, 0).is_err());
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// The device id word of a `.cd` header is not the `DeviceID` of `Devices.xml`: in the
+/// ProteoWizard corpus `DAD1.cd` holds 4 where the DAD is device 3, and one `TCC1.cd` holds 1,
+/// the mass spectrometer's id. The file stem (module name and ordinal) names the device.
+#[test]
+fn signal_device_follows_the_file_stem_not_the_header_word() {
+    for (word, case) in [(4i32, "absent"), (1, "other")] {
+        let root = scratch(&format!("signal-device-{case}"));
+        let d = build(&root);
+        let cd_path = d.join("AcqData").join("BinPump1.cd");
+        let mut cd = std::fs::read(&cd_path).unwrap();
+        // header (0x44 bytes), then a word, then the device id word
+        cd[0x48..0x4C].copy_from_slice(&word.to_le_bytes());
+        std::fs::write(&cd_path, &cd).unwrap();
+        let mut ds = AgilentMsReader.open(&d).unwrap();
+        let info = ds.info().unwrap();
+        let extra = &info.traces[2].extra;
+        assert_eq!(extra["device_file"], "BinPump1.cd");
+        assert_eq!(
+            extra.get("device").and_then(|v| v.as_str()),
+            Some("BinPump"),
+            "header word {word}"
+        );
+        assert_eq!(extra["device_id"], 3, "header word {word}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
