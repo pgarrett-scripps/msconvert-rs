@@ -1,0 +1,10 @@
+{
+  "revision": "ed8dc8ae3592fc6e5372a8eeb8acb2332c5ed35d",
+  "directory": "pwiz/data/vendor_readers/ABI/Reader_ABI_Test.data/",
+  "files": {
+    "PressureTrace1.wiff": "61c9ddeadc6a6e243a42e071b0b58ad8358a7522b4507643f2ae3722006f2374",
+    "PressureTrace1.wiff.scan": "c386453d5e7336a2043b3181c3b8456073f7bfdbc2e544e8c9abfa3277b8ef66",
+    "Enolase_repeats_AQv1.4.2.wiff": "c8bf5e3ce4dc323446aaa862d93afae5600db07a13c8846715fed13a3f390ea3",
+    "Enolase_repeats_aqv1.4.2.wiff.scan": "ce872851ae6949999982e1e7e209446e7202a5b1718cefce27b7f65fddfd7350"
+  }
+}
