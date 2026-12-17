@@ -133,11 +133,11 @@ fn global_chromatograms_are_ms1_only() {
     );
 }
 
-/// The pwiz corpus copy of this acquisition has a truncated analysis.tdf_bin: frame 6 (MS1)
-/// extends past the end of the file. The SDK still reports its first scans; sage-plus-tdf
-/// refuses the frame, so MS1 output fails closed instead of being invented.
+/// The pwiz corpus copy of this acquisition has a truncated analysis.tdf_bin: frame 6 (MS1,
+/// Frames.NumScans 100) extends past the end of the file, but its first 312 LZF scans are whole.
+/// The SDK reports the first 100 scans (1391 peaks in the msconvert reference); so does the reader.
 #[test]
-fn truncated_frame_fails_closed() {
+fn truncated_frame_reads_its_whole_scans() {
     let d = tarball_data().join("Hela_QC_PASEF_Slot1-first-6-frames.d");
     if !present(&[&d]) {
         return;
@@ -149,7 +149,57 @@ fn truncated_frame_fails_closed() {
         .unwrap();
     let sl = msd.run.spectrum_list_ptr.as_ref().unwrap();
     assert_eq!(sl.size(), 100);
-    assert!(sl.spectrum(0, true).is_err());
+    let peaks: usize = (0..sl.size())
+        .map(|i| sl.spectrum(i, true).unwrap().default_array_length)
+        .sum();
+    assert_eq!(peaks, 1391);
+}
+
+/// TSF profile spectra (pwiz's default for `HasProfileSpectra=1`), diffed in full against the
+/// msconvert profile output of the urine and MALDI acquisitions when the parity cache holds it.
+#[test]
+fn tsf_profile_spectra() {
+    let oracle = home().join(".cache/msconvert-rs/oracle");
+    for (name, sha, cell) in [
+        (
+            "timsTOF_autoMSMS_Urine_50s_neg",
+            "d521dc4313da18dcc855b97ed69000b609642962152e70166b61ac674e40da2c",
+            "638526bf16d5880e",
+        ),
+        (
+            "20percLaser_100fold_1_0_H6_MS",
+            "72756c9cfae16e88780472f58f88bce16a44a65c8d020a521789963637acd82b",
+            "2f45dcdbb8a4f8b8",
+        ),
+    ] {
+        let d = pwiz_data().join(format!("{name}.d"));
+        let reference = oracle.join(sha).join(cell).join(format!("out/{name}.mzML"));
+        if !present(&[&d, &reference]) {
+            continue;
+        }
+        let ours = ReaderBruker
+            .read(d.to_str().unwrap(), &[], 0, &config())
+            .unwrap();
+        let theirs = msc_mzml::read::read_mzml(&reference).unwrap();
+        let a = ours.run.spectrum_list_ptr.as_ref().unwrap();
+        let b = theirs.run.spectrum_list_ptr.as_ref().unwrap();
+        assert_eq!(a.size(), b.size());
+        let (mut ab, mut ba) = (SpectrumListSimple::default(), SpectrumListSimple::default());
+        let cfg = DiffConfig {
+            precision: 1e-12,
+            ..diff_config()
+        };
+        diff_spectrum_list(a.as_ref(), b.as_ref(), &mut ab, &mut ba, &cfg).unwrap();
+        assert!(
+            ab.spectra.is_empty() && ba.spectra.is_empty(),
+            "{name}: {} spectra differ, first ours={:?} reference={:?}",
+            ab.spectra.len(),
+            ab.spectra.first().map(|s| s.id().to_string()),
+            ba.spectra.first().map(|s| s.id().to_string()),
+        );
+        let s = a.spectrum(0, true).unwrap();
+        assert!(s.has_cv_param(MS_profile_spectrum));
+    }
 }
 
 /// TSF line spectra through the vendor-centroiding entry point, diffed in full (metadata and

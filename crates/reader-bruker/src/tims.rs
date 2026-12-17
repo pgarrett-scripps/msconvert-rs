@@ -625,9 +625,23 @@ impl Tdf {
         let mut frame = Frame::default();
         let mut buffers = DecodeBuffers::default();
         if info.peak_count > 0 || info.scan_count > 0 {
-            self.reader
-                .read_frame_into_buffers(info.id, &mut buffers, &mut frame)
+            // A frame cut off by the end of analysis.tdf_bin: the SDK reports its first
+            // Frames.NumScans scans when those are whole. Hela_QC_PASEF's pwiz copy cuts frame 6
+            // (NumScans 100) after 312 whole LZF scans; the reference lists 100 scans with 1391
+            // peaks, exactly the first 100 read here. A cut inside the first NumScans scans has
+            // no reference and fails closed; a truncated Zstandard frame is an error upstream.
+            let truncation = self
+                .reader
+                .read_frame_allow_truncation(info.id, &mut buffers, &mut frame)
                 .map_err(tdf_err)?;
+            if let Some(t) = truncation
+                && t.scans_read < info.scan_count
+            {
+                return Err(Error::Unsupported(format!(
+                    "[Reader_Bruker] frame {} is truncated by the end of analysis.tdf_bin ({} of {} bytes present): only {} of its Frames.NumScans {} scans are whole, and what the vendor reader reports for the rest is unverified",
+                    info.id, t.bytes_available, t.bytes_declared, t.scans_read, info.scan_count
+                )));
+            }
         }
         // The SDK reads Frames.NumScans scans; an LZF frame may store more (never fewer).
         let n = info.scan_count;
@@ -686,6 +700,40 @@ impl Tdf {
             .find(|w| w.begin <= scan && scan < w.end)
             .map(|w| &w.isolation)
     }
+}
+
+/// The (TOF index, intensity) points of a profile spectrum given its nonzero samples (ascending)
+/// and the last digitizer sample: index 0, every nonzero sample, each zero next to one, and
+/// `last`, in TOF order. `None` when the samples are out of order or past `last`.
+fn profile_points(indices: &[u32], intensities: &[u32], last: u32) -> Option<Vec<(u32, u32)>> {
+    let mut points: Vec<(u32, u32)> = Vec::with_capacity(indices.len() * 2 + 2);
+    // A zero never replaces a nonzero sample, and an index already passed is skipped.
+    let mut emit = |i: u32, v: u32| match points.last_mut() {
+        Some(p) if p.0 > i => {}
+        Some(p) if p.0 == i => {
+            if v != 0 {
+                p.1 = v;
+            }
+        }
+        _ => points.push((i, v)),
+    };
+    emit(0, 0);
+    let mut previous = None;
+    for (&i, &v) in indices.iter().zip(intensities) {
+        if i > last || previous.is_some_and(|p| p >= i) {
+            return None;
+        }
+        previous = Some(i);
+        if i > 0 {
+            emit(i - 1, 0);
+        }
+        emit(i, v);
+        if i < last {
+            emit(i + 1, 0);
+        }
+    }
+    emit(last, 0);
+    Some(points)
 }
 
 impl Tsf {
@@ -771,6 +819,41 @@ impl Tsf {
             .map_err(tdf_err)?;
         m.insert(pos, model);
         Ok(model)
+    }
+
+    /// Profile spectrum of frame `pos` as (m/z, intensity): what the SDK's `getProfileData`
+    /// returns, reconstructed from msconvert output. The nonzero samples, each zero sample next
+    /// to one, and the first and last samples of the digitizer range (`DigitizerNumSamples`),
+    /// in TOF order. Every point of the 51 profile spectra of the pwiz urine and MALDI TSF
+    /// references matches (intensity exact, m/z within 2e-15 relative). A profile with no
+    /// nonzero sample fails closed: no reference shows whether the SDK then returns the two
+    /// edge samples or nothing (which would make pwiz fall back to the line spectrum).
+    pub fn profile_spectrum(&self, pos: u32) -> Result<(Vec<f64>, Vec<f64>)> {
+        let id = self.frames[pos as usize].id;
+        let s = self.reader.read_profile_spectrum(id).map_err(tdf_err)?;
+        if s.indices.is_empty() {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Bruker] TSF frame {id} has an all-zero profile spectrum; what the vendor reader reports for it is unverified"
+            )));
+        }
+        let samples = self
+            .reader
+            .global_metadata()
+            .digitizer_num_samples()
+            .map_err(tdf_err)?;
+        let last = samples.saturating_sub(1);
+        let points = profile_points(&s.indices, &s.intensities, last).ok_or_else(|| {
+            Error::Malformed(format!(
+                "[Reader_Bruker] TSF frame {id} profile samples are out of order or past DigitizerNumSamples {samples}"
+            ))
+        })?;
+        let model = self.mz_model(pos)?;
+        let mz = points
+            .iter()
+            .map(|&(i, _)| model.mz(f64::from(i)).map_err(tdf_err))
+            .collect::<Result<Vec<f64>>>()?;
+        let intensity = points.iter().map(|&(_, v)| f64::from(v)).collect();
+        Ok((mz, intensity))
     }
 
     /// Line (centroid) spectrum of frame `pos` as (m/z, intensity).
@@ -1027,5 +1110,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn profile_points_flank_nonzero_runs_with_zeros() {
+        // Runs at 3-4 and 6 share the zero at 5; the edges 0 and 9 are always present.
+        assert_eq!(
+            super::profile_points(&[3, 4, 6], &[7, 8, 9], 9).unwrap(),
+            vec![
+                (0, 0),
+                (2, 0),
+                (3, 7),
+                (4, 8),
+                (5, 0),
+                (6, 9),
+                (7, 0),
+                (9, 0)
+            ]
+        );
+        // Nonzero edge samples are kept, not replaced by the edge zeros.
+        assert_eq!(
+            super::profile_points(&[0, 9], &[1, 2], 9).unwrap(),
+            vec![(0, 1), (1, 0), (8, 0), (9, 2)]
+        );
+        assert_eq!(
+            super::profile_points(&[1], &[5], 2).unwrap(),
+            vec![(0, 0), (1, 5), (2, 0)]
+        );
+        assert!(super::profile_points(&[4, 3], &[1, 1], 9).is_none());
+        assert!(super::profile_points(&[10], &[1], 9).is_none());
     }
 }

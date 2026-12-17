@@ -41,7 +41,7 @@ Writers: mzML (indexed or `--noindex`), mzXML, MGF, MS1/CMS1, MS2/CMS2, pwiz tex
 | --- | --- |
 | mzML, mzXML, MGF, MS1/MS2, mz5, mzMLb (and gzip) | project readers |
 | Thermo RAW | sage-plus-raw 0.2.0 |
-| Bruker TDF/TSF (timsTOF) | sage-plus-tdf 0.2.4 |
+| Bruker TDF/TSF (timsTOF) | sage-plus-tdf 0.3.0 |
 | Bruker BAF | openreadout-bruker-tims 0.4.0 |
 | Agilent MassHunter `.d` | openreadout-agilent-ms 0.4.0 |
 | Waters MassLynx `.raw` | openreadout-waters 0.4.0 |

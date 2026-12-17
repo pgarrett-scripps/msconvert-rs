@@ -105,20 +105,22 @@ RULES: list[Rule] = [
     Rule(
         "bruker-tsf-profile",
         ("fail",),
-        "Bruker TSF: profile spectra not decodable",
-        "pwiz prefers TSF profile spectra (`HasProfileSpectra=1`); sage-plus-tdf 0.2.4 decodes line spectra only, "
-        "so the reader fails closed. `peakPicking vendor` (line spectra) converts.",
+        "Bruker TSF: all-zero profile spectrum",
+        "pwiz prefers TSF profile spectra (`HasProfileSpectra=1`); since sage-plus-tdf 0.3.0 they are read, but a "
+        "profile with no nonzero sample fails closed: no reference shows whether the SDK then returns the edge "
+        "samples or nothing.",
         "reader-bruker.md",
-        lambda c, t: "TSF profile spectra" in t,
+        lambda c, t: "all-zero profile spectrum" in t,
     ),
     Rule(
         "bruker-truncated-tdf",
         ("fail",),
-        "Bruker TDF: truncated corpus file",
-        "The corpus copy of Hela_QC_PASEF truncates `analysis.tdf_bin` (frame 6 extends past the end); the SDK "
-        "reports a partial frame, sage-plus-tdf rejects it. Spectra 0-1749 match.",
+        "Bruker TDF: frame truncated inside its scans",
+        "`analysis.tdf_bin` ends before the first `Frames.NumScans` scans of a frame are whole; the SDK's answer "
+        "for the missing scans is unverified, so the reader fails closed. A cut after them (the pwiz Hela_QC_PASEF "
+        "copy) converts.",
         "reader-bruker.md",
-        lambda c, t: "frame extent is outside binary file" in t,
+        lambda c, t: "is truncated by the end of analysis.tdf_bin" in t,
     ),
     Rule(
         "bruker-windowgroup-ulp",
