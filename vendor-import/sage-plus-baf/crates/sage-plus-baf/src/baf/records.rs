@@ -207,8 +207,11 @@ pub fn parse_variable_defs(rec: &[u8]) -> BTreeMap<u16, VariableDef> {
     defs
 }
 
-/// Parse the string table (the whole sub-record): string 1 at the header size, then the
-/// strings the u32 offsets after the header field point at, up to the first 0.
+/// Parse the string table (the whole sub-record): string 1 at the header size, then one slot
+/// per u32 offset after the header field, up to the header size. A slot whose offset is 0 is an
+/// empty string (the apex-Qe file `CsI_Pos_0_G1_000003.d` leaves its operator slot at 0 and
+/// stores software, version, method and sample name after it), so every slot keeps its
+/// position; the table ends early only at an offset outside the sub-record.
 pub fn parse_strings(rec: &[u8]) -> Vec<String> {
     let Some(hdr) = le_u32(rec, 8).map(|v| v as usize) else {
         return Vec::new();
@@ -217,10 +220,14 @@ pub fn parse_strings(rec: &[u8]) -> Vec<String> {
     let mut p = 12;
     while p + 4 <= hdr.min(rec.len()) {
         let off = le_u32(rec, p).unwrap_or(0) as usize;
-        if off == 0 || off >= rec.len() {
+        if off >= rec.len() {
             break;
         }
-        out.push(cstr(rec, off, rec.len()));
+        out.push(if off == 0 {
+            String::new()
+        } else {
+            cstr(rec, off, rec.len())
+        });
         p += 4;
     }
     out

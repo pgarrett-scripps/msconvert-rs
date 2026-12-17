@@ -50,6 +50,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked -p sage-plus-baf
+      # Public ProteoWizard fixtures, downloaded and SHA-256 checked; no vendor file is committed.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python scripts/fetch_public_fixtures.py
+      - run: cargo test --locked -p sage-plus-baf --test public_fixtures -- --ignored
+        env:
+          BAF_PUBLIC_CORPUS: corpus/public
 
   msrv:
     name: MSRV (1.88)
