@@ -50,6 +50,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked -p sage-plus-agilent
+      # Public ProteoWizard Agilent fixtures, downloaded and SHA-256 checked, cached by
+      # manifest; the tests that read them are #[ignore]d and run here with --ignored.
+      - uses: actions/cache@v4
+        with:
+          path: corpus/public
+          key: agilent-fixtures-${{ hashFiles('scripts/public-fixtures.json') }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python scripts/fetch_public_fixtures.py corpus/public
+      - run: cargo test --locked -p sage-plus-agilent --test public_fixtures -- --ignored
+        env:
+          AGILENT_PUBLIC_CORPUS: corpus/public/Reader_Agilent_Test.data
 
   msrv:
     name: MSRV (1.91)

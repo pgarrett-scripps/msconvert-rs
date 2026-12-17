@@ -1,6 +1,8 @@
 //! Checks on the public ProteoWizard Agilent test corpus (`Reader_Agilent_Test.data`). The
 //! files are not in this repository: set `AGILENT_PUBLIC_CORPUS` to the extracted
 //! `Reader_Agilent_Test.data` directory and run `cargo test --test public_fixtures -- --ignored`.
+//! `python scripts/fetch_public_fixtures.py DEST` downloads and hash-checks them into
+//! `DEST/Reader_Agilent_Test.data`.
 
 use std::path::PathBuf;
 

@@ -54,6 +54,13 @@ jobs:
           components: clippy
       - run: cargo clippy --locked -p sage-plus-agilent --all-targets -- -D warnings
       - run: cargo test --locked -p sage-plus-agilent
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python scripts/fetch_public_fixtures.py corpus/public
+      - run: cargo test --locked -p sage-plus-agilent --test public_fixtures -- --ignored
+        env:
+          AGILENT_PUBLIC_CORPUS: corpus/public/Reader_Agilent_Test.data
 
   publish:
     name: publish
