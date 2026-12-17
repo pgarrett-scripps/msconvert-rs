@@ -1,3 +1,10 @@
+sage-plus-waters
+Fork of the Waters MassLynx reader (openreadout-waters) and the parts of openreadout-core it
+uses, from OpenReadout v0.5.0 (https://github.com/openreadout/openreadout, commit f529b57).
+Modifications Copyright (c) 2026 Sage Plus contributors, under the same MIT OR Apache-2.0
+terms. The OpenReadout notice follows unchanged; it covers the whole OpenReadout project,
+most of which is not part of this fork.
+
 OpenReadout
 Copyright (c) 2026 The OpenReadout Authors
 "The OpenReadout Authors" are the people who contributed to this project, as recorded in
