@@ -204,6 +204,25 @@ pub fn sample_fields(xml: &str) -> Vec<(String, String)> {
     out
 }
 
+/// The device a `DEVn.cd` signal file belongs to. The stem is the module name and its ordinal
+/// (`DAD1`, `TCC1`, `BinPump1`), the n-th device of that name in `Devices.xml`. The header word
+/// the `.cd` holds is not the `DeviceID` (the ProteoWizard corpus has `DAD1.cd` = 4 where the DAD
+/// is device 3, and a `TCC1.cd` = 1, the mass spectrometer's id), so it is used only when the
+/// stem names no device.
+fn signal_device<'a>(devs: &'a [Device], stem: &str, header_id: i32) -> Option<&'a Device> {
+    let digits = stem.len() - stem.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let (name, ordinal) = stem.split_at(stem.len() - digits);
+    let ordinal: usize = ordinal.parse().unwrap_or(1);
+    ordinal
+        .checked_sub(1)
+        .and_then(|n| {
+            devs.iter()
+                .filter(|d| d.name.eq_ignore_ascii_case(name))
+                .nth(n)
+        })
+        .or_else(|| devs.iter().find(|d| d.id == header_id))
+}
+
 /// A device signal exposed as a trace.
 #[derive(Debug, Clone)]
 struct Signal {
@@ -404,10 +423,9 @@ impl AgilentDataset {
                         device_id,
                         signals: defs,
                     }) => {
-                        let name = devs
-                            .iter()
-                            .find(|d| d.id == device_id)
-                            .map(|d| d.name.clone());
+                        let device = signal_device(&devs, &stem, device_id);
+                        let name = device.map(|d| d.name.clone());
+                        let device_id = device.map_or(device_id, |d| d.id);
                         for def in defs {
                             signals.push(Signal {
                                 file_stem: stem.clone(),

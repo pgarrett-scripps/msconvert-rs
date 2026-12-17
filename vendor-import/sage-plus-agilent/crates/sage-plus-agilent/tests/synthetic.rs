@@ -208,7 +208,7 @@ fn signal_device_follows_the_file_stem_not_the_header_word() {
         // header (0x44 bytes), then a word, then the device id word
         cd[0x48..0x4C].copy_from_slice(&word.to_le_bytes());
         std::fs::write(&cd_path, &cd).unwrap();
-        let mut ds = AgilentMsReader.open(&d).unwrap();
+        let ds = AgilentMsReader.open(&d).unwrap();
         let info = ds.info().unwrap();
         let extra = &info.traces[2].extra;
         assert_eq!(extra["device_file"], "BinPump1.cd");

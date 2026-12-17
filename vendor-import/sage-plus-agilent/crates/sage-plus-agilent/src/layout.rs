@@ -1207,7 +1207,9 @@ pub struct SignalDef {
 /// A `.cd` file: the device id and its signals.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SignalDirectory {
-    /// Device number (matches `DeviceID` in `Devices.xml`).
+    /// The device word of the header. Not always the `DeviceID` of `Devices.xml` (see
+    /// `DAD1.cd` and `TCC1.cd` in the ProteoWizard corpus); the reader names the device from the
+    /// file stem instead.
     pub device_id: i32,
     /// Signals in file order.
     pub signals: Vec<SignalDef>,
