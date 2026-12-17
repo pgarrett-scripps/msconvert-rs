@@ -622,16 +622,20 @@ pub fn parse_extern(text: &str) -> ExternInfo {
     out
 }
 
-/// Parse `_CHROMS.INF`: header (u16 header length, u16 channel count, u16 record length), then
-/// one record per channel: u32, NUL-terminated description, `$CC$,...,unit`.
+/// Parse `_CHROMS.INF`: header (u16 header length, u16, u16 record length), then one record
+/// per channel: u32, NUL-terminated description, `$CC$,...,unit`.
 /// Returns (description, unit, conversion string) per channel.
+///
+/// The channel count is the number of records that tile the file after the header. The u16 at
+/// byte 2 is not a count: it is 1 in QC_LCMS2-2_23_268-1-1.raw (pwiz test data), which holds
+/// four 85-byte records. A file whose records do not tile it exactly yields no channels.
 pub fn parse_chroms(b: &[u8]) -> Vec<(Option<String>, Option<String>, Option<String>)> {
     let hlen = le_u16(b, 0).map_or(CHRO_HEADER, |v| v as usize);
-    let count = le_u16(b, 2).unwrap_or(0) as usize;
     let rlen = le_u16(b, 4).unwrap_or(0) as usize;
-    if rlen < 5 {
+    if rlen < 5 || b.len() < hlen || !(b.len() - hlen).is_multiple_of(rlen) {
         return Vec::new();
     }
+    let count = (b.len() - hlen) / rlen;
     (0..count)
         .filter_map(|i| {
             let rec = b.get(hlen + i * rlen..hlen + (i + 1) * rlen)?;

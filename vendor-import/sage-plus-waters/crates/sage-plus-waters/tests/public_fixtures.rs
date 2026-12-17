@@ -61,7 +61,7 @@ fn qc_lcms2_analog_channels_are_named_from_chroms_inf() {
         [
             ("System Pressure", Some("psi")),
             ("% A", Some("%")),
-            ("(1) CM Selected Column Temp", None),
+            ("(1) CM Selected Column Temp", Some("° C")),
             ("(3) ELSD Signal", Some("LSU")),
         ]
     );
