@@ -814,4 +814,45 @@ mod tests {
         assert_eq!(ext.functions[&3].polarity.as_deref(), Some("positive"));
         assert_eq!(ext.lock_mass, Some(785.842_65));
     }
+
+    /// `_CHROMS.INF` as in QC_LCMS2-2_23_268-1-1.raw (pwiz `Reader_Waters_Test.data`): a
+    /// 128-byte header whose u16 at byte 2 is 1, then four 85-byte records. Every record that
+    /// tiles the file after the header is a channel.
+    #[test]
+    fn chroms_count_comes_from_the_records() {
+        let mut b = vec![0u8; CHRO_HEADER];
+        b[0..2].copy_from_slice(&(CHRO_HEADER as u16).to_le_bytes());
+        b[2..4].copy_from_slice(&1u16.to_le_bytes());
+        b[4..6].copy_from_slice(&85u16.to_le_bytes());
+        for (desc, conv) in [
+            ("System Pressure", "$CC$,1.000000,3,0,0,psi"),
+            ("% A", "$CC$,1.000000,3,0,0,%"),
+            ("(1) CM Selected Column Temp", "$CC$,1.000000,3,0,0,"),
+            ("(3) ELSD Signal", "$CC$,999.999939,3,0,0,LSU"),
+        ] {
+            let mut rec = vec![0u8; 85];
+            rec[0] = 4;
+            rec[4..4 + desc.len()].copy_from_slice(desc.as_bytes());
+            let at = 4 + desc.len() + 1;
+            rec[at..at + conv.len()].copy_from_slice(conv.as_bytes());
+            b.extend_from_slice(&rec);
+        }
+        let chroms = parse_chroms(&b);
+        let got: Vec<_> = chroms
+            .iter()
+            .map(|(d, u, _)| (d.as_deref(), u.as_deref()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (Some("System Pressure"), Some("psi")),
+                (Some("% A"), Some("%")),
+                (Some("(1) CM Selected Column Temp"), None),
+                (Some("(3) ELSD Signal"), Some("LSU")),
+            ]
+        );
+        // Records that do not tile the file after the header: the table is not trusted.
+        b.push(0);
+        assert!(parse_chroms(&b).is_empty());
+    }
 }

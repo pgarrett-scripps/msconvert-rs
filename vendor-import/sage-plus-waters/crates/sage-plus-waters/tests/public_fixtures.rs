@@ -42,3 +42,27 @@ fn qc_lcms2_opens_with_four_analog_channels() {
         .collect();
     assert_eq!(analog.len(), 4, "{analog:#?}");
 }
+
+/// Every analog channel of QC_LCMS2-2_23_268-1-1.raw takes its name and unit from its
+/// `_CHROMS.INF` record. The file's u16 at byte 2 is 1, but four 85-byte records follow the
+/// 128-byte header; msconvert-rs defect draft openreadout-5.
+#[test]
+#[ignore = "needs the public corpus (scripts/fetch_public_fixtures.py)"]
+fn qc_lcms2_analog_channels_are_named_from_chroms_inf() {
+    let info = info("QC_LCMS2-2_23_268-1-1.raw");
+    let analog: Vec<_> = info
+        .traces
+        .iter()
+        .filter(|t| t.extra.contains_key("analog_channel"))
+        .map(|t| (t.channels[0].name.trim(), t.channels[0].unit.as_deref()))
+        .collect();
+    assert_eq!(
+        analog,
+        [
+            ("System Pressure", Some("psi")),
+            ("% A", Some("%")),
+            ("(1) CM Selected Column Temp", None),
+            ("(3) ELSD Signal", Some("LSU")),
+        ]
+    );
+}
