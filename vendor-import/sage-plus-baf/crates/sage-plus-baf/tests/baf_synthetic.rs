@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use openreadout_bruker_tims::BrukerBafReader;
-use openreadout_core::{FormatReader, SpectrumView};
+use sage_plus_baf::BrukerBafReader;
+use sage_plus_baf::SpectrumView;
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/baf-synthetic.d")

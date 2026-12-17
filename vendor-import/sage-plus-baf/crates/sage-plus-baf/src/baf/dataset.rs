@@ -5,16 +5,16 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use openreadout_core::bytes::le_u32;
-use openreadout_core::model::{
-    CheckReport, FileInfo, Finding, InstrumentInfo, LsEntry, SpectraInfo, Spectrum,
+use crate::common::bytes::le_u32;
+use crate::common::model::{
+    CheckReport, FileInfo, Finding, InstrumentInfo, LsEntry, SpectraInfo, Spectrum, SpectrumView,
 };
-use openreadout_core::provenance::{ProvenanceMap, Source};
-use openreadout_core::reader::{Dataset, FormatReader, PlaneIndex, SpectrumView};
-use openreadout_core::source::{Fs, Input, SourceFile};
-use openreadout_core::{Error, Plane, Result};
+use crate::common::provenance::{ProvenanceMap, Source};
+use crate::common::source::{Fs, Input, SourceFile};
+use crate::common::{Error, Result};
 use serde_json::{Value, json};
 
+use super::FORMAT_ID;
 use super::calibration::{
     Calibration, DriftSettings, ReferenceCalibration, TofCalibration, find_recalibration,
     parse_payload, parse_reference,
@@ -26,7 +26,6 @@ use super::records::{
     parse_trailer,
 };
 use super::spectrum::{SpectrumRecord, parse_lines, parse_profile, parse_spectrum, variable};
-use super::{BrukerBafReader, FORMAT_ID};
 
 /// Largest record read whole (header records, spectrum records, blocks).
 const MAX_RECORD: u64 = 1 << 30;
@@ -781,23 +780,22 @@ impl BafDataset {
     }
 }
 
-impl Dataset for BafDataset {
-    fn info(&self) -> Result<FileInfo> {
+/// What OpenReadout's `Dataset` trait offers, as inherent methods (the trait is not carried).
+impl BafDataset {
+    /// Header-only summary of the directory: one run of spectra.
+    pub fn info(&self) -> Result<FileInfo> {
         Ok(FileInfo {
             path: self.dir.display().to_string(),
             size_bytes: self.len,
-            format: BrukerBafReader.descriptor(),
+            format: FORMAT_ID.into(),
             format_version: self.writer.clone(),
-            images: Vec::new(),
-            tables: Vec::new(),
             spectra: vec![self.spectra_info()],
-            traces: Vec::new(),
-            plane_count: 0,
             notes: self.notes.clone(),
         })
     }
 
-    fn vendor_metadata(&self) -> Result<Value> {
+    /// The vendor's own metadata: header strings, variable definitions, segments, calibrations.
+    pub fn vendor_metadata(&self) -> Result<Value> {
         let h = &self.header;
         let names = [
             "source_path",
@@ -853,7 +851,8 @@ impl Dataset for BafDataset {
         }))
     }
 
-    fn provenance(&self) -> ProvenanceMap {
+    /// Where each summary field came from.
+    pub fn provenance(&self) -> ProvenanceMap {
         let mut p = ProvenanceMap::new();
         for k in [
             "spectra[0].scan_count",
@@ -867,7 +866,8 @@ impl Dataset for BafDataset {
         p
     }
 
-    fn entries(&self) -> Result<Vec<LsEntry>> {
+    /// The structural elements of the directory: the file and its spectrum records.
+    pub fn entries(&self) -> Result<Vec<LsEntry>> {
         let rel = |p: &Path| p.strip_prefix(&self.dir).unwrap_or(p).display().to_string();
         let mut out = vec![LsEntry {
             kind: "file".into(),
@@ -891,25 +891,23 @@ impl Dataset for BafDataset {
         Ok(out)
     }
 
-    fn read_plane(&mut self, _image: u32, _index: PlaneIndex) -> Result<Plane> {
-        Err(Error::Usage(
-            "a BAF run holds spectra, not images: use `spectrum` or `scans`".into(),
-        ))
-    }
-
-    fn check(&mut self) -> Result<CheckReport> {
+    /// Integrity check that also decodes every block.
+    pub fn check(&mut self) -> Result<CheckReport> {
         Ok(self.check_impl(true))
     }
 
-    fn check_headers(&mut self) -> Result<CheckReport> {
+    /// Integrity check of the headers and index only.
+    pub fn check_headers(&mut self) -> Result<CheckReport> {
         Ok(self.check_impl(false))
     }
 
-    fn read_spectrum(&mut self, index: u32, spectrum: u64) -> Result<Spectrum> {
+    /// Spectrum `spectrum` (zero-based) of run `index` (always 0), primary view.
+    pub fn read_spectrum(&mut self, index: u32, spectrum: u64) -> Result<Spectrum> {
         self.read_spectrum_view(index, spectrum, SpectrumView::Primary)
     }
 
-    fn read_spectrum_view(
+    /// Spectrum `spectrum` of run `index` in the given view.
+    pub fn read_spectrum_view(
         &mut self,
         index: u32,
         spectrum: u64,
@@ -932,11 +930,13 @@ impl Dataset for BafDataset {
         self.spectrum_of(k, view)
     }
 
-    fn spectrum_ms_levels(&mut self, run: u32) -> Result<Option<Vec<u32>>> {
+    /// MS level of every spectrum of run `run`.
+    pub fn spectrum_ms_levels(&mut self, run: u32) -> Result<Option<Vec<u32>>> {
         Ok((run == 0).then(|| self.spectra.iter().map(|s| s.record.ms_level()).collect()))
     }
 
-    fn find_spectrum(&mut self, run: u32, scan_number: u64) -> Result<Option<u64>> {
+    /// Zero-based index of the spectrum whose id is `scan_number`.
+    pub fn find_spectrum(&mut self, run: u32, scan_number: u64) -> Result<Option<u64>> {
         if run != 0 {
             return Ok(None);
         }
@@ -948,11 +948,13 @@ impl Dataset for BafDataset {
         ))
     }
 
-    fn visit_scan_headers(
+    /// Call `visit` with each spectrum's header (no arrays) from index `first` until it returns
+    /// false.
+    pub fn visit_scan_headers(
         &mut self,
         run: u32,
         first: u64,
-        visit: &mut dyn FnMut(openreadout_core::ScanHeader) -> bool,
+        visit: &mut dyn FnMut(Spectrum) -> bool,
     ) -> Result<bool> {
         if run != 0 {
             return Err(Error::Usage(format!(
@@ -960,14 +962,15 @@ impl Dataset for BafDataset {
             )));
         }
         for k in (first as usize)..self.spectra.len() {
-            if !visit(self.header_of(k).into()) {
+            if !visit(self.header_of(k)) {
                 break;
             }
         }
         Ok(true)
     }
 
-    fn member_files(&self) -> Vec<PathBuf> {
+    /// The files of the directory this reader reads.
+    pub fn member_files(&self) -> Vec<PathBuf> {
         let mut out = vec![self.baf.clone()];
         for n in ["Calibrator.ami", "analysis.baf_idx", "analysis.baf_xtr"] {
             if let Some(p) = self.fs.find_in_dir(&self.dir, n) {
