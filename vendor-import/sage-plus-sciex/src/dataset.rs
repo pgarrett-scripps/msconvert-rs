@@ -7,7 +7,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use crate::openreadout_core::bytes::{le_f64, le_u32};
+use crate::openreadout_core::bytes::{le_f64, le_u16, le_u32};
 use crate::openreadout_core::cfb::Cfb;
 use crate::openreadout_core::model::{
     CheckReport, FileInfo, Finding, InstrumentInfo, LsEntry, SignalChannelInfo, SpectraInfo,
@@ -210,6 +210,12 @@ pub struct SciexDataset {
     mrm_cache: Mutex<Option<MrmCache>>,
 }
 
+/// Move a range's 4th value from `expected_rt_min` to the `dwell_ms` parameter.
+fn value_is_dwell(r: &mut MassRange) {
+    r.parameters.push(("dwell_ms".into(), r.expected_rt_min));
+    r.expected_rt_min = f32::NAN;
+}
+
 fn read_stream<R: Read + Seek>(cfb: &Cfb, f: &mut R, path: &Path, name: &str) -> Option<Vec<u8>> {
     let e = cfb.stream(name)?;
     if e.size > MAX_STREAM {
@@ -248,36 +254,61 @@ fn scan_file(fs: &Fs, wiff: &Path) -> Option<PathBuf> {
         .filter(|p| fs.is_file(p))
 }
 
-/// The acquisition start from `SampleTable`'s u32: the acquisition computer's local clock stored
-/// as seconds since 1970 as if it were UTC (`docs/provenance/sciex-wiff.md`, 2026-09-26). The
-/// compound file's storages carry creation times in UTC ([MS-CFB]); the earliest is within a
-/// second of the start, so their difference, rounded to a quarter hour, is the computer's UTC
-/// offset. With it the time is written with that offset (`…+08:00`), without it as a local clock
-/// with no zone.
-fn local_start_to_iso(secs: u32, cfb: &Cfb) -> Option<String> {
+/// Sample `n`'s acquisition start in `SampleTable`: one 30-byte record per sample from 0x30
+/// (u16 sample count at 0x2A), each starting with its u16 sample number, the start as a u32 at
+/// +0x0E. A record whose number is not `n` is not used, except that sample 1 keeps upstream's
+/// fixed read at 0x3E (sage-plus: upstream reads sample 1 only; checked on all ten samples of
+/// Enolase_repeats_AQv1.4.2.wiff against ProteoWizard).
+fn sample_start(table: &[u8], n: u32) -> Option<u32> {
+    const FIRST: usize = 0x30;
+    const RECORD: usize = 30;
+    let at = FIRST + (n as usize).checked_sub(1)? * RECORD;
+    let count = le_u16(table, 0x2A).map_or(0, u32::from);
+    if n <= count && le_u16(table, at).map(u32::from) == Some(n) {
+        return le_u32(table, at + 0x0E);
+    }
+    (n == 1).then(|| le_u32(table, 0x3E)).flatten()
+}
+
+/// The acquisition computer's UTC offset (seconds, a whole quarter hour), from the first
+/// sample's start. `SampleTable` holds the local clock stored as seconds since 1970 as if it
+/// were UTC (`docs/provenance/sciex-wiff.md`, 2026-09-26). The compound file's storages carry
+/// creation times in UTC ([MS-CFB]); the earliest is within a second of the first start, so
+/// their difference, rounded to a quarter hour, is the offset. Later samples start after the
+/// file was created and use this same offset.
+fn utc_offset(first_secs: u32, cfb: &Cfb) -> Option<i64> {
     /// Seconds from 1601-01-01 (FILETIME) to 1970-01-01.
     const EPOCH_DIFF_SECS: i64 = 11_644_473_600;
+    if !(631_152_000..4_102_444_800).contains(&u64::from(first_secs)) {
+        return None;
+    }
+    let utc = cfb
+        .entries
+        .iter()
+        .filter(|e| !e.is_stream && e.created > 0)
+        .map(|e| i64::try_from(e.created / 10_000_000).unwrap_or(0) - EPOCH_DIFF_SECS)
+        .filter(|s| (631_152_000..4_102_444_800).contains(s))
+        .min()?;
+    let offset = i64::from(first_secs) - utc;
+    let quarter = (offset + 450).div_euclid(900) * 900;
+    if (offset - quarter).abs() > 120 || quarter.abs() > 14 * 3600 {
+        return None;
+    }
+    Some(quarter)
+}
+
+/// A `SampleTable` start as ISO-8601: with the computer's UTC offset (`…+08:00`) when known,
+/// otherwise as a local clock with no zone.
+fn local_start_to_iso(secs: u32, offset: Option<i64>) -> Option<String> {
     // 1990-01-01 .. 2100-01-01: anything else is not a plausible acquisition time
     if !(631_152_000..4_102_444_800).contains(&u64::from(secs)) {
         return None;
     }
     let clock = crate::openreadout_core::time::unix_to_iso8601(i64::from(secs), 0);
     let clock = clock.strip_suffix('Z').unwrap_or(&clock).to_string();
-    let created = cfb
-        .entries
-        .iter()
-        .filter(|e| !e.is_stream && e.created > 0)
-        .map(|e| i64::try_from(e.created / 10_000_000).unwrap_or(0) - EPOCH_DIFF_SECS)
-        .filter(|s| (631_152_000..4_102_444_800).contains(s))
-        .min();
-    let Some(utc) = created else {
+    let Some(quarter) = offset else {
         return Some(clock);
     };
-    let offset = i64::from(secs) - utc;
-    let quarter = (offset + 450).div_euclid(900) * 900;
-    if (offset - quarter).abs() > 120 || quarter.abs() > 14 * 3600 {
-        return Some(clock);
-    }
     let sign = if quarter < 0 { '-' } else { '+' };
     let q = quarter.abs();
     Some(format!(
@@ -330,25 +361,22 @@ impl SciexDataset {
                 .and_then(|b| parse_experiment_header(&b));
             let expected = header.map_or(1 << 16, |h| h.range_count as usize);
             // Newer files: `MassRangeEx` (4th value: expected retention time of a scheduled
-            // transition). Older Analyst files: `MassRange`, the same records with the dwell
-            // time (ms) in that place.
-            let ranges = match read_stream(
+            // transition, dwell time in ms of an unscheduled one; see below). Older Analyst
+            // files: `MassRange`, the same records with the dwell time (ms) in that place.
+            let ex = read_stream(
                 &cfb,
                 &mut f,
                 &path,
                 &format!("{dir}/MassRangeEx/MassRangeEx"),
-            ) {
+            );
+            let from_ex = ex.is_some();
+            let mut ranges = match ex {
                 Some(b) => parse_mass_ranges(&b, expected),
                 None => read_stream(&cfb, &mut f, &path, &format!("{dir}/MassRange/MassRange"))
                     .map(|b| {
-                        parse_mass_ranges(&b, expected)
-                            .into_iter()
-                            .map(|mut r| {
-                                r.parameters.push(("dwell_ms".into(), r.expected_rt_min));
-                                r.expected_rt_min = f32::NAN;
-                                r
-                            })
-                            .collect()
+                        let mut ranges = parse_mass_ranges(&b, expected);
+                        ranges.iter_mut().for_each(value_is_dwell);
+                        ranges
                     })
                     .unwrap_or_default(),
             };
@@ -365,6 +393,16 @@ impl SciexDataset {
                 .map_or(1, |b| tdc_step(&b));
             let scheduled_window_s = read_stream(&cfb, &mut f, &path, &format!("{dir}/sMRM"))
                 .and_then(|b| parse_smrm_window_s(&b));
+            // sage-plus: an MRM experiment that is not scheduled stores each transition's dwell
+            // time (ms) where a scheduled one stores its expected retention time. Checked on
+            // PressureTrace1.wiff (Analyst 1.7.0, `sMRM` flag 0): 33 transitions of 20 ms plus a
+            // 5 ms pause each make the measured 0.825 s cycle.
+            if from_ex
+                && scheduled_window_s.is_none()
+                && header.map(|h| h.scan_type) == Some(SCAN_TYPE_MRM)
+            {
+                ranges.iter_mut().for_each(value_is_dwell);
+            }
             experiments.push(Experiment {
                 number: n,
                 header,
@@ -424,6 +462,10 @@ impl SciexDataset {
             ));
         }
         let sample_table = read_stream(&cfb, &mut f, &path, "SampleSubtree/SampleTable");
+        let offset = sample_table
+            .as_deref()
+            .and_then(|t| sample_start(t, 1))
+            .and_then(|s| utc_offset(s, &cfb));
         let mut samples = Vec::new();
         for n in 1..=4096u32 {
             let dir = format!("SampleSubtree/Sample{n}");
@@ -469,10 +511,10 @@ impl SciexDataset {
             let strings = read_stream(&cfb, &mut f, &path, &format!("{dir}/SampleDABE/DATA"))
                 .map(|b| sample_strings(&b))
                 .unwrap_or_default();
-            let started_at = (n == 1)
-                .then(|| sample_table.as_deref().and_then(|t| le_u32(t, 0x3E)))
-                .flatten()
-                .and_then(|s| local_start_to_iso(s, &cfb));
+            let started_at = sample_table
+                .as_deref()
+                .and_then(|t| sample_start(t, n))
+                .and_then(|s| local_start_to_iso(s, offset));
             let tof_calibration =
                 read_stream(&cfb, &mut f, &path, &format!("{dir}/TOFCalibrationData"))
                     .unwrap_or_default();

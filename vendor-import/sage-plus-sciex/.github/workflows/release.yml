@@ -53,7 +53,14 @@ jobs:
         with:
           components: clippy
       - run: cargo clippy --locked --all-targets -- -D warnings
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - run: cargo test --locked
+      - run: python scripts/fetch_public_fixtures.py
+      - run: cargo test --locked --test public_fixtures -- --ignored
+        env:
+          SCIEX_PUBLIC_CORPUS: corpus/public
 
   publish:
     name: publish

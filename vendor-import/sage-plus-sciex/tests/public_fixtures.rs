@@ -25,7 +25,7 @@ fn mass_ranges(v: &Value) -> &Vec<Value> {
 
 /// Mean seconds per cycle of sample 1: the index time span over the number of cycles.
 fn cycle_s(name: &str) -> f64 {
-    let mut ds = SciexWiffReader.open(&corpus(name)).unwrap();
+    let ds = SciexWiffReader.open(&corpus(name)).unwrap();
     let info = ds.info().unwrap();
     let run = &info.spectra[0];
     let [start, end] = run.rt_range_s.unwrap();

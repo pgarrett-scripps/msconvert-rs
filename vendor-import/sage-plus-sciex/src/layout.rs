@@ -235,7 +235,8 @@ pub struct MassRange {
     pub first_mz: f32,
     /// Second mass (MRM Q3).
     pub second_mz: f32,
-    /// Fourth value: the expected retention time in minutes (scheduled MRM).
+    /// Fourth value: the expected retention time in minutes (scheduled MRM); NaN when the value
+    /// is a dwell time, which is then the `dwell_ms` parameter.
     pub expected_rt_min: f32,
     /// Compound name.
     pub name: String,
