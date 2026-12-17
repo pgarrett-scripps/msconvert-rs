@@ -190,6 +190,25 @@ impl WatersFunction {
 /// One scan as stored: (mass, intensity) pairs and, for 12-byte values, each point's flags.
 type RawScan = (Vec<(f64, f64)>, Vec<u16>);
 
+/// The points of one scan in storage order, from [`WatersRawDataset::raw_points`].
+///
+/// Nothing is sorted, dropped, rounded to single precision or lock-mass corrected; the vectors
+/// have one entry per stored value (`flags` is empty unless the function stores 12-byte values).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RawPoints {
+    /// Mass as stored in `_FUNCnnn.DAT`.
+    pub mass: Vec<f64>,
+    /// `mass` with the function's `Cal Function n` polynomial applied, as the spectra use it;
+    /// equal to `mass` when the index flags the values as stored calibrated (0x100) or the
+    /// polynomial is the identity. Double precision.
+    pub mz: Vec<f64>,
+    /// Intensity as stored.
+    pub intensity: Vec<f64>,
+    /// Point flags of the 12-byte layout ([`crate::layout::value12_flags`]:
+    /// [`crate::layout::FLAG_LOCK_MASS_PEAK`] marks the lock-mass peak of a lock-spray scan).
+    pub flags: Vec<u16>,
+}
+
 /// What a trace index refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TraceKind {
@@ -624,6 +643,47 @@ impl WatersRawDataset {
     /// The functions, in number order.
     pub fn functions(&self) -> &[WatersFunction] {
         &self.functions
+    }
+
+    /// The points of scan `scan` (0-based) of the function at position `function` in
+    /// [`Self::functions`], in storage order: stored mass, calibrated m/z, intensity and the
+    /// 12-byte point flags. For callers that apply their own rules (lock-mass correction,
+    /// dropped points, rounding); spectra from [`Dataset::read_spectrum`] are sorted by m/z,
+    /// single precision for 12-byte values and lock-mass corrected on request.
+    ///
+    /// Errors: [`Error::Usage`] for a function or scan that does not exist; unsupported for
+    /// functions whose values are not (mass, intensity) pairs (2- and 4-byte MRM/SIR values);
+    /// I/O and corrupt (a scan running past the end of its DAT file) as for spectra.
+    pub fn raw_points(&self, function: usize, scan: usize) -> Result<RawPoints> {
+        let f = self.functions.get(function).ok_or_else(|| {
+            Error::Usage(format!(
+                "function position {function} does not exist ({} functions)",
+                self.functions.len()
+            ))
+        })?;
+        let s = f.scans.get(scan).ok_or_else(|| {
+            Error::Usage(format!(
+                "{} has no scan {scan} ({} scans)",
+                f.label(),
+                f.scans.len()
+            ))
+        })?;
+        let (pairs, flags) = self.raw_pairs(f, s)?;
+        let cal = f
+            .calibration
+            .as_ref()
+            .filter(|c| !f.stored_calibrated() && !c.is_identity());
+        let (mass, intensity): (Vec<f64>, Vec<f64>) = pairs.into_iter().unzip();
+        let mz = mass
+            .iter()
+            .map(|&m| cal.map_or(m, |c| c.apply(m)))
+            .collect();
+        Ok(RawPoints {
+            mass,
+            mz,
+            intensity,
+            flags,
+        })
     }
 
     fn dat_path(&self, number: u32) -> PathBuf {

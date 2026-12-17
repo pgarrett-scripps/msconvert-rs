@@ -65,9 +65,8 @@ use crate::openreadout_core::reader::{Dataset, Detection, FormatReader, has_exte
 use crate::openreadout_core::source::Input;
 
 #[doc(hidden)]
-pub use dataset::{
-    AnalogChannel, WatersFunction, WatersRawDataset, is_waters_dir, is_waters_dir_in,
-};
+pub use dataset::{AnalogChannel, WatersFunction, is_waters_dir, is_waters_dir_in};
+pub use dataset::{RawPoints, WatersRawDataset};
 #[doc(hidden)]
 pub use layout::{
     CHRO_HEADER, Calibration, CalibrationKind, FLAG_LOCK_MASS_PEAK, FUNCTION_BLOCK,
