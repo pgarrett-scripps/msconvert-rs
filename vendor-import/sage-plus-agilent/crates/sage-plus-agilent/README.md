@@ -1,3 +1,3 @@
-# openreadout-agilent-ms
+# sage-plus-agilent
 
-Reader for Agilent MassHunter `.d` mass-spectrometry directories. This crate is part of [OpenReadout](https://github.com/openreadout/openreadout), which reads raw lab-instrument files without vendor software, prints JSON, exports to open formats and runs as an MCP server. Documentation: <https://openreadout.github.io/openreadout/formats/agilent-masshunter.html>. Licensed MIT OR Apache-2.0.
+Reader for Agilent MassHunter `.d` mass-spectrometry directories, forked from the `openreadout-agilent-ms` crate of [OpenReadout](https://github.com/openreadout/openreadout) (v0.5.0) for Sage Plus. Licensed MIT OR Apache-2.0, as upstream. See the repository README for attribution.

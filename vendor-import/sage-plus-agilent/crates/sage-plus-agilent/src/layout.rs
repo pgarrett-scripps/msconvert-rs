@@ -7,7 +7,7 @@
 //! Every accessor is bounds-checked: a short or malformed file yields `None` or an error
 //! string, never a panic.
 
-use openreadout_core::bytes::{le_f32, le_f64, le_i16, le_i32, le_i64, le_u16, le_u32};
+use crate::core::bytes::{le_f32, le_f64, le_i16, le_i32, le_i64, le_u16, le_u32};
 
 /// Offset of the first data byte in every MassHunter `.bin` file (after the 68-byte header).
 pub const DATA_START: usize = 0x44;
@@ -595,7 +595,7 @@ pub fn lzf_decompress(src: &[u8], limit: usize) -> Result<Vec<u8>, String> {
             Err("LZF output exceeds the declared size".into())
         };
     }
-    openreadout_codecs::lzf_decode(src, limit).map_err(|e| e.to_string())
+    crate::lzf::lzf_decode(src, limit)
 }
 
 /// A decoded centroid or quadrupole block: raw x (flight time or m/z) and abundances.

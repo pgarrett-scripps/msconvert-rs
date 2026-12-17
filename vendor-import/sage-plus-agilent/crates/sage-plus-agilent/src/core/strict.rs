@@ -1,7 +1,7 @@
 //! `--strict`: a dataset wrapper that refuses outputs its file's assurance does not validate.
 //!
-//! [`crate::Registry::strict`] wraps every dataset it opens in a [`StrictDataset`]. The wrapper
-//! assesses the file once ([`crate::assurance::assess_dataset`]) and then answers each request by
+//! [`crate::core::Registry::strict`] wraps every dataset it opens in a [`StrictDataset`]. The wrapper
+//! assesses the file once ([`crate::core::assurance::assess_dataset`]) and then answers each request by
 //! scope: image planes need `pixels`, spectra and scan headers `spectra`, sweeps `traces`, table
 //! rows `tables`, and `info`, the vendor tree and per-frame records `metadata`. A refused scope
 //! fails with exit 6 (`unsupported_feature`) and a hint. Integrity checks (`check`), the structural
@@ -10,12 +10,12 @@
 
 use std::path::PathBuf;
 
-use crate::assurance::{Assurance, Observations, Scope};
-use crate::error::{Error, Result};
-use crate::model::{AttachmentInfo, CheckReport, FileInfo, LsEntry, Spectrum, Table, Trace};
-use crate::pixel::Plane;
-use crate::provenance::ProvenanceMap;
-use crate::reader::{Dataset, PlaneIndex, SpectrumView};
+use crate::core::assurance::{Assurance, Observations, Scope};
+use crate::core::error::{Error, Result};
+use crate::core::model::{AttachmentInfo, CheckReport, FileInfo, LsEntry, Spectrum, Table, Trace};
+use crate::core::pixel::Plane;
+use crate::core::provenance::ProvenanceMap;
+use crate::core::reader::{Dataset, PlaneIndex, SpectrumView};
 
 /// A dataset that refuses unvalidated outputs (see the module docs).
 pub struct StrictDataset {
@@ -40,7 +40,7 @@ impl StrictDataset {
     pub fn wrap(inner: Box<dyn Dataset>) -> Result<Box<dyn Dataset>> {
         let (format_id, assurance, info_error) = match inner.info() {
             Ok(info) => {
-                let a = crate::assurance::assess_dataset(inner.as_ref(), &info);
+                let a = crate::core::assurance::assess_dataset(inner.as_ref(), &info);
                 (info.format.id.clone(), Some(a), None)
             }
             Err(e) => (String::from("unknown"), None, Some(e.to_string())),
@@ -112,7 +112,7 @@ impl Dataset for StrictDataset {
     fn member_files(&self) -> Vec<PathBuf> {
         self.inner.member_files()
     }
-    fn write_state(&self) -> Option<crate::live::WriteState> {
+    fn write_state(&self) -> Option<crate::core::live::WriteState> {
         self.inner.write_state()
     }
     fn read_table(&mut self, index: u32, first_row: u64, max_rows: u64) -> Result<Table> {
@@ -146,7 +146,7 @@ impl Dataset for StrictDataset {
         &mut self,
         run: u32,
         first: u64,
-        visit: &mut dyn FnMut(crate::scans::ScanHeader) -> bool,
+        visit: &mut dyn FnMut(crate::core::scans::ScanHeader) -> bool,
     ) -> Result<bool> {
         self.gate(Scope::Spectra)?;
         self.inner.visit_scan_headers(run, first, visit)
@@ -169,7 +169,7 @@ impl Dataset for StrictDataset {
         image: u32,
         index: PlaneIndex,
         level: u32,
-        region: crate::region::Region,
+        region: crate::core::region::Region,
     ) -> Result<Plane> {
         self.gate(Scope::Pixels)?;
         self.inner.read_region(image, index, level, region)
@@ -179,8 +179,8 @@ impl Dataset for StrictDataset {
         image: u32,
         index: PlaneIndex,
         level: u32,
-        region: Option<crate::region::Region>,
-    ) -> Result<Option<Vec<crate::region::Region>>> {
+        region: Option<crate::core::region::Region>,
+    ) -> Result<Option<Vec<crate::core::region::Region>>> {
         self.gate(Scope::Pixels)?;
         self.inner.stored_areas(image, index, level, region)
     }
@@ -192,7 +192,7 @@ impl Dataset for StrictDataset {
         image: u32,
         index: PlaneIndex,
         level: u32,
-        strips: &[crate::region::Region],
+        strips: &[crate::core::region::Region],
         sink: &mut dyn FnMut(Plane) -> Result<()>,
     ) -> Result<()> {
         self.gate(Scope::Pixels)?;
@@ -214,10 +214,10 @@ impl Dataset for StrictDataset {
         self.gate(Scope::Metadata)?;
         self.inner.frames(image, limit)
     }
-    fn experiment(&self) -> Option<crate::experiment::Experiment> {
+    fn experiment(&self) -> Option<crate::core::experiment::Experiment> {
         self.inner.experiment()
     }
-    fn plate(&self) -> Option<crate::plate::PlateSummary> {
+    fn plate(&self) -> Option<crate::core::plate::PlateSummary> {
         self.inner.plate()
     }
     fn assurance_observations(&self) -> Observations {
@@ -232,7 +232,7 @@ impl Dataset for StrictDataset {
     fn exclude_flagged_peaks(&mut self, exclude: bool) -> bool {
         self.inner.exclude_flagged_peaks(exclude)
     }
-    fn set_lock_mass(&mut self, reference_mz: Option<f64>) -> crate::Result<bool> {
+    fn set_lock_mass(&mut self, reference_mz: Option<f64>) -> crate::core::Result<bool> {
         self.inner.set_lock_mass(reference_mz)
     }
 }
@@ -240,12 +240,12 @@ impl Dataset for StrictDataset {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assurance::{
+    use crate::core::assurance::{
         AssuranceLevel, AssuranceProfile, Basis, FeatureKind, Validated, register_profile, row,
     };
-    use crate::model::FormatDescriptor;
-    use crate::pixel::PixelType;
-    use crate::provenance::Confidence;
+    use crate::core::model::FormatDescriptor;
+    use crate::core::pixel::PixelType;
+    use crate::core::provenance::Confidence;
 
     const ROWS: &[Validated] = &[row(FeatureKind::FormatVersion, "2", 3, 2, 3)];
 
@@ -284,7 +284,12 @@ mod tests {
                     known_gaps: vec![],
                 },
                 format_version: Some(self.0.into()),
-                images: vec![crate::model::ImageInfo::new(0, 1, 1, PixelType::Uint8)],
+                images: vec![crate::core::model::ImageInfo::new(
+                    0,
+                    1,
+                    1,
+                    PixelType::Uint8,
+                )],
                 tables: vec![],
                 spectra: vec![],
                 traces: vec![],

@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::reader::{Dataset, SpectrumView};
-use crate::{Error, Result, Spectrum};
+use crate::core::reader::{Dataset, SpectrumView};
+use crate::core::{Error, Result, Spectrum};
 
 /// Everything about one spectrum except its peaks.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

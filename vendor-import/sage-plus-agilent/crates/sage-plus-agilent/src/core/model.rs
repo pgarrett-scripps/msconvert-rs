@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::pixel::PixelType;
-use crate::provenance::{Confidence, ProvenanceMap};
+use crate::core::pixel::PixelType;
+use crate::core::provenance::{Confidence, ProvenanceMap};
 
 /// Static description of a format as the tool understands it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -214,7 +214,7 @@ pub struct ImageInfo {
     /// by readers of pyramidal or tiled images (read a level with `--level N`, a rectangle
     /// with `--region X,Y,W,H`); empty otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub resolution_levels: Vec<crate::region::ResolutionLevel>,
+    pub resolution_levels: Vec<crate::core::region::ResolutionLevel>,
     /// `size_z * size_c * size_t`.
     pub plane_count: u64,
     /// Format-specific extras that have no OME equivalent, in our own vocabulary.
@@ -263,7 +263,7 @@ impl ImageInfo {
             c.acquisition_mode = c
                 .acquisition_mode
                 .as_deref()
-                .and_then(crate::acquisition_mode::label);
+                .and_then(crate::core::acquisition_mode::label);
         }
         // Unit conversions leave binary noise (1e-7 m × 1e6 = 0.09999999999999999 µm): keep
         // 15 significant digits, which no instrument records more precisely.
@@ -403,7 +403,7 @@ pub struct FileInfo {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Dump {
     /// What `info` reports, including the derived `experiment`.
-    pub file: crate::experiment::InfoOutput,
+    pub file: crate::core::experiment::InfoOutput,
     /// The vendor's own metadata tree, converted to JSON without renaming anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vendor: Option<serde_json::Value>,
@@ -484,7 +484,7 @@ pub struct Listing {
     /// Present when the file is not finished: still being written (`in_progress`) or
     /// stopped before the end (`interrupted`). See `book/src/guides/lab-shares.md`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acquisition: Option<crate::live::Acquisition>,
+    pub acquisition: Option<crate::core::live::Acquisition>,
     /// How many elements of each kind the container holds, when `entries` lists only some.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub entries_total: BTreeMap<String, u64>,
@@ -625,12 +625,12 @@ pub struct CheckReport {
     /// about the unfinished tail are warnings and `ok` covers the complete part) or stopped
     /// before the end (`interrupted`). See `book/src/guides/lab-shares.md`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acquisition: Option<crate::live::Acquisition>,
+    pub acquisition: Option<crate::core::live::Acquisition>,
     /// Whether the file lies inside what its reader has been validated on (the same block as
     /// `info` → `assurance`). `ok` says the file is intact; `assurance` says whether its values
     /// can be trusted. Filled by the `check` command when the header can be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assurance: Option<crate::assurance::Assurance>,
+    pub assurance: Option<crate::core::assurance::Assurance>,
 }
 
 impl CheckReport {
@@ -706,7 +706,7 @@ pub struct PlaneHash {
     /// The rectangle read (level pixel coordinates) when `--region` was given; the hash and
     /// `width`/`height` are then those of the region. Absent = the whole plane.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub region: Option<crate::region::Region>,
+    pub region: Option<crate::core::region::Region>,
     /// Channel index.
     pub c: u32,
     /// Z index (focal plane).
@@ -742,7 +742,7 @@ pub struct PlanesOutput {
     /// Present when the file is not finished; while it is `in_progress` only complete planes
     /// are read. See `book/src/guides/lab-shares.md`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acquisition: Option<crate::live::Acquisition>,
+    pub acquisition: Option<crate::core::live::Acquisition>,
 }
 
 // ---------- non-image data (flow cytometry events, mass-spectrometry spectra, ...) ----------
@@ -828,7 +828,7 @@ pub struct TableSlice {
     /// Present when the values were processed (FCS scale values, compensation, transforms,
     /// population membership columns); absent for raw values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub processing: Option<crate::flow::TableProcessing>,
+    pub processing: Option<crate::core::flow::TableProcessing>,
     /// Present with `--where`/`--count`: the row conditions and how many rows of the whole
     /// table meet them. `rows`, `first_row` and `truncated` then page through the matching rows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1036,7 +1036,7 @@ pub struct SpectrumOutput {
     pub truncated: bool,
     /// The most intense peaks of the whole spectrum, with charges from their isotope patterns.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub peaks: Vec<crate::scans::MsPeak>,
+    pub peaks: Vec<crate::core::scans::MsPeak>,
     /// The spectrum, with its arrays.
     pub spectrum: Spectrum,
 }

@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use openreadout_agilent_ms::{AgilentMsReader, FORMAT_ID};
-use openreadout_core::{FormatReader, Registry, SpectrumView};
+use sage_plus_agilent::core::{FormatReader, Registry, SpectrumView};
+use sage_plus_agilent::{AgilentMsReader, FORMAT_ID};
 
 const XSD: &str = r#"<?xml version="1.0"?>
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">

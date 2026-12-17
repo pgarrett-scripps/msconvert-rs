@@ -1,6 +1,6 @@
 //! Per-file assurance: does *this* file lie inside what the reader has been validated on?
 //!
-//! Reader confidence ([`crate::provenance::Confidence`]) is a property of a format reader. A
+//! Reader confidence ([`crate::core::provenance::Confidence`]) is a property of a format reader. A
 //! scientific answer needs more: whether the file in hand uses a format version, writer, codec
 //! and layout that the reader has already read correctly on independent files. This module
 //! computes that per file (`docs/assurance.md`):
@@ -31,9 +31,9 @@ use std::sync::{OnceLock, RwLock};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
-use crate::model::FileInfo;
-use crate::provenance::{Confidence, ProvenanceMap, Source};
+use crate::core::error::{Error, Result};
+use crate::core::model::FileInfo;
+use crate::core::provenance::{Confidence, ProvenanceMap, Source};
 
 /// Which outputs of a file a feature, a structure or a calibration affects.
 #[derive(
@@ -485,13 +485,13 @@ pub fn default_strict() -> bool {
         })
 }
 
-/// Profiles by format id, filled as readers are registered ([`crate::Registry::register`]).
+/// Profiles by format id, filled as readers are registered ([`crate::core::Registry::register`]).
 fn profiles() -> &'static RwLock<BTreeMap<&'static str, &'static AssuranceProfile>> {
     static P: OnceLock<RwLock<BTreeMap<&'static str, &'static AssuranceProfile>>> = OnceLock::new();
     P.get_or_init(|| RwLock::new(BTreeMap::new()))
 }
 
-/// Make `profile` known under its format id (done by [`crate::Registry::register`]).
+/// Make `profile` known under its format id (done by [`crate::core::Registry::register`]).
 pub fn register_profile(profile: &'static AssuranceProfile) {
     if let Ok(mut m) = profiles().write() {
         m.insert(profile.format_id, profile);
@@ -689,7 +689,7 @@ impl Assurance {
 /// Assess one file: its reader's profile applied to `info`, plus what the reader reports
 /// itself (`extra`) and its provenance map.
 pub fn assess(info: &FileInfo, extra: Observations, provenance: &ProvenanceMap) -> Assurance {
-    let experiment = crate::experiment::derive(info, provenance);
+    let experiment = crate::core::experiment::derive(info, provenance);
     assess_full(info, extra, provenance, &experiment)
 }
 
@@ -698,7 +698,7 @@ fn assess_full(
     info: &FileInfo,
     extra: Observations,
     provenance: &ProvenanceMap,
-    experiment: &crate::experiment::Experiment,
+    experiment: &crate::core::experiment::Experiment,
 ) -> Assurance {
     let format_id = info.format.id.as_str();
     let mut obs = match profile(format_id) {
@@ -772,7 +772,10 @@ pub const TRACKED_FIELDS: &[&str] = &[
 
 /// The tracked fields `info` (and its experiment) holds, as `Field` features, with the paths
 /// they were taken from.
-fn tracked_fields(info: &FileInfo, experiment: &crate::experiment::Experiment) -> Observations {
+fn tracked_fields(
+    info: &FileInfo,
+    experiment: &crate::core::experiment::Experiment,
+) -> Observations {
     let mut o = Observations::default();
     // A value read from a field whose meaning a published specification or the vendor's own
     // documentation gives is read from a validated location; any other needs an oracle.
@@ -816,7 +819,10 @@ fn tracked_fields(info: &FileInfo, experiment: &crate::experiment::Experiment) -
 }
 
 /// Where an experiment value came from (its provenance `from` path, with indices as `[]`).
-fn experiment_source(experiment: &crate::experiment::Experiment, key: &str) -> Option<String> {
+fn experiment_source(
+    experiment: &crate::core::experiment::Experiment,
+    key: &str,
+) -> Option<String> {
     experiment
         .provenance
         .get(key)
@@ -1198,8 +1204,8 @@ pub fn assess_with(
 }
 
 /// Assess an open dataset (its `info`, its own observations and its provenance map).
-pub fn assess_dataset(ds: &dyn crate::Dataset, info: &FileInfo) -> Assurance {
-    let experiment = crate::experiment::of_dataset(ds, info);
+pub fn assess_dataset(ds: &dyn crate::core::Dataset, info: &FileInfo) -> Assurance {
+    let experiment = crate::core::experiment::of_dataset(ds, info);
     assess_full(
         info,
         ds.assurance_observations(),
@@ -1209,7 +1215,7 @@ pub fn assess_dataset(ds: &dyn crate::Dataset, info: &FileInfo) -> Assurance {
 }
 
 /// `--strict`: fail with exit 6 when the file's assurance refuses `scope`.
-pub fn gate(ds: &dyn crate::Dataset, info: &FileInfo, scope: Scope) -> Result<()> {
+pub fn gate(ds: &dyn crate::core::Dataset, info: &FileInfo, scope: Scope) -> Result<()> {
     let a = assess_dataset(ds, info);
     match a.strict_error(&info.format.id, scope) {
         Some(e) => Err(e),
@@ -1846,7 +1852,7 @@ mod tests {
         let info = FileInfo {
             path: "x".into(),
             size_bytes: 1,
-            format: crate::model::FormatDescriptor {
+            format: crate::core::model::FormatDescriptor {
                 id: "no-such-format-xyz".into(),
                 name: "x".into(),
                 vendor: "x".into(),

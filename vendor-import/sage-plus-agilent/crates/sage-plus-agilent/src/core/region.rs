@@ -1,7 +1,7 @@
 //! Region reads and resolution levels.
 //!
 //! A [`Region`] is a rectangle of one plane in the pixel coordinates of one resolution level
-//! (level 0 = full resolution). [`crate::Dataset::read_region`] decodes only that rectangle:
+//! (level 0 = full resolution). [`crate::core::Dataset::read_region`] decodes only that rectangle:
 //! readers whose pixels are stored in tiles, subblocks or chunks (CZI, tiled TIFF and
 //! whole-slide TIFF flavours, VSI/ETS, Imaris, OME-Zarr) touch only the tiles the region
 //! overlaps, so a 512 × 512 window of a 40 GB slide costs a few tiles and a few megabytes.
@@ -22,9 +22,9 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
-use crate::model::ImageInfo;
-use crate::pixel::{Plane, plane_bytes_checked};
+use crate::core::error::{Error, Result};
+use crate::core::model::ImageInfo;
+use crate::core::pixel::{Plane, plane_bytes_checked};
 
 /// A rectangle of a plane, in the pixel coordinates of the resolution level it is read at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
@@ -163,7 +163,7 @@ impl std::fmt::Display for Region {
 }
 
 /// Allocate the buffer of a region plane (zeros), refusing regions above
-/// [`crate::pixel::MAX_PLANE_BYTES`] with the usual "plane too large" error.
+/// [`crate::core::pixel::MAX_PLANE_BYTES`] with the usual "plane too large" error.
 pub fn region_buffer(
     format: &'static str,
     region: Region,
@@ -427,7 +427,7 @@ impl<K: Hash + Eq + Clone, V> TileCache<K, V> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pixel::PixelType;
+    use crate::core::pixel::PixelType;
 
     fn ramp(w: u32, h: u32) -> Plane {
         Plane {
