@@ -1,5 +1,7 @@
 # SCIEX WIFF: the 4th value of a transition record is mislabelled in both layouts
 
+**Status (2026-12-17):** sage-plus-sciex fix/wiff-defects 8df0d1b (unreleased) applies only the MassRangeEx unscheduled case (value = dwell ms). For the old MassRange layout the fork keeps the value as dwell: cycle time 6 × (100 + 5) ms matches the measured 0.630 s, so pwiz's "target time" label is the error. A fork test pins this. For parity, msconvert reproduces pwiz's label in crates/reader-sciex, not in the reader.
+
 **Crate:** openreadout-sciex 0.5.0 (also 0.4.0)
 
 **Fixtures:**

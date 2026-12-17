@@ -1,5 +1,7 @@
 # SCIEX WIFF: acquisition start time is only read for sample 1
 
+**Status: fixed in sage-plus-sciex fix/wiff-defects 8df0d1b (unreleased, 2026-12-17).**
+
 **Crate:** openreadout-sciex 0.5.0 (also 0.4.0)
 
 **Fixture:** `Enolase_repeats_AQv1.4.2.wiff` (Enolase SRM, pwiz test corpus `Reader_ABI_Test.data`, ten samples).
