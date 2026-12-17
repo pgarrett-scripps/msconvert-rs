@@ -3,7 +3,9 @@
 //! an empty list or an error string, never a panic.
 //! Vocabulary and derivation: `docs/formats/sciex-wiff.md`, `docs/provenance/sciex-wiff.md`.
 
-use openreadout_core::bytes::{Endian, le_f32, le_f64, le_u16, le_u32, utf16_units, utf16le};
+use crate::openreadout_core::bytes::{
+    Endian, le_f32, le_f64, le_u16, le_u32, utf16_units, utf16le,
+};
 
 /// Bytes of the preamble every decoded stream starts with (u32 0, u32 version, 24 zero bytes).
 pub const STREAM_PREAMBLE: usize = 32;

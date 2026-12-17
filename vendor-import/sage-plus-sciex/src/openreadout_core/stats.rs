@@ -21,12 +21,14 @@ use rayon::prelude::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::model::{FileInfo, ImageInfo};
-use crate::parallel::{IN_FLIGHT_BYTES, PlaneRequest, ReadContext, read_in_order};
-use crate::reader::{Dataset, PlaneIndex};
-use crate::region::Region;
-use crate::select::Selection;
-use crate::{Error, PixelType, Plane, Result};
+use crate::openreadout_core::model::{FileInfo, ImageInfo};
+use crate::openreadout_core::parallel::{
+    IN_FLIGHT_BYTES, PlaneRequest, ReadContext, read_in_order,
+};
+use crate::openreadout_core::reader::{Dataset, PlaneIndex};
+use crate::openreadout_core::region::Region;
+use crate::openreadout_core::select::Selection;
+use crate::openreadout_core::{Error, PixelType, Plane, Result};
 
 /// Percentiles reported, in percent.
 pub const PERCENTILES: [f64; 5] = [1.0, 5.0, 50.0, 95.0, 99.0];
@@ -85,7 +87,7 @@ pub struct StatsRequest {
     /// Pyramid level (0 = full resolution).
     pub level: u32,
     /// Only this rectangle of every plane, in the level's pixel coordinates.
-    pub region: Option<crate::region::Region>,
+    pub region: Option<crate::openreadout_core::region::Region>,
     /// Histogram bins (0 = no histograms).
     pub bins: u32,
     /// Spacing of the histogram bins.
@@ -296,7 +298,7 @@ pub struct StatsOutput {
     /// The rectangle of each plane the statistics cover (level pixel coordinates), when a
     /// region was asked for; absent = whole planes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub region: Option<crate::region::Region>,
+    pub region: Option<crate::openreadout_core::region::Region>,
     /// The selection as given (`c=0`, …); empty = every plane.
     pub select: Vec<String>,
     /// Requested histogram bins (0 = none). Integer data with fewer distinct values in its
@@ -369,7 +371,9 @@ pub const SIGNIFICANT_BITS_KEYS: [&str; 3] = [
 /// The saturation level of an image's samples when the file records a bit depth below the
 /// pixel type's (14-bit data in uint16): `(2^bits − 1, "images[].extra.<field>")`. `None`
 /// for float and signed types, and when no depth, or the full type width, is recorded.
-pub fn recorded_saturation(im: &crate::model::ImageInfo) -> Option<(f64, &'static str)> {
+pub fn recorded_saturation(
+    im: &crate::openreadout_core::model::ImageInfo,
+) -> Option<(f64, &'static str)> {
     let width = match im.pixel_type {
         PixelType::Uint8 => 8,
         PixelType::Uint16 => 16,
@@ -1021,7 +1025,8 @@ const STRIPS_IN_FLIGHT: u64 = 4;
 fn request_bytes(im: &ImageInfo, r: &PlaneRequest) -> u64 {
     let (w, h) = match r.region {
         Some(g) => (g.width, g.height),
-        None => crate::region::level_size(im, r.level).unwrap_or((im.size_x, im.size_y)),
+        None => crate::openreadout_core::region::level_size(im, r.level)
+            .unwrap_or((im.size_x, im.size_y)),
     };
     u64::from(w)
         * u64::from(h)
@@ -1042,7 +1047,7 @@ fn strips_of(im: &ImageInfo, r: &PlaneRequest, stitched: bool) -> Option<(Vec<Re
     if bytes < STREAM_MIN_BYTES {
         return None;
     }
-    let levels = crate::region::levels_of(im);
+    let levels = crate::openreadout_core::region::levels_of(im);
     let pyramid = levels.len() > 1;
     let level = levels.into_iter().find(|l| l.level == r.level)?;
     let tile_h = match level.tile_height.filter(|&t| t > 0) {
@@ -1249,7 +1254,7 @@ fn stitched_group<'u>(units: &'u [Unit], ctx: &ReadContext<'_>) -> &'u [Unit] {
         .max()
         .unwrap_or(0);
     let side = if ctx.opener.is_some() {
-        crate::parallel::window(bytes)
+        crate::openreadout_core::parallel::window(bytes)
     } else {
         1
     };
@@ -1420,7 +1425,8 @@ pub fn compute_stats(
         }
         let (w, h) = match req.region {
             Some(r) => (r.width, r.height),
-            None => crate::region::level_size(im, req.level).unwrap_or((im.size_x, im.size_y)),
+            None => crate::openreadout_core::region::level_size(im, req.level)
+                .unwrap_or((im.size_x, im.size_y)),
         };
         plane_bytes = plane_bytes.max(
             u64::from(w)
@@ -1430,7 +1436,7 @@ pub fn compute_stats(
         );
         // Planes the instrument never acquired (a plate channel imaged at fewer Z planes than
         // the others) read as blank; they are not data and stay out of every statistic.
-        let absent = crate::plate::absent_planes(im);
+        let absent = crate::openreadout_core::plate::absent_planes(im);
         // With --mip z the projected axis is the innermost loop, so each projection's planes
         // arrive together.
         let (outer, inner) = match req.mip {
@@ -1975,7 +1981,7 @@ mod tests {
     /// 14-bit data in uint16 (CZI `component_bit_count` 14): saturation is at 16383.
     #[test]
     fn recorded_bit_depth_sets_the_saturation_level() {
-        let mut im = crate::model::ImageInfo::new(0, 4, 1, PixelType::Uint16);
+        let mut im = crate::openreadout_core::model::ImageInfo::new(0, 4, 1, PixelType::Uint16);
         im.extra
             .insert("component_bit_count".into(), serde_json::json!(14));
         let level = recorded_saturation(&im);
@@ -2013,7 +2019,7 @@ mod tests {
         assert_eq!(s.saturation_level, Some(65535.0));
         assert_eq!(s.saturation_basis.as_deref(), Some("pixel_type"));
         // full-width, signed and float types record no level
-        let mut im = crate::model::ImageInfo::new(0, 1, 1, PixelType::Uint16);
+        let mut im = crate::openreadout_core::model::ImageInfo::new(0, 1, 1, PixelType::Uint16);
         im.extra
             .insert("bits_significant".into(), serde_json::json!(16));
         assert_eq!(recorded_saturation(&im), None);

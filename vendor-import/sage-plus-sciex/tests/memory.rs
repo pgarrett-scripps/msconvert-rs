@@ -7,9 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use openreadout_core::FormatReader;
-use openreadout_sciex::SciexWiffReader;
 use peak_alloc::PeakAlloc;
+use sage_plus_sciex::SciexWiffReader;
+use sage_plus_sciex::openreadout_core::FormatReader;
 
 mod common;
 use common::{

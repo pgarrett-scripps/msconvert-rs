@@ -11,8 +11,8 @@
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-use crate::error::{Error, Result};
-use crate::source::Fs;
+use crate::openreadout_core::error::{Error, Result};
+use crate::openreadout_core::source::Fs;
 
 /// The `N` bytes at `at`, if the buffer holds them.
 pub fn array<const N: usize>(b: &[u8], at: usize) -> Option<[u8; N]> {
@@ -244,7 +244,7 @@ pub fn read_range<R: Read + Seek + ?Sized>(
 }
 
 /// Read up to `len` bytes at `offset`; fewer at the end of the file, none past it. `f` is a
-/// `std::fs::File` or a [`crate::source::SourceFile`].
+/// `std::fs::File` or a [`crate::openreadout_core::source::SourceFile`].
 pub fn read_block<R: Read + Seek + ?Sized>(
     f: &mut R,
     path: &Path,

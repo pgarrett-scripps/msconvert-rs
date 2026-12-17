@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::{Error, Result};
+use crate::openreadout_core::{Error, Result};
 
 /// The phrase every "output is an input" error carries; the usage hint keys on it.
 pub const OUTPUT_IS_INPUT: &str = "raw files are never modified";
@@ -91,7 +91,11 @@ where
 }
 
 /// Refuse `output` when it is the data set opened from `input` or one of its member files.
-pub fn refuse_dataset(output: &Path, input: &Path, ds: &dyn crate::Dataset) -> Result<()> {
+pub fn refuse_dataset(
+    output: &Path,
+    input: &Path,
+    ds: &dyn crate::openreadout_core::Dataset,
+) -> Result<()> {
     let members = ds.member_files();
     refuse_inputs(
         output,

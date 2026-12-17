@@ -23,12 +23,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{FileInfo, ImageInfo};
-use crate::parallel::{PlaneRequest, ReadContext, read_in_order};
-use crate::reader::{Dataset, PlaneIndex};
-use crate::select::Selection;
-use crate::stats::{Accumulator, HistogramScale};
-use crate::{Error, PixelType, Result};
+use crate::openreadout_core::model::{FileInfo, ImageInfo};
+use crate::openreadout_core::parallel::{PlaneRequest, ReadContext, read_in_order};
+use crate::openreadout_core::reader::{Dataset, PlaneIndex};
+use crate::openreadout_core::select::Selection;
+use crate::openreadout_core::stats::{Accumulator, HistogramScale};
+use crate::openreadout_core::{Error, PixelType, Result};
 
 /// Name of a plate row: 0 → `A`, 25 → `Z`, 26 → `AA`, 31 → `AF` (1536-well plates).
 pub fn row_name(index: u32) -> String {

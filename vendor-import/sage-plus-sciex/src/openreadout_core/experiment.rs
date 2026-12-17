@@ -4,11 +4,11 @@
 //! [`derive()`] is a pure function of the normalized [`FileInfo`] (and the reader's provenance
 //! map): it maps normalized fields and the shared `extra` keys onto [`Experiment`]. A reader that
 //! knows experiment facts the normalized model cannot carry (a Bruker NMR `title` file, an mzML
-//! `sampleList`) overrides [`crate::reader::Dataset::experiment`];
+//! `sampleList`) overrides [`crate::openreadout_core::reader::Dataset::experiment`];
 //! [`of_dataset`] merges both. Every value carries its origin in [`Experiment::provenance`]:
 //! the path of the field it came from and that field's [`Source`].
 //!
-//! Terms come from the curated table in [`crate::vocab`]; units carry UCUM codes.
+//! Terms come from the curated table in [`crate::openreadout_core::vocab`]; units carry UCUM codes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -18,10 +18,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{FileInfo, ImageInfo, SpectraInfo, TableInfo, TraceInfo};
-use crate::provenance::{ProvenanceMap, Source};
-use crate::reader::Dataset;
-use crate::vocab::{self, Term};
+use crate::openreadout_core::model::{FileInfo, ImageInfo, SpectraInfo, TableInfo, TraceInfo};
+use crate::openreadout_core::provenance::{ProvenanceMap, Source};
+use crate::openreadout_core::reader::Dataset;
+use crate::openreadout_core::vocab::{self, Term};
 
 /// A value with an optional unit: `{"value": 19, "unit": "min", "ucum": "min"}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -481,12 +481,12 @@ pub struct InfoOutput {
     /// Present when the file is not finished: still being written (`in_progress`, with the
     /// number of complete planes) or stopped before the end (`interrupted`). See `book/src/guides/lab-shares.md`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acquisition: Option<crate::live::Acquisition>,
+    pub acquisition: Option<crate::openreadout_core::live::Acquisition>,
     /// Multi-well plates (high-content screening): the plate id and type, rows and columns,
     /// the imaged wells with the images (fields) of each, and how many planes the copy on disk
     /// is missing (`docs/formats/hcs.md`). Absent for other files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plate: Option<crate::plate::PlateSummary>,
+    pub plate: Option<crate::openreadout_core::plate::PlateSummary>,
     /// Set when `images` lists only the first few images ([`InfoOutput::cap_images`]: screening
     /// plates by default, whose field images are all alike, or `--max-images N`): how many
     /// images the file holds. `plate.wells[].images` still indexes every field, the image
@@ -497,7 +497,7 @@ pub struct InfoOutput {
     /// fingerprint with the corpus evidence for each feature, structures not decoded, values
     /// assumed, vendor calibrations, and the outputs `--strict` refuses (`docs/assurance.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assurance: Option<crate::assurance::Assurance>,
+    pub assurance: Option<crate::openreadout_core::assurance::Assurance>,
 }
 
 /// Images `info` lists in full for a screening plate unless asked for more.
@@ -507,10 +507,10 @@ impl InfoOutput {
     /// `info` plus the experiment derived from it and the dataset's own facts.
     pub fn new(ds: &dyn Dataset, file: FileInfo) -> Self {
         let e = of_dataset(ds, &file);
-        let assurance = crate::assurance::assess_dataset(ds, &file);
+        let assurance = crate::openreadout_core::assurance::assess_dataset(ds, &file);
         let out = InfoOutput {
             experiment: (!e.is_empty()).then_some(e),
-            plate: crate::plate::plate_layout(ds, &file),
+            plate: crate::openreadout_core::plate::plate_layout(ds, &file),
             file,
             acquisition: None,
             images_total: None,
@@ -536,7 +536,7 @@ impl InfoOutput {
         let Ok(mut v) = serde_json::to_value(&self) else {
             return self;
         };
-        let n = crate::assurance::withhold(&mut v, &a);
+        let n = crate::openreadout_core::assurance::withhold(&mut v, &a);
         if n == 0 {
             return self;
         }
@@ -584,14 +584,14 @@ impl InfoOutput {
     /// `info` plus the experiment derived from it alone (no dataset hook, no provenance map).
     pub fn from_info(file: FileInfo) -> Self {
         let e = derive(&file, &ProvenanceMap::new());
-        let assurance = crate::assurance::assess(
+        let assurance = crate::openreadout_core::assurance::assess(
             &file,
-            crate::assurance::Observations::default(),
+            crate::openreadout_core::assurance::Observations::default(),
             &ProvenanceMap::new(),
         );
         InfoOutput {
             experiment: (!e.is_empty()).then_some(e),
-            plate: crate::plate::layout_from_images(&file),
+            plate: crate::openreadout_core::plate::layout_from_images(&file),
             file,
             acquisition: None,
             images_total: None,
@@ -1341,7 +1341,7 @@ fn instrument(c: &mut Ctx<'_>) {
 // ---------------------------------------------------------------- acquisition
 
 fn is_iso(s: &str) -> bool {
-    crate::time::iso8601_to_unix(s).is_some()
+    crate::openreadout_core::time::iso8601_to_unix(s).is_some()
 }
 
 fn acquisition(c: &mut Ctx<'_>) {
@@ -1350,7 +1350,7 @@ fn acquisition(c: &mut Ctx<'_>) {
     let mut best: Option<(f64, String, String)> = None;
     for (n, im) in c.info.images.iter().enumerate() {
         if let Some(t) = im.acquired_at.as_deref()
-            && let Some(u) = crate::time::iso8601_to_unix(t)
+            && let Some(u) = crate::openreadout_core::time::iso8601_to_unix(t)
             && best.as_ref().is_none_or(|(b, _, _)| u < *b)
         {
             best = Some((u, t.to_string(), format!("images[{n}].acquired_at")));
@@ -1429,8 +1429,8 @@ fn acquisition(c: &mut Ctx<'_>) {
     // Duration: end − start, else the length of the data itself.
     let span = match (&a.started_at, &a.ended_at) {
         (Some(s), Some(e)) => match (
-            crate::time::iso8601_to_unix(s),
-            crate::time::iso8601_to_unix(e),
+            crate::openreadout_core::time::iso8601_to_unix(s),
+            crate::openreadout_core::time::iso8601_to_unix(e),
         ) {
             (Some(s), Some(e)) if e >= s => Some((
                 e - s,
@@ -3285,11 +3285,11 @@ fn imaging_params(c: &mut Ctx<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{
+    use crate::openreadout_core::model::{
         ChannelInfo, ColumnInfo, FormatDescriptor, InstrumentInfo, PhysicalSize, SignalChannelInfo,
     };
-    use crate::pixel::PixelType;
-    use crate::provenance::Confidence;
+    use crate::openreadout_core::pixel::PixelType;
+    use crate::openreadout_core::provenance::Confidence;
     use serde_json::json;
 
     fn file(id: &str, family: &str, vendor: &str) -> FileInfo {

@@ -4,7 +4,7 @@
 //! A file an instrument is still writing lacks the structures its software writes last (a CZI
 //! subblock directory, the ND2 chunk map, OME-XML at the end of an OME-TIFF, Zarr chunks not
 //! yet on disk). Readers that know their format's write order report what is missing and which
-//! planes are already complete through [`crate::Dataset::write_state`]. [`assess`] then decides:
+//! planes are already complete through [`crate::openreadout_core::Dataset::write_state`]. [`assess`] then decides:
 //!
 //! - `in_progress`: the missing parts are only those written last, everything before them is
 //!   intact, the partial tail is no bigger than about one write unit, and the file (or, for a
@@ -26,8 +26,8 @@ use std::time::{Duration, SystemTime};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::model::{CheckReport, Finding, Severity};
-use crate::reader::{Dataset, PlaneIndex};
+use crate::openreadout_core::model::{CheckReport, Finding, Severity};
+use crate::openreadout_core::reader::{Dataset, PlaneIndex};
 
 /// Default live window in seconds: a file modified less than this long ago can be in progress.
 pub const DEFAULT_WINDOW_S: u64 = 300;
@@ -68,7 +68,7 @@ pub fn window() -> Duration {
 
 /// What a reader found about a file that is not finished: the parts its software writes last
 /// that are absent, and the planes already complete. Returned by
-/// [`crate::Dataset::write_state`] only for files that are incomplete.
+/// [`crate::openreadout_core::Dataset::write_state`] only for files that are incomplete.
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct WriteState {
@@ -264,8 +264,11 @@ pub fn apply_to_check(report: &mut CheckReport, acq: &Acquisition) {
 
 /// For formats that cannot be read while growing: when opening failed as corrupt and the file
 /// changed within the live window, say so in the error (the exit code stays 4).
-pub fn annotate_error(path: &Path, err: crate::Error) -> crate::Error {
-    let crate::Error::Corrupt {
+pub fn annotate_error(
+    path: &Path,
+    err: crate::openreadout_core::Error,
+) -> crate::openreadout_core::Error {
+    let crate::openreadout_core::Error::Corrupt {
         format,
         detail,
         offset,
@@ -279,14 +282,14 @@ pub fn annotate_error(path: &Path, err: crate::Error) -> crate::Error {
         .ok()
         .map(seconds_since);
     match ago {
-        Some(a) if w > 0.0 && a <= w && a >= -60.0 => crate::Error::Corrupt {
+        Some(a) if w > 0.0 && a <= w && a >= -60.0 => crate::openreadout_core::Error::Corrupt {
             format,
             detail: format!(
                 "{detail} [modified {a:.1} s ago: the file may still be being written; this reader cannot read it until the acquisition ends (`openreadout watch` reports dataset_complete)]"
             ),
             offset,
         },
-        _ => crate::Error::Corrupt {
+        _ => crate::openreadout_core::Error::Corrupt {
             format,
             detail,
             offset,

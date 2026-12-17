@@ -13,11 +13,11 @@
 //! # Example
 //!
 //! ```
-//! use openreadout_core::FormatReader;
-//! use openreadout_sciex::SciexWiffReader;
+//! use sage_plus_sciex::openreadout_core::FormatReader;
+//! use sage_plus_sciex::SciexWiffReader;
 //!
 //! let format = SciexWiffReader.descriptor();
-//! assert_eq!(format.id, openreadout_sciex::FORMAT_ID);
+//! assert_eq!(format.id, sage_plus_sciex::FORMAT_ID);
 //! println!("{} ({}): .{}", format.name, format.family, format.extensions.join(", ."));
 //! ```
 //!
@@ -26,8 +26,8 @@
 //! ```no_run
 //! use std::path::Path;
 //!
-//! use openreadout_core::FormatReader;
-//! use openreadout_sciex::SciexWiffReader;
+//! use sage_plus_sciex::openreadout_core::FormatReader;
+//! use sage_plus_sciex::SciexWiffReader;
 //!
 //! let mut dataset = SciexWiffReader.open(Path::new("run.wiff"))?;
 //! let info = dataset.info()?; // method, sample and scan index only
@@ -35,7 +35,7 @@
 //! println!("{} spectra, MS levels {:?}", run.scan_count, run.ms_levels);
 //! let spectrum = dataset.read_spectrum(0, 0)?;
 //! println!("MS{} at {:?} s: {} points", spectrum.ms_level, spectrum.rt_s, spectrum.mz.len());
-//! # Ok::<(), openreadout_core::Error>(())
+//! # Ok::<(), sage_plus_sciex::openreadout_core::Error>(())
 //! ```
 //!
 //! # API stability
@@ -51,14 +51,16 @@ mod assurance;
 pub mod dataset;
 #[doc(hidden)]
 pub mod layout;
+#[doc(hidden)]
+pub mod openreadout_core;
 
 use std::path::Path;
 
-use openreadout_core::cfb::CFB_MAGIC;
-use openreadout_core::model::{DetectConfidence, FormatDescriptor};
-use openreadout_core::reader::{Dataset, Detection, FormatReader, has_extension};
-use openreadout_core::source::Input;
-use openreadout_core::{Error, Result};
+use crate::openreadout_core::cfb::CFB_MAGIC;
+use crate::openreadout_core::model::{DetectConfidence, FormatDescriptor};
+use crate::openreadout_core::reader::{Dataset, Detection, FormatReader, has_extension};
+use crate::openreadout_core::source::Input;
+use crate::openreadout_core::{Error, Result};
 
 #[doc(hidden)]
 pub use dataset::{Experiment, Sample, SciexDataset, wiff_path};
@@ -83,7 +85,7 @@ fn is_scan_companion(path: &Path) -> bool {
 }
 
 impl FormatReader for SciexWiffReader {
-    fn assurance(&self) -> Option<&'static openreadout_core::assurance::AssuranceProfile> {
+    fn assurance(&self) -> Option<&'static crate::openreadout_core::assurance::AssuranceProfile> {
         Some(&assurance::SCIEX_WIFF)
     }
 

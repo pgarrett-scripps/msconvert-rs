@@ -13,8 +13,8 @@
 //! plane, or a run of planes that share stored chunks ([`Dataset::z_planes_per_chunk`]), which
 //! one handle reads in turn so that each chunk is decoded once.
 
-use crate::reader::{Dataset, PlaneIndex};
-use crate::{Plane, Result};
+use crate::openreadout_core::reader::{Dataset, PlaneIndex};
+use crate::openreadout_core::{Plane, Result};
 
 /// Opens another, independent handle on the file being read (for worker threads).
 pub type Opener<'a> = dyn Fn() -> Result<Box<dyn Dataset>> + Sync + 'a;
@@ -62,7 +62,7 @@ pub struct PlaneRequest {
     /// Pyramid level (0 = full resolution).
     pub level: u32,
     /// Only this rectangle of the plane (in the level's pixel coordinates); `None` = all.
-    pub region: Option<crate::region::Region>,
+    pub region: Option<crate::openreadout_core::region::Region>,
 }
 
 impl PlaneRequest {
@@ -134,8 +134,8 @@ mod threaded {
     use rayon::prelude::*;
 
     use super::{IN_FLIGHT_BYTES, Opener, PlaneRequest};
-    use crate::reader::Dataset;
-    use crate::{Plane, Result};
+    use crate::openreadout_core::reader::Dataset;
+    use crate::openreadout_core::{Plane, Result};
 
     enum Handle<'d> {
         Borrowed(&'d mut dyn Dataset),
@@ -259,8 +259,8 @@ mod threaded {
 mod tests {
     use super::threaded::units;
     use super::*;
-    use crate::model::{CheckReport, FileInfo, LsEntry};
-    use crate::{Error, PixelType, ProvenanceMap};
+    use crate::openreadout_core::model::{CheckReport, FileInfo, LsEntry};
+    use crate::openreadout_core::{Error, PixelType, ProvenanceMap};
 
     /// Plane (c) is filled with `c`; plane 5 fails.
     struct Fake;

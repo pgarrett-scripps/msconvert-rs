@@ -7,19 +7,19 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use openreadout_core::bytes::{le_f64, le_u32};
-use openreadout_core::cfb::Cfb;
-use openreadout_core::model::{
+use crate::openreadout_core::bytes::{le_f64, le_u32};
+use crate::openreadout_core::cfb::Cfb;
+use crate::openreadout_core::model::{
     CheckReport, FileInfo, Finding, InstrumentInfo, LsEntry, SignalChannelInfo, SpectraInfo,
     Spectrum, Table, Trace, TraceInfo,
 };
-use openreadout_core::provenance::{ProvenanceMap, Source};
-use openreadout_core::reader::{Dataset, FormatReader, PlaneIndex};
-use openreadout_core::source::{Fs, Input};
-use openreadout_core::transitions::{
+use crate::openreadout_core::provenance::{ProvenanceMap, Source};
+use crate::openreadout_core::reader::{Dataset, FormatReader, PlaneIndex};
+use crate::openreadout_core::source::{Fs, Input};
+use crate::openreadout_core::transitions::{
     Transition, transition_summary, transition_table, transition_table_info,
 };
-use openreadout_core::{Error, Plane, Result};
+use crate::openreadout_core::{Error, Plane, Result};
 use serde_json::{Value, json};
 
 use crate::layout::{
@@ -261,7 +261,7 @@ fn local_start_to_iso(secs: u32, cfb: &Cfb) -> Option<String> {
     if !(631_152_000..4_102_444_800).contains(&u64::from(secs)) {
         return None;
     }
-    let clock = openreadout_core::time::unix_to_iso8601(i64::from(secs), 0);
+    let clock = crate::openreadout_core::time::unix_to_iso8601(i64::from(secs), 0);
     let clock = clock.strip_suffix('Z').unwrap_or(&clock).to_string();
     let created = cfb
         .entries
@@ -1912,11 +1912,12 @@ impl Dataset for SciexDataset {
         &mut self,
         run: u32,
         first: u64,
-        visit: &mut dyn FnMut(openreadout_core::ScanHeader) -> bool,
+        visit: &mut dyn FnMut(crate::openreadout_core::ScanHeader) -> bool,
     ) -> Result<bool> {
         let n = self.sample(run)?.spectra.len();
         for i in first..n {
-            let h = openreadout_core::ScanHeader::from(self.spectrum_or_header(run, i, false)?);
+            let h =
+                crate::openreadout_core::ScanHeader::from(self.spectrum_or_header(run, i, false)?);
             if !visit(h) {
                 break;
             }

@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-use crate::bytes::{le_u16, le_u32, read_range, utf16le_z};
-use crate::error::{Error, Result};
+use crate::openreadout_core::bytes::{le_u16, le_u32, read_range, utf16le_z};
+use crate::openreadout_core::error::{Error, Result};
 
 /// First eight bytes of every compound file.
 pub const CFB_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -517,7 +517,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.lcd");
         std::fs::write(&path, sample()).unwrap();
-        let mut file = crate::source::SourceFile::open_local(&path).unwrap();
+        let mut file = crate::openreadout_core::source::SourceFile::open_local(&path).unwrap();
         let cfb = Cfb::open(&mut file, &path, "t").unwrap();
         let entry = cfb.stream("data").unwrap().clone();
         assert_eq!(entry.size, 600);
@@ -536,7 +536,7 @@ mod tests {
         );
         // truncated copy: the stream's second sector is gone
         std::fs::write(&path, &sample()[..2100]).unwrap();
-        let mut file = crate::source::SourceFile::open_local(&path).unwrap();
+        let mut file = crate::openreadout_core::source::SourceFile::open_local(&path).unwrap();
         let cfb = Cfb::open(&mut file, &path, "t").unwrap();
         assert!(cfb.read(&mut file, &path, &entry, u64::MAX).is_err());
     }

@@ -1,7 +1,7 @@
 //! Plane selection syntax shared by every command that reads planes: `c=0`, `z=2-5`,
 //! `t=0,3,7`, as separate arguments or combined in one (`c=0,1,z=2`).
 
-use crate::{Error, Result};
+use crate::openreadout_core::{Error, Result};
 
 /// Which (c, z, t) planes to include. Empty axis list = all.
 #[derive(Debug, Clone, Default)]

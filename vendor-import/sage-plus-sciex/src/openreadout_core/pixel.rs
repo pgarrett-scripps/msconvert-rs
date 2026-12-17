@@ -159,7 +159,7 @@ pub fn plane_bytes_checked(
     width: u32,
     height: u32,
     bytes_per_pixel: usize,
-) -> crate::Result<usize> {
+) -> crate::openreadout_core::Result<usize> {
     let n = u64::from(width)
         .checked_mul(u64::from(height))
         .and_then(|v| v.checked_mul(bytes_per_pixel as u64));
@@ -180,8 +180,8 @@ pub(crate) fn plane_too_large(
     width: u32,
     height: u32,
     bytes: u64,
-) -> crate::Error {
-    crate::Error::unsupported(
+) -> crate::openreadout_core::Error {
+    crate::openreadout_core::Error::unsupported(
         format,
         format!(
             "a {width} x {height} plane of {:.1} GiB (planes are assembled in memory; the limit is {} GiB)",

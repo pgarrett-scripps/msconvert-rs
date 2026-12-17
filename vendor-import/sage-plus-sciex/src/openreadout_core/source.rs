@@ -23,7 +23,7 @@
 //!
 //! ```
 //! use std::io::{Read, Seek, SeekFrom};
-//! use openreadout_core::source::Input;
+//! use sage_plus_sciex::openreadout_core::source::Input;
 //!
 //! let input = Input::from_bytes("sample.bin", b"0123456789".to_vec());
 //! let mut f = input.open().unwrap();
@@ -45,7 +45,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
-use crate::error::{Error, Result};
+use crate::openreadout_core::error::{Error, Result};
 
 // ---------------------------------------------------------------------------------------------
 // ByteSource

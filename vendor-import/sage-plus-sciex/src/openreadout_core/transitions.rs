@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use crate::model::{ColumnInfo, Table, TableInfo};
+use crate::openreadout_core::model::{ColumnInfo, Table, TableInfo};
 
 /// One transition: a precursor (Q1), its product (Q3) and how it was measured.
 #[derive(Debug, Clone, Default, PartialEq)]

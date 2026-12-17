@@ -2,12 +2,12 @@
 //! pair and the feature values the development corpus validates. The table between the
 //! GENERATED markers is written by `cargo xtask assurance-audit --write`.
 
-use openreadout_core::FileInfo;
-use openreadout_core::assurance::{
+use crate::openreadout_core::FileInfo;
+use crate::openreadout_core::assurance::{
     self as a, AssuranceProfile, Basis, CalibrationStatus, FeatureKind as K, Observations, Scope,
     Validated,
 };
-use openreadout_core::provenance::Confidence;
+use crate::openreadout_core::provenance::Confidence;
 
 pub(crate) static SCIEX_WIFF: AssuranceProfile = AssuranceProfile {
     format_id: "sciex-wiff",

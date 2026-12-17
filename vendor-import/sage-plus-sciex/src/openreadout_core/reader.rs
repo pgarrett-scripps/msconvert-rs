@@ -3,14 +3,14 @@
 use std::io::Read;
 use std::path::Path;
 
-use crate::error::{Error, Result};
-use crate::model::{
+use crate::openreadout_core::error::{Error, Result};
+use crate::openreadout_core::model::{
     AttachmentInfo, CheckReport, DetectConfidence, FileInfo, FormatDescriptor, LsEntry, Spectrum,
     Table, Trace,
 };
-use crate::pixel::Plane;
-use crate::provenance::ProvenanceMap;
-use crate::source::Input;
+use crate::openreadout_core::pixel::Plane;
+use crate::openreadout_core::provenance::ProvenanceMap;
+use crate::openreadout_core::source::Input;
 
 /// Result of sniffing a file's first bytes.
 #[derive(Debug, Clone)]
@@ -98,10 +98,10 @@ pub trait Dataset: MaybeSend {
         Vec::new()
     }
     /// Evidence that the file is not finished: the structures its software writes last that
-    /// are absent and the planes already complete ([`crate::live::WriteState`]). `None` for
+    /// are absent and the planes already complete ([`crate::openreadout_core::live::WriteState`]). `None` for
     /// finished files and for formats that do not know their write order (the default).
-    /// [`crate::live::assess`] turns it into `acquisition: in_progress | interrupted`.
-    fn write_state(&self) -> Option<crate::live::WriteState> {
+    /// [`crate::openreadout_core::live::assess`] turns it into `acquisition: in_progress | interrupted`.
+    fn write_state(&self) -> Option<crate::openreadout_core::live::WriteState> {
         None
     }
     /// Rows `[first_row, first_row + max_rows)` of table `index`. Formats without tables keep the default.
@@ -153,14 +153,14 @@ pub trait Dataset: MaybeSend {
     }
     /// Visit the headers of run `run`'s spectra from spectrum `first` on, in index order,
     /// without decoding any peaks (scan number, MS level, RT, polarity, precursor, isolation,
-    /// activation, filter, the file's stored TIC/base peak: [`crate::scans::ScanHeader`]).
+    /// activation, filter, the file's stored TIC/base peak: [`crate::openreadout_core::scans::ScanHeader`]).
     /// `visit` returns false to stop. `Ok(false)` (the default) means the reader has no
-    /// header-only path; [`crate::scans::visit_scans`] then decodes the spectra.
+    /// header-only path; [`crate::openreadout_core::scans::visit_scans`] then decodes the spectra.
     fn visit_scan_headers(
         &mut self,
         run: u32,
         first: u64,
-        visit: &mut dyn FnMut(crate::scans::ScanHeader) -> bool,
+        visit: &mut dyn FnMut(crate::openreadout_core::scans::ScanHeader) -> bool,
     ) -> Result<bool> {
         let _ = (run, first, visit);
         Ok(false)
@@ -190,20 +190,24 @@ pub trait Dataset: MaybeSend {
         ))
     }
     /// Read the rectangle `region` of one plane of pyramid level `level`, in that level's pixel
-    /// coordinates (see [`crate::region`]). A region outside the level is a usage error (exit
+    /// coordinates (see [`crate::openreadout_core::region`]). A region outside the level is a usage error (exit
     /// 2). Readers that store pixels in tiles, subblocks or chunks override it to decode only
     /// the tiles the region touches, which also makes regions of planes too large to assemble
-    /// whole ([`crate::pixel::MAX_PLANE_BYTES`]) readable. The default reads the whole plane at
+    /// whole ([`crate::openreadout_core::pixel::MAX_PLANE_BYTES`]) readable. The default reads the whole plane at
     /// the level and crops it.
     fn read_region(
         &mut self,
         image: u32,
         index: PlaneIndex,
         level: u32,
-        region: crate::region::Region,
+        region: crate::openreadout_core::region::Region,
     ) -> Result<Plane> {
         let plane = self.read_plane_level(image, index, level)?;
-        crate::region::crop(plane, region, &format!("image {image} level {level}"))
+        crate::openreadout_core::region::crop(
+            plane,
+            region,
+            &format!("image {image} level {level}"),
+        )
     }
     /// Which parts of one plane of level `level` (or of `region` of it) hold stored tiles, as
     /// rectangles in the coordinates of the plane [`Dataset::read_region`] returns (the
@@ -216,8 +220,8 @@ pub trait Dataset: MaybeSend {
         image: u32,
         index: PlaneIndex,
         level: u32,
-        region: Option<crate::region::Region>,
-    ) -> Result<Option<Vec<crate::region::Region>>> {
+        region: Option<crate::openreadout_core::region::Region>,
+    ) -> Result<Option<Vec<crate::openreadout_core::region::Region>>> {
         let _ = (image, index, level, region);
         Ok(None)
     }
@@ -238,7 +242,7 @@ pub trait Dataset: MaybeSend {
         image: u32,
         index: PlaneIndex,
         level: u32,
-        strips: &[crate::region::Region],
+        strips: &[crate::openreadout_core::region::Region],
         sink: &mut dyn FnMut(Plane) -> Result<()>,
     ) -> Result<()> {
         for &r in strips {
@@ -296,30 +300,30 @@ pub trait Dataset: MaybeSend {
     }
     /// Experiment facts this reader knows that the normalized model cannot carry (a Bruker NMR
     /// `title` file, an mzML `sampleList`), each value with its origin in `provenance`. They are
-    /// laid over the experiment derived from `info` ([`crate::experiment::of_dataset`]). Most
+    /// laid over the experiment derived from `info` ([`crate::openreadout_core::experiment::of_dataset`]). Most
     /// readers keep the default: everything they know is already in `info`.
-    fn experiment(&self) -> Option<crate::experiment::Experiment> {
+    fn experiment(&self) -> Option<crate::openreadout_core::experiment::Experiment> {
         None
     }
     /// The layout of a multi-well plate (high-content screening): imaged wells, the images of
     /// each, and how complete the copy on disk is. `info` reports it under `plate`. Readers
     /// of other files keep the default (none).
-    fn plate(&self) -> Option<crate::plate::PlateSummary> {
+    fn plate(&self) -> Option<crate::openreadout_core::plate::PlateSummary> {
         None
     }
     /// What the reader itself knows about this file's variant beyond `info` (structures met
     /// but not decoded, values assumed, calibrations, block types), laid over its assurance
-    /// profile's observations ([`crate::assurance::assess`]). Most readers keep the default:
+    /// profile's observations ([`crate::openreadout_core::assurance::assess`]). Most readers keep the default:
     /// their profile reads everything it needs from `info`. Wrappers forward it.
-    fn assurance_observations(&self) -> crate::assurance::Observations {
-        crate::assurance::Observations::default()
+    fn assurance_observations(&self) -> crate::openreadout_core::assurance::Observations {
+        crate::openreadout_core::assurance::Observations::default()
     }
-    /// This file's assurance ([`crate::assurance::assess_dataset`] over `info`); `None` when
+    /// This file's assurance ([`crate::openreadout_core::assurance::assess_dataset`] over `info`); `None` when
     /// `info` cannot be read. The strict-mode wrapper returns the assessment it gates on, so
     /// `check` reports it even when strict mode refuses `info`.
-    fn file_assurance(&self) -> Option<crate::assurance::Assurance> {
+    fn file_assurance(&self) -> Option<crate::openreadout_core::assurance::Assurance> {
         let info = self.info().ok()?;
-        Some(crate::assurance::assess(
+        Some(crate::openreadout_core::assurance::assess(
             &info,
             self.assurance_observations(),
             &self.provenance(),
@@ -337,11 +341,14 @@ pub trait Dataset: MaybeSend {
     /// file records). Returns `Ok(false)` when the format has no lock-mass reference (nothing
     /// changes); an error when the file names no reference m/z and none is given, or no
     /// reference scan holds the lock peak.
-    fn set_lock_mass(&mut self, reference_mz: Option<f64>) -> crate::Result<bool> {
+    fn set_lock_mass(
+        &mut self,
+        reference_mz: Option<f64>,
+    ) -> crate::openreadout_core::Result<bool> {
         let _ = reference_mz;
         Ok(false)
     }
-    /// True for the `--strict` wrapper ([`crate::strict::StrictDataset`]): outputs built from
+    /// True for the `--strict` wrapper ([`crate::openreadout_core::strict::StrictDataset`]): outputs built from
     /// it withhold the fields its assurance does not validate (`Assurance::strict_withholds`).
     fn is_strict(&self) -> bool {
         false
@@ -393,7 +400,7 @@ pub fn sum_planes_by_reading<D: Dataset + ?Sized>(
     Ok(Plane {
         width,
         height,
-        pixel_type: crate::PixelType::Float,
+        pixel_type: crate::openreadout_core::PixelType::Float,
         samples_per_pixel: 1,
         data: acc.iter().flat_map(|v| v.to_le_bytes()).collect(),
     })
@@ -545,7 +552,7 @@ pub trait FormatReader: Send + Sync {
     /// The reader's assurance profile (its crate's `src/assurance.rs`): how to fingerprint a
     /// file's variant and which variants the development corpus validates. `None` (the
     /// default) makes every file of the format `unvalidated`.
-    fn assurance(&self) -> Option<&'static crate::assurance::AssuranceProfile> {
+    fn assurance(&self) -> Option<&'static crate::openreadout_core::assurance::AssuranceProfile> {
         None
     }
 }
@@ -557,7 +564,7 @@ pub const SNIFF_LEN: usize = 64 * 1024;
 pub struct Registry {
     readers: Vec<Box<dyn FormatReader>>,
     /// `--strict`: datasets opened through this registry refuse outputs their file's
-    /// assurance does not validate ([`crate::strict`]).
+    /// assurance does not validate ([`crate::openreadout_core::strict`]).
     strict: bool,
 }
 
@@ -573,11 +580,11 @@ impl std::fmt::Debug for Registry {
 
 impl Default for Registry {
     /// An empty registry, strict when the process-wide default says so
-    /// ([`crate::assurance::default_strict`]: `--strict`, `OPENREADOUT_STRICT=1`).
+    /// ([`crate::openreadout_core::assurance::default_strict`]: `--strict`, `OPENREADOUT_STRICT=1`).
     fn default() -> Self {
         Registry {
             readers: Vec::new(),
-            strict: crate::assurance::default_strict(),
+            strict: crate::openreadout_core::assurance::default_strict(),
         }
     }
 }
@@ -591,7 +598,7 @@ impl Registry {
     /// Add a reader at the end of the detection order (and make its assurance profile known).
     pub fn register(&mut self, reader: Box<dyn FormatReader>) {
         if let Some(p) = reader.assurance() {
-            crate::assurance::register_profile(p);
+            crate::openreadout_core::assurance::register_profile(p);
         }
         self.readers.push(reader);
     }
@@ -705,7 +712,7 @@ impl Registry {
     /// In strict mode, wrap `ds` so it refuses unvalidated outputs; otherwise return it as is.
     pub fn guard(&self, ds: Box<dyn Dataset>) -> Result<Box<dyn Dataset>> {
         if self.strict {
-            crate::strict::StrictDataset::wrap(ds)
+            crate::openreadout_core::strict::StrictDataset::wrap(ds)
         } else {
             Ok(ds)
         }
@@ -764,7 +771,10 @@ fn extension_only_context(e: Error, det: &Detection) -> Error {
             offset,
         } => Error::Corrupt {
             format,
-            detail: format!("{detail} ({})", crate::error::EXTENSION_ONLY),
+            detail: format!(
+                "{detail} ({})",
+                crate::openreadout_core::error::EXTENSION_ONLY
+            ),
             offset,
         },
         Error::Unsupported {
@@ -773,10 +783,16 @@ fn extension_only_context(e: Error, det: &Detection) -> Error {
             hint,
         } => Error::Unsupported {
             format,
-            feature: format!("{feature} ({})", crate::error::EXTENSION_ONLY),
+            feature: format!(
+                "{feature} ({})",
+                crate::openreadout_core::error::EXTENSION_ONLY
+            ),
             hint: Some(match hint {
-                Some(h) => format!("{} {h}", crate::error::EXTENSION_ONLY_HINT),
-                None => crate::error::EXTENSION_ONLY_HINT.into(),
+                Some(h) => format!(
+                    "{} {h}",
+                    crate::openreadout_core::error::EXTENSION_ONLY_HINT
+                ),
+                None => crate::openreadout_core::error::EXTENSION_ONLY_HINT.into(),
             }),
         },
         other => other,
@@ -808,7 +824,7 @@ pub fn has_extension(path: &Path, exts: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::provenance::Confidence;
+    use crate::openreadout_core::provenance::Confidence;
 
     #[derive(Debug)]
     struct PathOnly;
@@ -922,7 +938,7 @@ mod tests {
 #[cfg(test)]
 mod level_tests {
     use super::*;
-    use crate::model::{CheckReport, FileInfo, LsEntry, Spectrum};
+    use crate::openreadout_core::model::{CheckReport, FileInfo, LsEntry, Spectrum};
 
     /// A run with the given MS levels; counts the spectra decoded.
     struct Run {
