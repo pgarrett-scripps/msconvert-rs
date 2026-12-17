@@ -8,7 +8,9 @@ use std::sync::Arc;
 use sage_plus_waters::openreadout_core::FormatReader;
 use sage_plus_waters::openreadout_core::reader::Dataset;
 use sage_plus_waters::openreadout_core::source::{Fs, Input, MemFs, MemSource};
-use sage_plus_waters::{WatersRawReader, decode_mass27};
+use sage_plus_waters::{
+    FLAG_LOCK_MASS_PEAK, RawPoints, WatersRawDataset, WatersRawReader, decode_mass27,
+};
 
 /// The 12-byte mass word of `m` (5-bit exponent, 27-bit mantissa with its top bit set).
 fn mass_word(m: f64) -> u32 {
@@ -242,4 +244,38 @@ fn reads_the_same_from_memory() {
     assert!(WatersRawReader.sniff_input(&[], &input).is_some());
     let mut ds = WatersRawReader.open_input(&input).unwrap();
     assert_eq!(answers(ds.as_mut()), want);
+}
+
+/// `WatersRawDataset::raw_points`: one scan's points as stored, before sorting, lock-mass
+/// correction or single-precision rounding, with the reader's calibration applied alongside
+/// and the 12-byte point flags (msconvert-rs lock-mass correction needs these).
+#[test]
+#[allow(clippy::float_cmp)]
+fn raw_points_of_a_scan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("run.raw");
+    write_raw(&dir);
+    // The lock-spray scan's single point carries the lock-mass flag (0x40 in the intensity
+    // word's exponent field).
+    let mut lock = values(&[(556.25, 100)]);
+    let w = u32::from_le_bytes(lock[0..4].try_into().unwrap()) | (0x40 << 22);
+    lock[0..4].copy_from_slice(&w.to_le_bytes());
+    std::fs::write(dir.join("_FUNC003.DAT"), lock).unwrap();
+    let ds = WatersRawDataset::open(&dir).unwrap();
+    // Function 1 (position 0), scan 1: T0 calibration m + 0.5.
+    let p: RawPoints = ds.raw_points(0, 0).unwrap();
+    assert_eq!(p.mass, [100.0, 200.0]);
+    assert_eq!(p.mz, [100.5, 200.5]);
+    assert_eq!(p.intensity, [10.0, 30.0]);
+    assert_eq!(p.flags, [0, 0]);
+    assert_eq!(ds.raw_points(0, 1).unwrap().mass, [150.0]);
+    // Function 3 (position 2), the lock-spray reference: identity calibration, flagged peak.
+    let p = ds.raw_points(2, 0).unwrap();
+    assert_eq!(p.mass, [556.25]);
+    assert_eq!(p.mz, [556.25]);
+    assert_eq!(p.intensity, [100.0]);
+    assert_eq!(p.flags, [FLAG_LOCK_MASS_PEAK]);
+    // Positions that do not exist are usage errors.
+    assert!(ds.raw_points(3, 0).is_err());
+    assert!(ds.raw_points(0, 2).is_err());
 }
