@@ -1,5 +1,7 @@
 # BAF: FT-ICR spectra have no scan window (`MW_low`/`MW_high` not used)
 
+**Status: fixed in sage-plus-baf fix/baf-ftms-scan-window 511767e (unreleased, 2026-12-17). The scan window now comes from MW_low/MW_high; TOF is unchanged.**
+
 **Crate:** openreadout-bruker-tims 0.5.0 (also 0.4.0), module `baf`
 
 **Fixture:** `CsI_Pos_0_G1_000003.d` (pwiz test corpus, `Reader_Bruker_Test.data.tar.bz2`), spectrum 1.

@@ -1,5 +1,7 @@
 # BAF: `parse_strings` stops at the first empty string and drops the acquisition software
 
+**Status: fixed in sage-plus-baf fix/baf-string-table c2f13f2 (unreleased, 2026-12-17). Apex software name "Apex Control", its version, the method and the sample are all read.**
+
 **Crate:** openreadout-bruker-tims 0.5.0 (also 0.4.0), module `baf`
 
 **Fixture:** pwiz test corpus `pwiz/data/vendor_readers/Bruker/Reader_Bruker_Test.data.tar.bz2`, member `CsI_Pos_0_G1_000003.d`
