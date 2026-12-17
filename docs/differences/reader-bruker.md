@@ -2,7 +2,7 @@
 
 Bruker timsTOF TDF and TSF input (`crates/reader-bruker`, package `msc-reader-bruker`).
 
-pwiz reads these formats through Bruker's timsdata SDK. The clone reads them with sage-plus-tdf 0.2.4 and
+pwiz reads these formats through Bruker's timsdata SDK. The clone reads them with sage-plus-tdf 0.3.0 and
 reconstructs what the SDK reports from the TDF/TSF tables and from msconvert 3.0.26121 output (no vendor
 binary or vendor API source was consulted). The pwiz glue (`Reader_Bruker`, `SpectrumList_Bruker`,
 `ChromatogramList_Bruker`) is ported line by line.
@@ -26,6 +26,18 @@ binary or vendor API source was consulted). The pwiz glue (`Reader_Bruker`, `Spe
   (Hela_QC_PASEF, 107.256 ms; ThyroglobMRM) are reported as stored. Only these combinations are accepted,
   and the zstd rule only when every frame has the same positive AccumulationTime equal to its RampTime
   (true of all three verified files); anything else fails closed with the reason.
+- **TSF profile spectra.** pwiz prefers profile data when `HasProfileSpectra=1` (all MS levels not being
+  centroided). The SDK's profile is the nonzero digitizer samples, each zero sample next to one, and the first
+  and last samples of the digitizer range (`DigitizerNumSamples`), in TOF order, m/z from the frame's TSF
+  calibration. All 51 profile spectra of the urine (50) and MALDI (1) references match point for point
+  (intensity exact, m/z within 2e-15 relative). The `getProfileDataSize` the metadata level asks for is not
+  visible in any reference; the reader gives the length of the data, so both levels agree.
+- **Truncated frames.** The pwiz copy of Hela_QC_PASEF cuts `analysis.tdf_bin` inside frame 6 (MS1, LZF,
+  `NumScans` 100): the frame declares 1697220 bytes at offset 249856 of a 400000-byte file. sage-plus-tdf's
+  `read_frame_allow_truncation` decodes its first 312 whole scans; the reference lists the first 100 (1391
+  peaks), exactly the reader's first `NumScans` scans, so the SDK reads only the scans `NumScans` covers. A
+  frame cut inside its `NumScans` scans fails closed (no reference shows what the SDK reports); a truncated
+  Zstandard frame is an error in sage-plus-tdf.
 - **Schema versions** seen with oracle output: TDF 1.0 (ThyroglobMRM), 2.0 (Hela_QC_PASEF), 3.1 (diaPASEF.d),
   3.7 (timsTOF SCP), 3.8 (timsTOF HT, Ultra 2); TSF 3.3 (urine, MALDI). A major version above 3, or a
   missing SchemaVersionMajor, fails closed.
@@ -57,8 +69,9 @@ binary or vendor API source was consulted). The pwiz glue (`Reader_Bruker`, `Spe
 | Cell | Measured difference | Cause |
 | --- | --- | --- |
 | `pwiz-bruker-diapasef::*` | 1 of 64 numbers in the `WindowGroup` text userParams differs by 1 ulp (`1.0971682470976498` vs `1.0971682470976496`, group 12, scan 488) | the SDK's last-bit arithmetic for 1/K0 is unknown; the closed form used matches 63/64 (sage-plus-tdf's form 48/64). Spectra, arrays and chromatograms match. |
-| `pwiz-bruker-pasef-6frames::*` | conversion fails at spectrum 1750 (frame 6) | the corpus copy truncates `analysis.tdf_bin`: frame 6 declares 1697220 bytes at offset 249856 of a 400000-byte file. The SDK reports its first 100 scans (1391 peaks); sage-plus-tdf rejects the frame. Spectra 0-1749 and both chromatograms match. Reported upstream. |
-| `pwiz-bruker-tsf-urine-neg::*`, `pwiz-bruker-tsf-maldi::*` | fails closed (exit 1) | both have profile spectra (`HasProfileSpectra=1`), which pwiz prefers; sage-plus-tdf 0.2.4 reads TSF line spectra only. Line spectra through `spectrum_centroided` pass a full `diff_spectrum_list` (metadata and arrays) against the pwiz `peakPicking vendor` references for urine MS1 and MS2 (test `tsf_line_spectra`); with the peakPicking wiring the TSF cells would need only that path. Reported upstream. |
+
+The pasef-6frames, TSF urine and TSF MALDI cells (all six cell kinds each) are tier A or B since sage-plus-tdf
+0.3.0 (parity run of 2026-12-17, `~/.cache/msconvert-rs/e2e-tdf03`).
 
 All local timsTOF cells (HT, Ultra 2, SCP; default and `--32 --zlib --noindex` on the first 50000 spectra,
 and full `--combineIonMobilitySpectra`) are tier A. Under `msdiff --strict` the combined cells still differ
@@ -76,6 +89,9 @@ is worse, so the SDK does not compute the closed form exactly.
 - MS/MS frames without the isolation their type implies: MsMsType 8 without PasefFrameMsMsInfo rows,
   MsMsType 9 without DiaFrameMsMsInfo, MsMsType 2 (TDF or TSF) without a FrameMsMsInfo row. No oracle shows
   what the SDK reports for them, so they are refused rather than dropped or written without a precursor.
+- TSF profile spectra with no nonzero sample (the SDK may return the two edge samples or nothing, and pwiz
+  would then fall back to the line spectrum), and frames whose `NumScans` scans reach past the end of
+  `analysis.tdf_bin`.
 - TSF with MsMsType other than 0/2, or with neither HasLineSpectra nor HasProfileSpectra set.
 - A diaPASEF window table with more than one TimsCalibration row (the table uses one calibration).
 - Overlapping isolation windows within a frame, TDF MsMsType other than 0/2/8/9, InstrumentFamily other than 9,

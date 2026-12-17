@@ -306,7 +306,7 @@ fn vendor_spectrum(list: &SpectrumListBruker, index: usize) -> Result<VendorSpec
                 ms_level: f.ms_level,
                 retention_time: f.info.retention_time_seconds,
                 scan_range,
-                polarity: polarity(f.info.polarity.as_deref()),
+                polarity: polarity(f.info.polarity),
                 tic: f.info.summed_intensities.unwrap_or(0) as f64,
                 bpi: f.info.max_intensity.unwrap_or(0) as f64,
                 one_over_k0,
@@ -322,7 +322,7 @@ fn vendor_spectrum(list: &SpectrumListBruker, index: usize) -> Result<VendorSpec
                 ms_level: i32::from(f.ms_level()),
                 retention_time: f.retention_time_seconds,
                 scan_range,
-                polarity: polarity(f.polarity.as_deref()),
+                polarity: polarity(f.polarity),
                 tic: f.summed_intensities.unwrap_or(0.0),
                 bpi: f.max_intensity.unwrap_or(0.0),
                 one_over_k0: 0.0,
@@ -334,33 +334,42 @@ fn vendor_spectrum(list: &SpectrumListBruker, index: usize) -> Result<VendorSpec
     }
 }
 
-fn polarity(p: Option<&str>) -> Option<bool> {
+/// `Frames.Polarity`: `+`/`-` set the scan polarity; anything else (NULL, no column, other
+/// text, all `Polarity::Unknown` since sage-plus-tdf 0.3.0) writes none, as pwiz does.
+fn polarity(p: sage_plus_tdf::Polarity) -> Option<bool> {
     match p {
-        Some("+") => Some(true),
-        Some("-") => Some(false),
-        _ => None,
+        sage_plus_tdf::Polarity::Positive => Some(true),
+        sage_plus_tdf::Polarity::Negative => Some(false),
+        sage_plus_tdf::Polarity::Unknown => None,
     }
 }
 
-/// Profile data (`getProfileData`): TDF has none; TSF profile spectra are not readable with
-/// sage-plus-tdf 0.2.4, so a TSF acquisition that has them fails closed. Returns whether
-/// profile data was produced.
+/// Profile data (`getProfileData`): TDF has none; TSF acquisitions with `HasProfileSpectra=1`
+/// read the frame's profile spectrum (see `Tsf::profile_spectrum`). Returns whether profile data
+/// was produced.
 fn profile_data(
     list: &SpectrumListBruker,
     index: usize,
-    _mz: &mut Vec<f64>,
-    _intensity: &mut Vec<f64>,
+    mz: &mut Vec<f64>,
+    intensity: &mut Vec<f64>,
 ) -> Result<bool> {
-    Ok(profile_size(list, index)?.is_some_and(|n| n > 0))
+    match &list.data.backend {
+        Backend::Tsf(t) if t.has_profile => {
+            let (m, i) = t.profile_spectrum(t.spectra[index])?;
+            *mz = m;
+            *intensity = i;
+            Ok(!mz.is_empty())
+        }
+        _ => Ok(false),
+    }
 }
 
-fn profile_size(list: &SpectrumListBruker, _index: usize) -> Result<Option<usize>> {
+/// `getProfileDataSize`. The SDK's own count is not observable in any reference (msconvert writes
+/// full data); this is the length `getProfileData` gives, so metadata and data agree.
+fn profile_size(list: &SpectrumListBruker, index: usize) -> Result<Option<usize>> {
     match &list.data.backend {
-        Backend::Tdf(_) => Ok(None),
-        Backend::Tsf(t) if t.has_profile => Err(Error::Unsupported(
-            "[Reader_Bruker] TSF profile spectra (HasProfileSpectra=1) cannot be read: the open TSF reader (sage-plus-tdf 0.2.4) decodes line spectra only. Use --filter \"peakPicking vendor\" to convert the line spectra instead".into(),
-        )),
-        Backend::Tsf(_) => Ok(None),
+        Backend::Tsf(t) if t.has_profile => Ok(Some(t.profile_spectrum(t.spectra[index])?.0.len())),
+        _ => Ok(None),
     }
 }
 
