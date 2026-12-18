@@ -7,7 +7,6 @@
 
 use crate::detail::{
     InstrumentModelType, IonizationType, MassAnalyzerType, PolarityType, ScanType, activation,
-    is_ft_icr_family, is_lcq_family, parse_instrument_model_type,
 };
 use msc_io::{Error, Result};
 use rawbridge_thermo::scan_event::ScanEvent;
@@ -128,18 +127,12 @@ impl RawFile {
         }
         let instrument_data = read_inst_id(&mut f, own + RUN_HEADER_SIZE_V64)?;
         let controllers = read_controller_table(&mut f, &raw)?;
-        // pwiz RawFile.cpp (ed8dc8a): "HACK: disambiguate LTQ Velos/Orbitrap Velos, and
-        // LTQ/LTQ-FT" parses the InstID name in place of these two model strings. pwiz's second
-        // hack (an "LTQ Orbitrap" model with an empty name takes "Model" from the tune data, for
-        // some broken Exactive files) is not ported: this reader does not read tune data.
-        let model_string = match instrument_data.model.as_str() {
-            "LTQ Velos" | "LTQ" => instrument_data.name.as_str(),
-            m => m,
-        };
-        let mut model = parse_instrument_model_type(model_string);
-        if model == InstrumentModelType::Unknown {
-            model = parse_instrument_model_type(&instrument_data.name);
-        }
+        // pwiz's model detection (the LTQ Velos / LTQ name hack included), shared with the
+        // rawbridge spectra API.
+        let model = rawbridge_thermo::pwiz::instrument_model_type(
+            &instrument_data.name,
+            &instrument_data.model,
+        );
         Ok(RawFile {
             raw,
             path: path.to_path_buf(),
@@ -267,22 +260,7 @@ impl RawFile {
 
     /// The analyzer of a scan as pwiz's vendor API reports it.
     pub fn mass_analyzer(&self, event: &ScanEvent) -> MassAnalyzerType {
-        use rawbridge_thermo::Analyzer as A;
-        match event.preamble.analyzer() {
-            Some(A::ITMS) if is_lcq_family(self.model) => MassAnalyzerType::QuadrupoleIonTrap,
-            Some(A::ITMS) => MassAnalyzerType::LinearIonTrap,
-            Some(A::FTMS) if is_ft_icr_family(self.model) => MassAnalyzerType::Fticr,
-            Some(A::FTMS) => MassAnalyzerType::Orbitrap,
-            Some(A::TQMS) => MassAnalyzerType::TripleQuadrupole,
-            Some(A::SQMS) => MassAnalyzerType::SingleQuadrupole,
-            Some(A::TOFMS) => MassAnalyzerType::Tof,
-            Some(A::Sector) => MassAnalyzerType::MagneticSector,
-            // Code 7, the Orbitrap Astral's analyzer (pwiz reports ASTMS, MS:1003379).
-            Some(A::ASTMS) => MassAnalyzerType::Astral,
-            // A code sage-plus-raw names after 0.3.0 is refused by `check_named_codes`
-            // before any scan metadata is built.
-            None | Some(_) => MassAnalyzerType::Unknown,
-        }
+        rawbridge_thermo::pwiz::mass_analyzer_type(event.preamble.analyzer(), self.model)
     }
 
     /// pwiz `getMassList(scan, "", Cutoff_None, 0, 0, centroid)`: the scan's peaks.

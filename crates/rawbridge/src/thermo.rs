@@ -4,7 +4,7 @@
 //! thread borrows its own file handle from a small pool, so `get` takes `&self` and the run is
 //! `Send + Sync` without a lock around the decoding.
 
-use crate::spectrum::{Dissociation, Polarity, Precursor, Spectrum};
+use crate::spectrum::{Dissociation, MassAnalyzer, Polarity, Precursor, Spectrum};
 use crate::{Backend, Error, ErrorKind, Result, ThermoSettings};
 use rawbridge_thermo::{
     OpenOptions, PrecursorInfo, RawFileReader, ScanMetadata, ScanMode, scan_metadata,
@@ -25,6 +25,10 @@ pub(crate) struct ThermoBackend {
     /// Scans in the file, by type, and the SIM scans left out.
     by_type: std::collections::BTreeMap<String, usize>,
     sim_left_out: usize,
+    /// The instrument model as pwiz parses it, and the last analyzer of each instrument
+    /// configuration msconvert writes for it (for `Spectrum::mass_analyzer`).
+    pwiz_model: rawbridge_thermo::pwiz::InstrumentModelType,
+    configured_analyzers: Vec<rawbridge_thermo::pwiz::MassAnalyzerType>,
     /// msconvert-rs's Thermo spectrum list, for `precursors = "msconvert"`.
     #[cfg(feature = "thermo-msconvert")]
     msconvert: Option<msc_model::SpectrumListPtr>,
@@ -81,6 +85,13 @@ impl ThermoBackend {
         };
         #[cfg(not(feature = "thermo-msconvert"))]
         let _: Option<()> = msconvert;
+        let pwiz_model = raw.pwiz_instrument_model();
+        let first_analyzer = rawbridge_thermo::pwiz::mass_analyzer_type(
+            raw.scan_events.first().and_then(|e| e.preamble.analyzer()),
+            pwiz_model,
+        );
+        let configured_analyzers =
+            rawbridge_thermo::pwiz::configured_analyzers(pwiz_model, first_analyzer);
         Ok(ThermoBackend {
             path: path.to_path_buf(),
             raw,
@@ -89,9 +100,33 @@ impl ThermoBackend {
             scans,
             by_type,
             sim_left_out,
+            pwiz_model,
+            configured_analyzers,
             #[cfg(feature = "thermo-msconvert")]
             msconvert,
         })
+    }
+
+    /// The analyzer msconvert writes for spectrum `index`: the scan event's analyzer as pwiz
+    /// translates it, when one of the run's instrument configurations ends in it
+    /// (`rawbridge_thermo::pwiz`, shared with msconvert-rs's Thermo adapter).
+    fn mass_analyzer(&self, index: usize) -> Option<MassAnalyzer> {
+        use rawbridge_thermo::pwiz::{self, MassAnalyzerType as T};
+        let event = self.raw.scan_events.get(*self.scans.get(index)? as usize)?;
+        let scan = pwiz::mass_analyzer_type(event.preamble.analyzer(), self.pwiz_model);
+        Some(
+            match pwiz::scan_configuration_analyzer(scan, &self.configured_analyzers) {
+                T::Orbitrap => MassAnalyzer::Orbitrap,
+                T::Fticr => MassAnalyzer::Fticr,
+                T::Tof => MassAnalyzer::Tof,
+                T::Astral => MassAnalyzer::Astral,
+                T::LinearIonTrap => MassAnalyzer::RadialEjectionLinearIonTrap,
+                T::QuadrupoleIonTrap => MassAnalyzer::QuadrupoleIonTrap,
+                T::SingleQuadrupole | T::TripleQuadrupole => MassAnalyzer::Quadrupole,
+                T::MagneticSector => MassAnalyzer::MagneticSector,
+                T::Unknown => return None,
+            },
+        )
     }
 
     fn take_handle(&self) -> Result<BufReader<File>> {
@@ -191,6 +226,7 @@ impl Backend for ThermoBackend {
         #[allow(unused_mut)]
         let (mut s, dropped) = self.read(index, peaks)?;
         s.index = index;
+        s.mass_analyzer = self.mass_analyzer(index);
         #[cfg(feature = "thermo-msconvert")]
         if let Some(list) = &self.msconvert {
             // By native id: msconvert leaves SIM scans out, so its indices can differ. A scan
@@ -278,6 +314,7 @@ fn from_metadata(m: &ScanMetadata, mode: Option<ScanMode>) -> Spectrum {
         base_peak_intensity: Some(m.base_peak_intensity),
         scan_window: (m.high_mz > 0.0).then_some((m.low_mz, m.high_mz)),
         filter_string: m.filter.clone(),
+        mass_analyzer: None,
         precursors: m
             .precursor
             .as_ref()

@@ -69,6 +69,121 @@ pub enum Dissociation {
     Other(String),
 }
 
+/// The mass analyzer that recorded a spectrum: the last analyzer of the spectrum's instrument
+/// configuration (the one msconvert writes as the scan's `instrumentConfigurationRef`), so a
+/// Q-TOF scan is [`Tof`](Self::Tof), an Orbitrap Fusion ITMS scan an ion trap and its FTMS scan
+/// [`Orbitrap`](Self::Orbitrap). Each value is a PSI-MS mass analyzer type term
+/// ([`accession`](Self::accession), [`name`](Self::name)).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MassAnalyzer {
+    /// MS:1000484 orbitrap.
+    Orbitrap,
+    /// MS:1000079 fourier transform ion cyclotron resonance (FT-ICR).
+    Fticr,
+    /// MS:1000084 time-of-flight.
+    Tof,
+    /// MS:1003379 asymmetric track lossless time-of-flight analyzer (Thermo Astral).
+    Astral,
+    /// MS:1000081 quadrupole.
+    Quadrupole,
+    /// MS:1000082 quadrupole ion trap (3D ion trap).
+    QuadrupoleIonTrap,
+    /// MS:1000083 radial ejection linear ion trap (Thermo LTQ, ITMS scans).
+    RadialEjectionLinearIonTrap,
+    /// MS:1000078 axial ejection linear ion trap (SCIEX QTRAP).
+    AxialEjectionLinearIonTrap,
+    /// MS:1000291 linear ion trap.
+    LinearIonTrap,
+    /// MS:1000264 ion trap.
+    IonTrap,
+    /// MS:1000080 magnetic sector.
+    MagneticSector,
+    /// Another PSI-MS mass analyzer type term.
+    Other {
+        /// Its accession, e.g. `MS:1000288`.
+        accession: String,
+        /// Its name, e.g. `cyclotron`.
+        name: String,
+    },
+}
+
+impl MassAnalyzer {
+    /// Every variant but `Other`.
+    const KNOWN: [MassAnalyzer; 11] = [
+        MassAnalyzer::Orbitrap,
+        MassAnalyzer::Fticr,
+        MassAnalyzer::Tof,
+        MassAnalyzer::Astral,
+        MassAnalyzer::Quadrupole,
+        MassAnalyzer::QuadrupoleIonTrap,
+        MassAnalyzer::RadialEjectionLinearIonTrap,
+        MassAnalyzer::AxialEjectionLinearIonTrap,
+        MassAnalyzer::LinearIonTrap,
+        MassAnalyzer::IonTrap,
+        MassAnalyzer::MagneticSector,
+    ];
+
+    /// The analyzer for a PSI-MS accession (`name` is kept for an accession without a variant).
+    pub fn from_accession(accession: &str, name: &str) -> MassAnalyzer {
+        Self::KNOWN
+            .into_iter()
+            .find(|m| m.accession() == accession)
+            .unwrap_or_else(|| MassAnalyzer::Other {
+                accession: accession.to_string(),
+                name: name.to_string(),
+            })
+    }
+
+    /// PSI-MS accession, e.g. `MS:1000484`.
+    pub fn accession(&self) -> &str {
+        match self {
+            MassAnalyzer::Orbitrap => "MS:1000484",
+            MassAnalyzer::Fticr => "MS:1000079",
+            MassAnalyzer::Tof => "MS:1000084",
+            MassAnalyzer::Astral => "MS:1003379",
+            MassAnalyzer::Quadrupole => "MS:1000081",
+            MassAnalyzer::QuadrupoleIonTrap => "MS:1000082",
+            MassAnalyzer::RadialEjectionLinearIonTrap => "MS:1000083",
+            MassAnalyzer::AxialEjectionLinearIonTrap => "MS:1000078",
+            MassAnalyzer::LinearIonTrap => "MS:1000291",
+            MassAnalyzer::IonTrap => "MS:1000264",
+            MassAnalyzer::MagneticSector => "MS:1000080",
+            MassAnalyzer::Other { accession, .. } => accession,
+        }
+    }
+
+    /// PSI-MS term name, e.g. `orbitrap`.
+    pub fn name(&self) -> &str {
+        match self {
+            MassAnalyzer::Orbitrap => "orbitrap",
+            MassAnalyzer::Fticr => "fourier transform ion cyclotron resonance",
+            MassAnalyzer::Tof => "time-of-flight",
+            MassAnalyzer::Astral => "asymmetric track lossless time-of-flight analyzer",
+            MassAnalyzer::Quadrupole => "quadrupole",
+            MassAnalyzer::QuadrupoleIonTrap => "quadrupole ion trap",
+            MassAnalyzer::RadialEjectionLinearIonTrap => "radial ejection linear ion trap",
+            MassAnalyzer::AxialEjectionLinearIonTrap => "axial ejection linear ion trap",
+            MassAnalyzer::LinearIonTrap => "linear ion trap",
+            MassAnalyzer::IonTrap => "ion trap",
+            MassAnalyzer::MagneticSector => "magnetic sector",
+            MassAnalyzer::Other { name, .. } => name,
+        }
+    }
+
+    /// True for the ion traps (3D, linear and the generic term); not the Orbitrap or FT-ICR.
+    pub fn is_ion_trap(&self) -> bool {
+        matches!(
+            self,
+            MassAnalyzer::QuadrupoleIonTrap
+                | MassAnalyzer::RadialEjectionLinearIonTrap
+                | MassAnalyzer::AxialEjectionLinearIonTrap
+                | MassAnalyzer::LinearIonTrap
+                | MassAnalyzer::IonTrap
+        )
+    }
+}
+
 /// One precursor of an MSn spectrum.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Precursor {
@@ -136,6 +251,9 @@ pub struct Spectrum {
     pub scan_window: Option<(f64, f64)>,
     /// Thermo filter string (or another vendor's scan description), when the file has one.
     pub filter_string: Option<String>,
+    /// The mass analyzer that recorded the spectrum, as msconvert reports it; `None` when the
+    /// file does not say (no instrument configuration, or one without an analyzer).
+    pub mass_analyzer: Option<MassAnalyzer>,
     /// Precursors, empty for MS1.
     pub precursors: Vec<Precursor>,
     /// True when the peaks were deliberately not decoded (see the vendor settings); the

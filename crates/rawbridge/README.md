@@ -54,8 +54,23 @@ Every call takes `&self`: share one `Run` across threads (`Arc<Run>` or scoped t
 | `scan_ion_mobility` | `Option<IonMobility>` | the scan's own mobility (one IMS scan) |
 | `faims_cv`, `injection_time_ms`, `tic`, `base_peak_mz`, `base_peak_intensity` | `Option<f64>` | FAIMS CV in volts, injection time in ms |
 | `scan_window`, `filter_string` | `Option<(f64, f64)>`, `Option<String>` | Thermo filter string when present |
+| `mass_analyzer` | `Option<MassAnalyzer>` | the analyzer that recorded the spectrum, as msconvert reports it (below); `None` when the file does not say |
 | `precursors` | `Vec<Precursor>` | selected m/z, isolation target and lower/upper offsets, charge, intensity, ion mobility, activation (`Vec<Dissociation>`), collision energy (NCE flag), precursor scan id |
 | `metadata_only` | `bool` | peaks deliberately not decoded (`get_metadata`, Thermo `decode_ms1 = false`) |
+
+`MassAnalyzer` is a PSI-MS mass analyzer type with `accession()` and `name()`: `Orbitrap`
+(MS:1000484), `Fticr` (MS:1000079), `Tof` (MS:1000084), `Astral` (MS:1003379), `Quadrupole`
+(MS:1000081), `QuadrupoleIonTrap` (MS:1000082), `RadialEjectionLinearIonTrap` (MS:1000083),
+`AxialEjectionLinearIonTrap` (MS:1000078), `LinearIonTrap` (MS:1000291), `IonTrap`
+(MS:1000264), `MagneticSector` (MS:1000080), `Other { accession, name }`; `is_ion_trap()`. It
+is the last analyzer of the instrument configuration msconvert assigns the scan (its
+`instrumentConfigurationRef`), so a Q-TOF scan is `Tof`, and on an Orbitrap Fusion an FTMS scan
+is `Orbitrap` and an ITMS scan `RadialEjectionLinearIonTrap`. Thermo follows ProteoWizard
+exactly, through `rawbridge_thermo::pwiz` (shared with msconvert-rs's Thermo adapter): the
+model comes from the InstID block, and a file whose model pwiz does not recognise (anonymised
+files) gets FT-ICR for FTMS scans and a single configuration from the first scan's analyzer,
+so later scans of another analyzer have none. Waters: always `None` (pwiz's Waters
+configuration has no components).
 
 Errors are one `thiserror` enum, `Error`, that fails closed and names the path: `Io`,
 `UnknownFormat`, `FeatureDisabled` (names the cargo feature to enable), `Unsupported`, `Reader`,

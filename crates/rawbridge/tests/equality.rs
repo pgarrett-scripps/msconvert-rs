@@ -181,6 +181,12 @@ fn difference(a: &Spectrum, b: &Spectrum) -> Option<String> {
             ));
         }
     }
+    if a.mass_analyzer != b.mass_analyzer {
+        return Some(format!(
+            "mass analyzer {:?} vs {:?}",
+            a.mass_analyzer, b.mass_analyzer
+        ));
+    }
     if a.precursors.len() != b.precursors.len() {
         return Some(format!(
             "{} vs {} precursors",
@@ -986,4 +992,245 @@ fn peak_picking_equals_pwiz_oracle() {
             direct.len()
         );
     }
+}
+
+/// The PSI-MS names of the analyzers a run reports ("none" for `None`), sorted.
+fn analyzer_names(run: &rawbridge::Run) -> Vec<String> {
+    let mut names: Vec<String> = run
+        .spectra()
+        .map(|s| {
+            s.unwrap()
+                .mass_analyzer
+                .map_or_else(|| "none".to_string(), |m| m.name().to_string())
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Every spectrum of ProteoWizard's own reference mzML of a fixture (real msconvert output, a
+/// subset of the spectra) has the analyzer rawbridge reports for the spectrum with that native
+/// id. Returns how many were compared.
+fn assert_analyzer_matches_reference(run: &rawbridge::Run, reference: &Path) -> usize {
+    let by_id: std::collections::HashMap<String, Option<rawbridge::MassAnalyzer>> = run
+        .spectra()
+        .map(Result::unwrap)
+        .map(|s| (s.native_id, s.mass_analyzer))
+        .collect();
+    let reference_run = rawbridge::open(reference).unwrap();
+    let mut compared = 0;
+    for s in reference_run.spectra().map(Result::unwrap) {
+        if let Some(got) = by_id.get(&s.native_id) {
+            assert_eq!(
+                got.as_ref().map(rawbridge::MassAnalyzer::accession),
+                s.mass_analyzer
+                    .as_ref()
+                    .map(rawbridge::MassAnalyzer::accession),
+                "{}: {}",
+                reference.display(),
+                s.native_id
+            );
+            compared += 1;
+        }
+    }
+    compared
+}
+
+/// `Spectrum::mass_analyzer` per vendor: the last analyzer of the instrument configuration
+/// msconvert assigns each scan. Pinned per fixture, and checked against ProteoWizard's reference
+/// mzML where the fixture has one (the `*_equals_msconvert` tests check it against msconvert-rs's
+/// mzML for every spectrum).
+#[cfg(all(
+    feature = "thermo",
+    feature = "bruker",
+    feature = "waters",
+    feature = "sciex",
+    feature = "agilent",
+    feature = "shimadzu",
+    feature = "mzml"
+))]
+#[test]
+fn mass_analyzer_per_vendor() {
+    use rawbridge::MassAnalyzer;
+    let profile = Settings {
+        thermo: rawbridge::ThermoSettings {
+            centroid: false,
+            ..Default::default()
+        },
+        ..Settings::default()
+    };
+    // Sample 4 of 10 (En_04), the sample pwiz's srmSpectra reference mzML is of.
+    let srm = Settings {
+        sciex: rawbridge::SciexSettings {
+            srm_as_spectra: true,
+            sample: 3,
+            ..Default::default()
+        },
+        ..Settings::default()
+    };
+    let per_scan = Settings {
+        bruker: rawbridge::BrukerSettings {
+            combine_ion_mobility_spectra: false,
+            ..Default::default()
+        },
+        ..Settings::default()
+    };
+    let ft_icr = MassAnalyzer::Fticr.name();
+    let lit = MassAnalyzer::RadialEjectionLinearIonTrap.name();
+    // (vendor, fixture, pwiz reference mzML, settings, analyzers reported)
+    let cases: &[(&str, &str, &str, &Settings, &[&str])] = &[
+        // Anonymised Orbitrap files: pwiz parses no model from InstID, so FTMS scans get an
+        // FT-ICR configuration (pwiz's rule for an unknown model) and msconvert writes FT-ICR.
+        (
+            "Thermo",
+            "BSA-FT-HCD.raw",
+            "BSA-FT-HCD.mzML",
+            &profile,
+            &[ft_icr],
+        ),
+        (
+            "Thermo",
+            "BSA-FT-ETD.raw",
+            "BSA-FT-ETD.mzML",
+            &profile,
+            &[ft_icr],
+        ),
+        (
+            "Thermo",
+            "FT-HCD-MSX.raw",
+            "FT-HCD-MSX.mzML",
+            &profile,
+            &[ft_icr],
+        ),
+        (
+            "Thermo",
+            "IsolationMzOffset-ReportedMassOffset.raw",
+            "IsolationMzOffset-ReportedMassOffset.mzML",
+            &profile,
+            &[ft_icr],
+        ),
+        (
+            "Thermo",
+            "090701-LTQVelos-unittest-01.raw",
+            "090701-LTQVelos-unittest-01.mzML",
+            &profile,
+            &[lit],
+        ),
+        // Unknown model, every scan ITMS: one ion-trap configuration from the first scan.
+        (
+            "Thermo",
+            "IT-HCD-SPS.raw",
+            "IT-HCD-SPS.mzML",
+            &profile,
+            &[lit],
+        ),
+        (
+            "Thermo",
+            "source_cid_test_3scans.raw",
+            "source_cid_test_3scans.mzML",
+            &profile,
+            &[lit],
+        ),
+        // Per TIMS scan, the view pwiz's plain reference mzML has.
+        (
+            "Bruker",
+            "Hela_QC_PASEF_Slot1-first-6-frames.d",
+            "Hela_QC_PASEF_Slot1-first-6-frames.mzML",
+            &per_scan,
+            &["time-of-flight"],
+        ),
+        (
+            "Bruker",
+            "CsI_Pos_0_G1_000003.d",
+            "CsI_Pos_0_G1_000003.mzML",
+            &Settings::default(),
+            &[ft_icr],
+        ),
+        // pwiz's Waters configuration has no components: msconvert names no analyzer.
+        (
+            "Waters",
+            "MSe_Short.raw",
+            "MSe_Short.mzML",
+            &Settings::default(),
+            &["none"],
+        ),
+        // 4000 QTRAP: pwiz writes one configuration (quadrupole, quadrupole, axial ejection
+        // linear ion trap) for every scan, MRM included, so its last analyzer is the trap.
+        (
+            "ABI",
+            "Enolase_repeats_AQv1.4.2.wiff",
+            "Enolase_repeats_AQv1.4.2-20070918_En_04-srmSpectra.mzML",
+            &srm,
+            &[MassAnalyzer::AxialEjectionLinearIonTrap.name()],
+        ),
+        (
+            "Agilent",
+            "RS080806_APCI_PIscan_CE35.d",
+            "RS080806_APCI_PIscan_CE35.mzML",
+            &Settings::default(),
+            &["quadrupole"],
+        ),
+        (
+            "Shimadzu",
+            "10nmol_Negative_MS_ID_ON_055.lcd",
+            "10nmol_Negative_MS_ID_ON_055.mzML",
+            &Settings::default(),
+            &["time-of-flight"],
+        ),
+    ];
+    for &(vendor, name, reference, settings, want) in cases {
+        let Some(path) = fixture(vendor, name) else {
+            continue;
+        };
+        let run = rawbridge::open_with(&path, settings).unwrap();
+        assert_eq!(analyzer_names(&run), want, "{name}");
+        if let Some(reference) = fixture(vendor, reference) {
+            let n = assert_analyzer_matches_reference(&run, &reference);
+            assert!(
+                n > 0,
+                "{name}: no spectrum of {} matched",
+                reference.display()
+            );
+            eprintln!("{name}: analyzers {want:?}; {n} spectra match pwiz's reference mzML");
+        }
+    }
+    // mzML input: the analyzer comes from the scan's instrumentConfigurationRef.
+    if let Some(path) = fixture("Thermo", "090701-LTQVelos-unittest-01.mzML") {
+        assert_eq!(analyzer_names(&rawbridge::open(&path).unwrap()), [lit]);
+    }
+}
+
+/// The analyzer terms rawbridge names are the PSI-MS terms msconvert-rs's CV has.
+#[cfg(feature = "msc")]
+#[test]
+fn mass_analyzer_terms_are_psi_ms() {
+    use rawbridge::MassAnalyzer as M;
+    for m in [
+        M::Orbitrap,
+        M::Fticr,
+        M::Tof,
+        M::Astral,
+        M::Quadrupole,
+        M::QuadrupoleIonTrap,
+        M::RadialEjectionLinearIonTrap,
+        M::AxialEjectionLinearIonTrap,
+        M::LinearIonTrap,
+        M::IonTrap,
+        M::MagneticSector,
+    ] {
+        let info = msc_model::cv_term_info_by_id(m.accession()).unwrap();
+        assert_eq!((info.id, info.name), (m.accession(), m.name()), "{m:?}");
+        assert!(
+            msc_model::cv_is_a(info.cvid, msc_model::MS_mass_analyzer_type),
+            "{m:?}"
+        );
+        assert_eq!(M::from_accession(m.accession(), "x"), m);
+    }
+    let other = M::from_accession("MS:1000288", "cyclotron");
+    assert_eq!(
+        (other.accession(), other.name()),
+        ("MS:1000288", "cyclotron")
+    );
+    assert!(M::RadialEjectionLinearIonTrap.is_ion_trap() && !M::Orbitrap.is_ion_trap());
 }

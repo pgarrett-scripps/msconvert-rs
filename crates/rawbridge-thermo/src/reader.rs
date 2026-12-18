@@ -247,6 +247,9 @@ pub struct RawFileReader {
     /// metadata region (e.g. `"Orbitrap Fusion Lumos"`). `None` means only
     /// the coarse family could be inferred.
     pub instrument_model: Option<&'static str>,
+    /// The InstID block's model strings, most specific first: `[model, name]` (empty when the
+    /// block was not read, before file version 57). See [`Self::pwiz_instrument_model`].
+    pub inst_id_models: Vec<String>,
     /// For SRM (flat-peak) files: maps scan_event index → Q1 precursor mass (m/z).
     ///
     /// Populated at open time by scanning the method/transition table stored
@@ -509,6 +512,13 @@ impl OpenOptions {
 }
 
 impl RawFileReader {
+    /// The instrument model type ProteoWizard parses from the InstID block (see
+    /// [`crate::pwiz::instrument_model_type`]).
+    pub fn pwiz_instrument_model(&self) -> crate::pwiz::InstrumentModelType {
+        let get = |i: usize| self.inst_id_models.get(i).map_or("", String::as_str);
+        crate::pwiz::instrument_model_type(get(1), get(0))
+    }
+
     /// Open and parse a RAW file from a reader, keeping neither per-scan
     /// record stream ([`OpenOptions::default`]): spectra, their metadata and
     /// their filter strings, without the trailer and instrument-log records.
@@ -1016,6 +1026,7 @@ impl RawFileReader {
             scan_format,
             device_family,
             instrument_model,
+            inst_id_models,
             srm_q1_by_event,
             srm_q3_windows,
             srm_ce_by_event,

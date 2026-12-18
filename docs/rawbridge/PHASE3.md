@@ -24,7 +24,7 @@ pub mod bruker { pub use rawbridge_bruker::tdf::*; pub fn open_tdf(path) -> Resu
 `Spectrum`: index, native_id, ms_level, rt (seconds), polarity, centroided, mz `Vec<f64>`,
 intensity `Vec<f32>`, ion_mobility (per-peak, with unit: 1/K0 V·s/cm² or drift time ms),
 scan_ion_mobility, faims_cv, injection_time_ms, tic, base peak m/z and intensity, scan_window,
-filter_string, precursors (selected m/z, isolation target and lower/upper offsets, charge,
+filter_string, mass_analyzer, precursors (selected m/z, isolation target and lower/upper offsets, charge,
 intensity, ion mobility, activation, collision energy, precursor scan id), metadata_only.
 
 Settings: `Settings { thermo, bruker, waters, sciex, agilent, shimadzu }`, serde with defaults.
@@ -102,6 +102,25 @@ bit-identical (`docs/differences/reader-waters.md`; 184,456 of 525,857 points di
 99 of 400 spectra pick differently (a peak more, fewer or at a neighbouring point) with CWT (vs pwiz's reference
 HDDDA_Short_noLM-centroid-cwt.mzML, pinned in the test) and 114 of 400 with local maximum (vs a
 fresh oracle run, not cached). Non-IMS Waters m/z are bit-identical, and so are their picks.
+
+`Spectrum::mass_analyzer` (added on `rb/analyzer`): the last analyzer of the scan's instrument
+configuration, compared in every row above (msconvert-rs's mzML) and, in `mass_analyzer_per_vendor`,
+pinned per fixture and checked against ProteoWizard's own reference mzML by native id:
+
+| Fixture | Analyzer |
+|---|---|
+| BSA-FT-HCD, BSA-FT-ETD, FT-HCD-MSX, IsolationMzOffset-ReportedMassOffset (anonymised, no model) | FT-ICR (pwiz: FTMS on an unknown model) |
+| 090701-LTQVelos-unittest-01, source_cid_test_3scans (Stellar) | radial ejection linear ion trap |
+| IT-HCD-SPS (no model, all ITMS) | radial ejection linear ion trap (one configuration, from the first scan) |
+| Hela_QC_PASEF (TDF) / CsI_Pos (BAF) | time-of-flight / FT-ICR |
+| Waters MSe_Short | none (pwiz writes no components) |
+| SCIEX Enolase (4000 QTRAP, MRM) | axial ejection linear ion trap (pwiz's one QTRAP configuration ends in the trap, MRM scans included) |
+| Agilent RS080806 / Shimadzu 10nmol | quadrupole / time-of-flight |
+
+The Thermo direct path takes the pwiz model table, analyzer translation and configuration
+analyzers from `rawbridge_thermo::pwiz`, which msc-reader-thermo now re-exports and uses (moved
+there, as the profile padding was); a reader-thermo test checks the shared configuration analyzers
+against its full configuration templates for every model.
 
 Plus: detection by content (a Thermo file renamed `.wiff` is still Thermo), typed errors, read
 report and `decode_ms1=false`, SIM exclusion counted in the report, `par_spectra == spectra`, and
