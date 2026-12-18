@@ -226,6 +226,7 @@ struct SignalWriter {
     valid: Vec<Vec<bool>>,
     points: u64,
     entries: u64,
+    all_sorted: bool,
 }
 
 const FLUSH_ROWS: usize = 1 << 18;
@@ -245,6 +246,7 @@ impl SignalWriter {
             valid: Vec::new(),
             points: 0,
             entries: 0,
+            all_sorted: true,
         }
     }
 
@@ -272,11 +274,8 @@ impl SignalWriter {
             .iter()
             .map(|c| ColumnPath::new(vec!["point".into(), c.column.clone()]))
             .collect();
-        let kv = vec![(
-            format!("{}_array_index", self.entity),
-            self.array_index(&cols).to_string(),
-        )];
-        let p = props(kv, |mut b| {
+        // the array index is written at the end, once the sorting rank is known
+        let p = props(Vec::new(), |mut b| {
             b = b
                 .set_column_dictionary_enabled(index_path.clone(), false)
                 .set_column_encoding(index_path, Encoding::DELTA_BINARY_PACKED);
@@ -331,6 +330,9 @@ impl SignalWriter {
     /// Appends one entry's arrays (`arrays[c]` for column `c`, `None` = null).
     fn push(&mut self, index: u64, n: usize, arrays: &[Option<Vec<f64>>]) -> Result<()> {
         self.entries += 1;
+        if let Some(Some(axis)) = arrays.first() {
+            self.all_sorted &= sorted(axis);
+        }
         self.points += n as u64;
         self.idx.extend(std::iter::repeat_n(index, n));
         for (c, a) in arrays.iter().enumerate() {
@@ -388,6 +390,17 @@ impl SignalWriter {
         let Some(mut w) = self.writer.take() else {
             return Ok(None);
         };
+        // the first array is the sorting-rank-1 axis only if every entry has it ascending
+        let mut cols = self.cols.clone().unwrap_or_default();
+        if !self.all_sorted
+            && let Some(c) = cols.first_mut()
+        {
+            c.sorting_rank = None;
+        }
+        w.append_key_value_metadata(KeyValue::new(
+            format!("{}_array_index", self.entity),
+            self.array_index(&cols).to_string(),
+        ));
         w.append_key_value_metadata(KeyValue::new(
             format!("{}_count", self.entity),
             self.entries.to_string(),
@@ -1048,10 +1061,7 @@ fn plan<'a>(
         return all_aux();
     }
     let n = chosen[0].map_or(0, |a| a.data.len());
-    let ranked = cols[0].sorting_rank.is_some();
-    if chosen.iter().flatten().any(|a| a.data.len() != n)
-        || (ranked && !sorted(&chosen[0].unwrap().data))
-    {
+    if chosen.iter().flatten().any(|a| a.data.len() != n) {
         return all_aux();
     }
     // an empty entry is read back with the required columns only
@@ -1090,12 +1100,6 @@ fn columns_from(
             column: column_name(t),
             sorting_rank: (cols.is_empty()).then_some(1),
         });
-    }
-    // With ion mobility columns the m/z column gets no sorting rank: combined ion mobility
-    // spectra come scan by scan, and storing them unsorted keeps them as they are (the
-    // specification would re-sort them).
-    if cols.len() > 2 {
-        cols[0].sorting_rank = None;
     }
     (cols.len() >= 2).then_some(cols)
 }

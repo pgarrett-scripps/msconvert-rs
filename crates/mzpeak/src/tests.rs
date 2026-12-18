@@ -229,7 +229,7 @@ fn awkward() -> MSData {
     ];
     s.default_array_length = 3;
     spectra.push(s);
-    // 1: centroid, unsorted m/z (stored as auxiliary arrays), two precursors (MSX), product
+    // 1: centroid, unsorted m/z, two precursors (MSX), product
     let mut s = mk(1, "scan=2");
     s.params.set_value(MS_ms_level, 2);
     s.params.set_cv(MS_centroid_spectrum);
@@ -352,7 +352,6 @@ fn awkward_document_round_trips_at_tier_a() {
         let back = round_trip(&msd, &cfg, dir.path(), &format!("awkward.{tag}.mzpeak"));
         assert_same(&msd, &back, &format!("awkward ({tag})"));
         // the ion mobility spectrum is stored as point columns although its m/z is not sorted
-        // (no sorting rank with ion mobility); the unsorted centroid spectrum is not
         let s0 = back
             .run
             .spectrum_list_ptr

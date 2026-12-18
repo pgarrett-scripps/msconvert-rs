@@ -61,15 +61,18 @@ column mapping. Parquet files have column statistics and the page index, zstd le
 encoding for the index column and byte-stream-split for the array columns.
 
 Data arrays go to point columns when they fit: m/z and intensity (time and intensity for
-chromatograms) first, with only their type cvParam, no data processing of their own, equal
-lengths and an ascending m/z (time) array. Anything else is stored, unchanged, as an
-auxiliary array in the metadata row: other array types, integer arrays, arrays with extra
-parameters, and every array of an entry whose m/z is not sorted. The specification asks writers
-to re-sort unsorted arrays; this writer stores them as auxiliary arrays instead, so the data
-are kept as they came. When the file has ion mobility columns the m/z column is declared with
-no sorting rank (allowed: "arrays without a rank impose no order"), because combined ion
-mobility spectra come scan by scan, unsorted in m/z; they are then stored as point rows in
-acquisition order.
+chromatograms) first, with only their type cvParam, no data processing of their own and equal
+lengths. Anything else is stored, unchanged, as an auxiliary array in the metadata row: other
+array types, integer arrays, and arrays with extra parameters. Auxiliary arrays are held in
+memory until the end of the run, so a file whose spectra all fall back would need memory for
+all its data; mzML input from pwiz-style readers and the vendor readers here use point columns.
+
+Arrays are stored in their original order. The specification asks writers to re-sort
+unsorted ranked arrays; this writer instead declares the m/z (time) column with sorting rank 1
+only when every entry in the file is ascending, and with no rank otherwise ("arrays without a
+rank impose no order"). Real data needs this: Thermo profile spectra from the RAW reader have
+a few descending steps at segment boundaries, and combined ion mobility spectra come scan by
+scan. Both then round-trip unchanged.
 
 ## Round trip (what is kept)
 
