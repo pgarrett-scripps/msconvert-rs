@@ -37,6 +37,24 @@ Writers: mzML (indexed or `--noindex`), mzXML, MGF, MS1/CMS1, MS2/CMS2, pwiz tex
 
 ## Extras (not in pwiz)
 
+These go beyond pwiz msconvert 3.0.26121. Defaults and every pwiz flag are unchanged; an extra
+is only active when asked for by name.
+
+| Extra | What it does | Status |
+| --- | --- | --- |
+| `--mzPeak` | Writes [mzPeak](https://github.com/HUPO-PSI/mzPeak-specification), the HUPO-PSI columnar format (Parquet tables in a ZIP), extension `.mzpeak`. `msconvert x.mzpeak` reads it back. | **Experimental**, mzPeak specification 0.9 Draft 6 (commit `c376de7`) |
+
+mzPeak notes: precision follows `--32`/`--64`/`--mz32`/`--inten64` (64-bit m/z, 32-bit intensity
+by default); zlib, numpress and `--gzip` do not apply. The extra option matches only its exact name,
+so pwiz's option abbreviations behave as before. mzML converted to mzPeak and back is equal at
+parity tier A (strict `msdiff`); what is not kept, the reader's limits and size and speed against
+mzML are in [docs/differences/mzpeak.md](docs/differences/mzpeak.md).
+
+```sh
+# Thermo RAW to mzPeak (experimental)
+msconvert sample.raw --mzPeak -o out
+```
+
 - `--threads N`: worker threads that read, decode and filter spectra ahead of the writer, which
   consumes them strictly in index order, so the output is byte-identical for every `N`
   (pwiz `SpectrumWorkerThreads`, with at most `4 * N` spectra buffered). Default: `$AJS_CPU` if
@@ -51,6 +69,7 @@ Writers: mzML (indexed or `--noindex`), mzXML, MGF, MS1/CMS1, MS2/CMS2, pwiz tex
 | Input | Reader |
 | --- | --- |
 | mzML, mzXML, MGF, MS1/MS2, mz5, mzMLb (and gzip) | project readers |
+| mzPeak (extra, experimental: point layout without transforms) | `crates/mzpeak` |
 | Thermo RAW | sage-plus-raw 0.2.0 |
 | Bruker TDF/TSF (timsTOF) | sage-plus-tdf 0.3.0 |
 | Bruker BAF | openreadout-bruker-tims 0.4.0 |

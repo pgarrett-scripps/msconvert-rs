@@ -1,0 +1,28 @@
+[package]
+name = "msc-mzpeak"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Experimental mzPeak (HUPO-PSI, Parquet-based) writer and reader; an extra, not in pwiz"
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }
+msc-numcodec = { path = "../numcodec" }
+msc-io = { path = "../io" }
+# Parquet/Arrow without default features: only the Arrow bridge and the zstd codec. The
+# default features would switch flate2 to zlib-rs for the whole build (see crates/app).
+parquet = { version = "60.2", default-features = false, features = ["arrow", "zstd"] }
+arrow-array = "60.2"
+arrow-buffer = "60.2"
+arrow-schema = "60.2"
+bytes = "1"
+crc32fast = "1.5"
+sha2 = "0.11"
+serde_json = { workspace = true }
+tempfile = "3"
+
+[dev-dependencies]
+msc-diff = { path = "../diff" }
+msc-mzml = { path = "../mzml" }

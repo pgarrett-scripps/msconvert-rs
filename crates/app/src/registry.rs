@@ -26,6 +26,8 @@ pub fn readers() -> ReaderList {
     list.push(Box::new(msc_reader_waters::ReaderWaters));
     list.push(Box::new(msc_reader_bruker_baf::ReaderBrukerBaf));
     list.push(Box::new(msc_reader_bruker::ReaderBruker));
+    // msconvert-rs extra (not in pwiz): last, so it only sees inputs no pwiz reader accepts
+    list.push(Box::new(msc_mzpeak::ReaderMzPeak));
     register_vendor_centroiding();
     list
 }
@@ -55,5 +57,7 @@ pub fn writers() -> Vec<Box<dyn Writer>> {
     }
     list.push(Box::new(msc_hdf5fmt::Mz5Writer));
     list.push(Box::new(msc_hdf5fmt::MzMLbWriter));
+    // msconvert-rs extra (experimental, not in pwiz): --mzPeak
+    list.push(Box::new(msc_mzpeak::MzPeakWriter));
     list
 }

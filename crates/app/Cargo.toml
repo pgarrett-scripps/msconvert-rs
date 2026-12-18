@@ -26,6 +26,7 @@ msc-text = { path = "../text" }
 msc-mzxml = { path = "../mzxml" }
 msc-report = { path = "../report" }
 msc-hdf5fmt = { path = "../hdf5fmt" }
+msc-mzpeak = { path = "../mzpeak" }
 msc-reader-thermo = { path = "../reader-thermo" }
 msc-reader-bruker = { path = "../reader-bruker" }
 msc-reader-bruker-baf = { path = "../reader-bruker-baf" }

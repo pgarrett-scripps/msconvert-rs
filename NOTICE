@@ -59,3 +59,12 @@ repository, commit and SPDX licence.
 - crates/app/tests/data/mini-parity/inputs: mzML test data from ProteoWizard at ed8dc8a
   (pwiz/data/vendor_readers/{Thermo,Waters}/Reader_*_Test.data, Apache-2.0); oracle/ holds the output of
   ProteoWizard msconvert 3.0.26121 (ed8dc8a) for those inputs. Exported by parity/tools/export_mini_parity.py.
+- crates/mzpeak (experimental mzPeak writer and reader, an msconvert-rs extra): written from the HUPO-PSI mzPeak
+  specification 0.9 Draft 6 (https://github.com/HUPO-PSI/mzPeak-specification, commit
+  c376de7209f83b134eddcf8bd3ec6c3f94fa8a5d; specification text CC BY-NC 4.0, not copied here). No code is taken
+  from the reference implementation (https://github.com/HUPO-PSI/mzPeak, no licence). The mzPeak name is held in
+  trust by OpenMS Inc. on behalf of HUPO-PSI. New dependencies: parquet, arrow-array, arrow-buffer, arrow-schema
+  60.2.0 and their arrow-* crates (Apache-2.0; arrow-array Apache-2.0 AND MIT), flatbuffers (Apache-2.0), sha2 0.11
+  (MIT OR Apache-2.0), bytes (MIT), half, ahash, num-bigint, num-complex, seq-macro, const-random, base64
+  (MIT OR Apache-2.0), crunchy (MIT), tiny-keccak (CC0-1.0), zstd 0.14 / zstd-safe 8 (BSD-3-Clause; the bundled
+  Zstandard C library is BSD-3-Clause OR GPL-2.0, used under BSD-3-Clause)

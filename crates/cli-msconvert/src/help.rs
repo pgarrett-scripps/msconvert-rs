@@ -22,6 +22,25 @@ pub const HEADER: &str = "Usage: msconvert [options] [filemasks]\nConvert mass s
 /// version lines.
 pub const DETAILED: &str = include_str!("help/detailed.txt");
 
+/// Help lines for msconvert-rs extras (not in pwiz). `--help` inserts them after the mzMLb
+/// options; every other help text is pwiz's, unchanged.
+pub const EXTRAS: &str = "  --mzPeak                           : write mzPeak format (EXPERIMENTAL, not in \n                                     pwiz; mzPeak spec 0.9 Draft 6)\n";
+
+/// The option line after which [`EXTRAS`] go.
+const EXTRAS_AFTER: &str =
+    "  --mzMLbCompressionLevel arg (=4)   : mzMLb GZIP compression level (0-9)\n";
+
+/// `msconvert --help`: [`DETAILED`] with the [`EXTRAS`] lines.
+pub fn detailed() -> String {
+    match DETAILED.find(EXTRAS_AFTER) {
+        Some(p) => {
+            let at = p + EXTRAS_AFTER.len();
+            format!("{}{EXTRAS}{}", &DETAILED[..at], &DETAILED[at..])
+        }
+        None => DETAILED.to_string(),
+    }
+}
+
 /// The usage printed to stderr when msconvert runs without arguments (one line per filter).
 pub const BRIEF: &str = include_str!("help/brief.txt");
 
@@ -64,5 +83,12 @@ mod tests {
         assert!(DETAILED.ends_with(VERSION_LINES));
         assert!(BRIEF.ends_with(VERSION_LINES));
         assert!(!DOC.contains("ProteoWizard release"));
+    }
+
+    #[test]
+    fn detailed_help_lists_the_extras_once() {
+        let d = detailed();
+        assert_eq!(d.matches("--mzPeak").count(), 1);
+        assert_eq!(d.replacen(EXTRAS, "", 1), DETAILED);
     }
 }

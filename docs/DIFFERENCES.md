@@ -29,6 +29,12 @@ Matrix of 2026-12-16 (candidate `8d1f812ee385`, 1084 cells), with its 54 Thermo 
 | Bruker diaPASEF: `WindowGroup` last digit | fail | 6 | 1 of 64 numbers in a text userParam differs by 1 ulp. Spectra match. | [bruker](differences/reader-bruker.md) |
 | Bruker BAF: vendor centroiding | fail | 3 | Unverified, so it fails closed. | [bruker-baf](differences/reader-bruker-baf.md) |
 
+## Extras (not in pwiz)
+
+`--mzPeak` (experimental, mzPeak specification 0.9 Draft 6) has no pwiz counterpart and no parity
+cell; its round trip, what it does not keep and the reader's limits are in
+[differences/mzpeak.md](differences/mzpeak.md).
+
 ## Known unsupported (fails closed)
 
 Each of these fails with an error naming the mode; none writes unverified output. Detail and the full list per reader are in the linked file.
@@ -51,4 +57,4 @@ Each of these fails with an error naming the mode; none writes unverified output
 
 ## Per-area files
 
-[cli](differences/cli.md), [convert](differences/convert.md), [diff](differences/diff.md), [model](differences/model.md), [numcodec](differences/numcodec.md), [mzml-read](differences/mzml-read.md), [mzml-write](differences/mzml-write.md), [mzxml](differences/mzxml.md), [mgf](differences/mgf.md), [ms12](differences/ms12.md), [text](differences/text.md), [hdf5](differences/hdf5.md), [filters](differences/filters.md), [filters-f1](differences/filters-f1.md), [filters-f2](differences/filters-f2.md), [filters-f4](differences/filters-f4.md), [peakPicking](differences/filters-peakpicking.md), [precursor](differences/filters-precursor.md), [turbocharger](differences/filters-turbo.md), [demux](differences/filters-demux.md), [diaUmpire](differences/filters-diaumpire.md), [lockmass](differences/filters-lockmass.md), [mzRefiner](differences/filters-mzrefiner.md), [thermo](differences/reader-thermo.md), [bruker](differences/reader-bruker.md), [bruker-baf](differences/reader-bruker-baf.md), [waters](differences/reader-waters.md), [sciex](differences/reader-sciex.md), [agilent](differences/reader-agilent.md), [shimadzu](differences/reader-shimadzu.md), [matrix cells (generated)](differences/matrix-cells.md).
+[cli](differences/cli.md), [convert](differences/convert.md), [diff](differences/diff.md), [model](differences/model.md), [numcodec](differences/numcodec.md), [mzml-read](differences/mzml-read.md), [mzml-write](differences/mzml-write.md), [mzxml](differences/mzxml.md), [mgf](differences/mgf.md), [ms12](differences/ms12.md), [text](differences/text.md), [hdf5](differences/hdf5.md), [mzPeak (extra, not in pwiz)](differences/mzpeak.md), [filters](differences/filters.md), [filters-f1](differences/filters-f1.md), [filters-f2](differences/filters-f2.md), [filters-f4](differences/filters-f4.md), [peakPicking](differences/filters-peakpicking.md), [precursor](differences/filters-precursor.md), [turbocharger](differences/filters-turbo.md), [demux](differences/filters-demux.md), [diaUmpire](differences/filters-diaumpire.md), [lockmass](differences/filters-lockmass.md), [mzRefiner](differences/filters-mzrefiner.md), [thermo](differences/reader-thermo.md), [bruker](differences/reader-bruker.md), [bruker-baf](differences/reader-bruker-baf.md), [waters](differences/reader-waters.md), [sciex](differences/reader-sciex.md), [agilent](differences/reader-agilent.md), [shimadzu](differences/reader-shimadzu.md), [matrix cells (generated)](differences/matrix-cells.md).
