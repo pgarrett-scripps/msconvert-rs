@@ -135,7 +135,14 @@ No test was lost: every test of every source repo runs in exactly one crate.
 
 ## Parity
 
-PARITY_RESULT
+Full matrix, all fixtures and cells: `parity/parity run --candidate <release msconvert at d314835>
+--fixtures '*' --cells '*' --out ~/.cache/msconvert-rs/e2e-rb2` (18 ajs chunks, oracle fully cached),
+compared per cell with `~/.cache/msconvert-rs/e2e-tdf03/merged-matrix.json`.
+
+- 1084 of 1084 cells present; **0 tier changes** (A 48, B 835, C 42, E 106, UB 12, fail 41, as before).
+- 4 cells changed candidate exit code without changing tier: `pwiz-waters-hdmse-short::peakPicking-vendor*`
+  stay `fail` but now exit 1 instead of writing output. That is the Waters vendor-centroiding fail-closed
+  gate (ddb9c58), which is newer than the baseline binary; the fork pre-check saw the same four cells.
 
 ## Dropped
 
