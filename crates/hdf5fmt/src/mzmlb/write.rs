@@ -333,6 +333,7 @@ struct ListState<'p> {
     progress: &'p mut dyn Progress,
     continue_on_error: bool,
     log: &'p mut dyn FnMut(&str),
+    threads: usize,
 }
 
 /// `write(SpectrumList, ...)` with the mzMLb trailing position.
@@ -353,32 +354,41 @@ fn write_spectrum_list(
     }
     w.start_element("spectrumList", &a, NOT_EMPTY)?;
     let mut skipped = 0usize;
-    for i in 0..size {
-        if !st.progress.update(i, size, "writing spectra") {
-            break;
-        }
-        let spectrum = match list.spectrum(i, true) {
-            Ok(s) => s,
-            Err(e) if st.continue_on_error => {
-                let sid = list
-                    .spectrum_identity(i)
-                    .map(|s| s.id.clone())
-                    .unwrap_or_default();
-                (st.log)(&format!("Skipping spectrum {i} \"{sid}\": {e}"));
-                skipped += 1;
-                positions.push(-1);
-                continue;
+    let threads = st.threads;
+    msc_model::workers::with_spectra(
+        list,
+        threads,
+        |s| s,
+        |get| -> Result<()> {
+            for i in 0..size {
+                if !st.progress.update(i, size, "writing spectra") {
+                    break;
+                }
+                let spectrum = match get(i) {
+                    Ok(s) => s,
+                    Err(e) if st.continue_on_error => {
+                        let sid = list
+                            .spectrum_identity(i)
+                            .map(|s| s.id.clone())
+                            .unwrap_or_default();
+                        (st.log)(&format!("Skipping spectrum {i} \"{sid}\": {e}"));
+                        skipped += 1;
+                        positions.push(-1);
+                        continue;
+                    }
+                    Err(e) => return Err(e.into()),
+                };
+                positions.push(w.position_next() as i64);
+                if spectrum.identity.index != i {
+                    return Err(Error::Malformed(
+                        "[IO::write(SpectrumList)] Bad index.".into(),
+                    ));
+                }
+                write_spectrum(w, conn, &spectrum, i - skipped, msd, config)?;
             }
-            Err(e) => return Err(e.into()),
-        };
-        positions.push(w.position_next() as i64);
-        if spectrum.identity.index != i {
-            return Err(Error::Malformed(
-                "[IO::write(SpectrumList)] Bad index.".into(),
-            ));
-        }
-        write_spectrum(w, conn, &spectrum, i - skipped, msd, config)?;
-    }
+            Ok(())
+        },
+    )?;
     positions.push(w.position_next() as i64 - 2);
     w.end_element()?;
     Ok(())
@@ -611,6 +621,7 @@ pub fn write_mzmlb_with_log(
             progress,
             continue_on_error: config.continue_on_error,
             log,
+            threads: config.worker_threads,
         };
         write_msdata(
             &mut w,

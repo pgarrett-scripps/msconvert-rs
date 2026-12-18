@@ -753,6 +753,7 @@ fn write_spectra(
     conn: &mut Connection,
     progress: &mut dyn Progress,
     continue_on_error: bool,
+    threads: usize,
     log: &mut dyn FnMut(&str),
 ) -> Result<bool> {
     let Some(sl) = w.msd.run.spectrum_list_ptr.as_ref() else {
@@ -763,48 +764,56 @@ fn write_spectra(
     let mut index: Vec<u32> = Vec::with_capacity(sl.size());
     let mut acc: u32 = 0;
     let mut ok = true;
-    for i in 0..sl.size() {
-        if !progress.update(i, sl.size(), "writing spectra") {
-            ok = false;
-            break;
-        }
-        let s = match sl.spectrum(i, true) {
-            Ok(s) => s,
-            Err(e) if continue_on_error => {
-                let id = sl
-                    .spectrum_identity(i)
-                    .map(|s| s.id.clone())
-                    .unwrap_or_default();
-                log(&format!("Skipping spectrum {i} \"{id}\": {e}"));
-                continue;
-            }
-            Err(e) => return Err(e.into()),
-        };
-        meta.push(w.spectrum(&s));
-        match (s.get_mz_array(), s.get_intensity_array()) {
-            (Some(x), Some(y)) => {
-                bins.push(w.binary_data(&x, &y));
-                if !x.data.is_empty() {
-                    if x.data.len() != y.data.len() {
-                        return Err(Error::Malformed(format!(
-                            "[mz5] spectrum {i}: m/z and intensity arrays differ in length ({} and {})",
-                            x.data.len(),
-                            y.data.len()
-                        )));
-                    }
-                    let mut mz = x.data.clone();
-                    if conn.config.translating {
-                        translate_mz(&mut mz);
-                    }
-                    acc = acc.wrapping_add(mz.len() as u32);
-                    conn.extend_data(&mz, DataSet::SpectrumMZ)?;
-                    conn.extend_data(&y.data, DataSet::SpectrumIntensity)?;
+    msc_model::workers::with_spectra(
+        sl.as_ref(),
+        threads,
+        |s| s,
+        |get| -> Result<()> {
+            for i in 0..sl.size() {
+                if !progress.update(i, sl.size(), "writing spectra") {
+                    ok = false;
+                    break;
                 }
+                let s = match get(i) {
+                    Ok(s) => s,
+                    Err(e) if continue_on_error => {
+                        let id = sl
+                            .spectrum_identity(i)
+                            .map(|s| s.id.clone())
+                            .unwrap_or_default();
+                        log(&format!("Skipping spectrum {i} \"{id}\": {e}"));
+                        continue;
+                    }
+                    Err(e) => return Err(e.into()),
+                };
+                meta.push(w.spectrum(&s));
+                match (s.get_mz_array(), s.get_intensity_array()) {
+                    (Some(x), Some(y)) => {
+                        bins.push(w.binary_data(&x, &y));
+                        if !x.data.is_empty() {
+                            if x.data.len() != y.data.len() {
+                                return Err(Error::Malformed(format!(
+                                    "[mz5] spectrum {i}: m/z and intensity arrays differ in length ({} and {})",
+                                    x.data.len(),
+                                    y.data.len()
+                                )));
+                            }
+                            let mut mz = x.data.clone();
+                            if conn.config.translating {
+                                translate_mz(&mut mz);
+                            }
+                            acc = acc.wrapping_add(mz.len() as u32);
+                            conn.extend_data(&mz, DataSet::SpectrumMZ)?;
+                            conn.extend_data(&y.data, DataSet::SpectrumIntensity)?;
+                        }
+                    }
+                    _ => bins.push(BinaryDataMZ5::default()),
+                }
+                index.push(acc);
             }
-            _ => bins.push(BinaryDataMZ5::default()),
-        }
-        index.push(acc);
-    }
+            Ok(())
+        },
+    )?;
     unsafe {
         conn.create_and_write(
             DataSet::SpectrumIndex,
@@ -850,7 +859,14 @@ pub fn write_mz5_with_log(
     let mut conn = Connection::create(path, Configuration::from_write_config(config))?;
     let cont = config.continue_on_error;
     if write_chromatograms(&mut w, &mut conn, progress, cont, log)?
-        && write_spectra(&mut w, &mut conn, progress, cont, log)?
+        && write_spectra(
+            &mut w,
+            &mut conn,
+            progress,
+            cont,
+            config.worker_threads,
+            log,
+        )?
     {
         let t = &conn.types;
         let fi = [FileInformationMZ5 {

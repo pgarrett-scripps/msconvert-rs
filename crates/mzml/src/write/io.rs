@@ -518,11 +518,29 @@ pub fn write_integer_data_array(
     )
 }
 
+/// A spectrum's binary arrays encoded ahead of writing (on a worker thread): floats, then
+/// integers, each exactly what [`write_binary_data_array`] / [`write_integer_data_array`] would
+/// encode, errors included.
+pub type PreEncoded = Vec<Result<EncodedArray>>;
+
+/// Encodes `s`'s arrays as the writer would, for [`write_spectrum_pre_encoded`].
+pub fn pre_encode(s: &Spectrum, config: &CodecConfig) -> PreEncoded {
+    let floats = s
+        .binary_data_array_ptrs
+        .iter()
+        .map(|b| msc_numcodec::encode(&b.data, config, array_type(&b.params)).map_err(Into::into));
+    let integers = s.integer_data_array_ptrs.iter().map(|b| {
+        msc_numcodec::encode_integers(&b.data, config, array_type(&b.params)).map_err(Into::into)
+    });
+    floats.chain(integers).collect()
+}
+
 fn write_binary_data_array_list(
     w: &mut XmlWriter,
     floats: &[Arc<BinaryDataArray>],
     integers: &[Arc<IntegerDataArray>],
     config: &CodecConfig,
+    pre: Option<PreEncoded>,
 ) -> Result<()> {
     if floats.len() + integers.len() == 0 {
         return Ok(());
@@ -530,11 +548,42 @@ fn write_binary_data_array_list(
     let mut a = Attributes::new();
     a.add("count", floats.len() + integers.len());
     w.start_element("binaryDataArrayList", &a, NOT_EMPTY)?;
-    for b in floats {
-        write_binary_data_array(w, b, config)?;
-    }
-    for b in integers {
-        write_integer_data_array(w, b, config)?;
+    match pre {
+        None => {
+            for b in floats {
+                write_binary_data_array(w, b, config)?;
+            }
+            for b in integers {
+                write_integer_data_array(w, b, config)?;
+            }
+        }
+        Some(pre) => {
+            let mut pre = pre.into_iter();
+            let mut next = || {
+                pre.next()
+                    .unwrap_or_else(|| Err(malformed("[IO::write()] pre-encoded array missing")))
+            };
+            for b in floats {
+                let encoded = next()?;
+                write_encoded_array(
+                    w,
+                    &b.params,
+                    b.data_processing_ptr.as_deref().map(|d| d.id.as_str()),
+                    b.data.len(),
+                    &encoded,
+                )?;
+            }
+            for b in integers {
+                let encoded = next()?;
+                write_encoded_array(
+                    w,
+                    &b.params,
+                    b.data_processing_ptr.as_deref().map(|d| d.id.as_str()),
+                    b.data.len(),
+                    &encoded,
+                )?;
+            }
+        }
     }
     w.end_element()?;
     Ok(())
@@ -548,6 +597,18 @@ pub fn write_spectrum(
     index: usize,
     msd: &MSData,
     config: &CodecConfig,
+) -> Result<()> {
+    write_spectrum_pre_encoded(w, s, index, msd, config, None)
+}
+
+/// [`write_spectrum`] with the binary arrays already encoded by [`pre_encode`] (same bytes).
+pub fn write_spectrum_pre_encoded(
+    w: &mut XmlWriter,
+    s: &Spectrum,
+    index: usize,
+    msd: &MSData,
+    config: &CodecConfig,
+    pre: Option<PreEncoded>,
 ) -> Result<()> {
     let mut a = Attributes::new();
     a.add("index", index);
@@ -588,6 +649,7 @@ pub fn write_spectrum(
         &s.binary_data_array_ptrs,
         &s.integer_data_array_ptrs,
         config,
+        pre,
     )?;
     w.end_element()?;
     Ok(())
@@ -620,6 +682,7 @@ pub fn write_chromatogram(
         &c.binary_data_array_ptrs,
         &c.integer_data_array_ptrs,
         config,
+        None,
     )?;
     w.end_element()?;
     Ok(())
@@ -634,6 +697,9 @@ pub struct ListWriteOptions<'p> {
     /// Diagnostic sink for the per-item "Skipping spectrum ..." lines pwiz prints to
     /// `cerr` under `continueOnError`.
     pub log: &'p mut dyn FnMut(&str),
+    /// Worker threads spectra are read ahead with ([`msc_model::workers`]); 1 for none.
+    /// The output does not depend on it.
+    pub threads: usize,
 }
 
 /// `write(SpectrumList, ...)`. Spectra are pulled one at a time, with binary data, in index
@@ -654,34 +720,47 @@ pub fn write_spectrum_list(
     }
     w.start_element("spectrumList", &a, NOT_EMPTY)?;
     let mut skipped = 0usize;
-    for i in 0..size {
-        if !opts.progress.update(i, size, "writing spectra") {
-            break;
-        }
-        let spectrum = match list.spectrum(i, true) {
-            Ok(s) => s,
-            Err(e) if opts.continue_on_error => {
-                let sid = list
-                    .spectrum_identity(i)
-                    .map(|s| s.id.clone())
-                    .unwrap_or_default();
-                (opts.log)(&format!("Skipping spectrum {i} \"{sid}\": {e}"));
-                skipped += 1;
-                if let Some(p) = positions.as_deref_mut() {
-                    p.push(-1);
+    let threads = opts.threads;
+    msc_model::workers::with_spectra(
+        list,
+        threads,
+        // with worker threads, encode the binary arrays on the worker too (same bytes)
+        |s| {
+            let pre = (threads > 1).then(|| pre_encode(&s, config));
+            (s, pre)
+        },
+        |get| -> Result<()> {
+            for i in 0..size {
+                if !opts.progress.update(i, size, "writing spectra") {
+                    break;
                 }
-                continue;
+                let (spectrum, pre) = match get(i) {
+                    Ok(s) => s,
+                    Err(e) if opts.continue_on_error => {
+                        let sid = list
+                            .spectrum_identity(i)
+                            .map(|s| s.id.clone())
+                            .unwrap_or_default();
+                        (opts.log)(&format!("Skipping spectrum {i} \"{sid}\": {e}"));
+                        skipped += 1;
+                        if let Some(p) = positions.as_deref_mut() {
+                            p.push(-1);
+                        }
+                        continue;
+                    }
+                    Err(e) => return Err(e.into()),
+                };
+                if let Some(p) = positions.as_deref_mut() {
+                    p.push(w.position_next() as i64);
+                }
+                if spectrum.identity.index != i {
+                    return Err(malformed("[IO::write(SpectrumList)] Bad index."));
+                }
+                write_spectrum_pre_encoded(w, &spectrum, i - skipped, msd, config, pre)?;
             }
-            Err(e) => return Err(e.into()),
-        };
-        if let Some(p) = positions.as_deref_mut() {
-            p.push(w.position_next() as i64);
-        }
-        if spectrum.identity.index != i {
-            return Err(malformed("[IO::write(SpectrumList)] Bad index."));
-        }
-        write_spectrum(w, &spectrum, i - skipped, msd, config)?;
-    }
+            Ok(())
+        },
+    )?;
     w.end_element()?;
     Ok(())
 }

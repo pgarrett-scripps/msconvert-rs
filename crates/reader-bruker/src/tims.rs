@@ -204,6 +204,8 @@ pub(crate) struct Tdf {
     mz_models: Mutex<HashMap<u32, MzModel>>,
     mobility_models: Mutex<HashMap<u32, MobilityModel>>,
     cache: Mutex<Vec<(u32, Arc<DecodedFrame>)>>,
+    /// One lock per frame being decoded, so concurrent readers of one frame decode it once.
+    decoding: Mutex<HashMap<u32, Arc<Mutex<()>>>>,
     /// `DiaFrameMsMsWindows` rows by group, for the instrument configuration user params.
     pub dia_windows: Vec<(u32, Window)>,
     /// AccumulationTime to normalize intensities by (see [`intensity_rule`]).
@@ -516,6 +518,7 @@ impl Tdf {
             mz_models: Mutex::new(HashMap::new()),
             mobility_models: Mutex::new(HashMap::new()),
             cache: Mutex::new(Vec::new()),
+            decoding: Mutex::new(HashMap::new()),
             dia_windows,
             accumulation_ms,
         })
@@ -613,12 +616,36 @@ impl Tdf {
 
     /// Decoded frame, cached (spectra are read scan by scan from the same frame).
     pub fn decoded(&self, pos: u32) -> Result<Arc<DecodedFrame>> {
-        {
+        let cached = || {
             let c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((_, f)) = c.iter().find(|(p, _)| *p == pos) {
-                return Ok(f.clone());
-            }
+            c.iter().find(|(p, _)| *p == pos).map(|(_, f)| f.clone())
+        };
+        if let Some(f) = cached() {
+            return Ok(f);
         }
+        // Worker threads read neighbouring scans of one frame at once: let one decode it.
+        let lock = self
+            .decoding
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(pos)
+            .or_default()
+            .clone();
+        let result = {
+            let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+            match cached() {
+                Some(f) => Ok(f),
+                None => self.decode(pos),
+            }
+        };
+        let mut d = self.decoding.lock().unwrap_or_else(|e| e.into_inner());
+        if Arc::strong_count(&lock) == 2 {
+            d.remove(&pos);
+        }
+        result
+    }
+
+    fn decode(&self, pos: u32) -> Result<Arc<DecodedFrame>> {
         let info = &self.frames[pos as usize].info;
         let mut frame = Frame::default();
         let mut buffers = DecodeBuffers::default();

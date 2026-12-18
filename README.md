@@ -35,6 +35,17 @@ msconvert sample.d -c options.txt
 
 Writers: mzML (indexed or `--noindex`), mzXML, MGF, MS1/CMS1, MS2/CMS2, pwiz text, mz5 and mzMLb, with zlib, zstd, numpress, truncation and delta/linear prediction as in pwiz. Spectrum and chromatogram filters are ported one module per pwiz filter (`crates/filters`).
 
+## Extras (not in pwiz)
+
+- `--threads N`: worker threads that read, decode and filter spectra ahead of the writer, which
+  consumes them strictly in index order, so the output is byte-identical for every `N`
+  (pwiz `SpectrumWorkerThreads`, with at most `4 * N` spectra buffered). Default: `$AJS_CPU` if
+  set, else the available cores. `--threads 1` or `--singleThreaded` runs on one thread. Runs
+  whose filters need neighbouring spectra or shared state (`precursorRecalculation`,
+  `mzRefiner`, `lockmassRefiner`, `precursorRefine`, `sortByScanTime`, `scanSumming`,
+  `demultiplex`, `turbocharger`, `diaUmpire`) stay on one thread. The option is removed before
+  pwiz's option parsing, so it is not recorded in the output's command-line parameters.
+
 ## Supported inputs
 
 | Input | Reader |

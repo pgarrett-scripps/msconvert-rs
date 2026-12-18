@@ -38,6 +38,9 @@ pub struct Config {
     pub strip_version_from_software: bool,
     /// `None` is `boost::indeterminate`: let the spectrum list decide.
     pub single_threaded: Option<bool>,
+    /// `--threads N` (an extra, not in pwiz): worker threads for reading spectra ahead of the
+    /// writer. `None`: `$AJS_CPU` if set, else the available cores.
+    pub threads: Option<usize>,
     /// The value written as MS:1001885 "command-line parameters" (msconvert.cpp:1171-1178).
     pub command_line_parameters: String,
     /// Text msconvert printed to stdout while parsing (the configuration file notice), already
@@ -63,6 +66,7 @@ impl Default for Config {
             strip_location_from_source_files: false,
             strip_version_from_software: false,
             single_threaded: None,
+            threads: None,
             command_line_parameters: String::new(),
             parse_notices: String::new(),
         }

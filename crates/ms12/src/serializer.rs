@@ -19,6 +19,7 @@ const BINARY_VERSION: i32 = 3;
 pub struct SerializerMSn {
     filetype: MSnType,
     creation_date: Option<String>,
+    threads: usize,
 }
 
 impl SerializerMSn {
@@ -27,6 +28,7 @@ impl SerializerMSn {
         SerializerMSn {
             filetype,
             creation_date: None,
+            threads: 1,
         }
     }
 
@@ -34,6 +36,13 @@ impl SerializerMSn {
     /// instead of the current local time. For tests and reproducible output.
     pub fn with_creation_date(mut self, ctime: impl Into<String>) -> Self {
         self.creation_date = Some(ctime.into());
+        self
+    }
+
+    /// Read spectra ahead on `threads` worker threads ([`msc_model::workers`]); the output
+    /// does not depend on it.
+    pub fn with_threads(mut self, threads: usize) -> Self {
+        self.threads = threads;
         self
     }
 
@@ -70,39 +79,55 @@ impl SerializerMSn {
             return Ok(());
         };
         let end = sl.size();
-        for i in 0..end {
-            let s = sl.spectrum(i, true)?;
-            let ms_level: i32 = s.cv_param(MS_ms_level).value_as()?;
-            let selected = (ms1_file && ms_level == 1)
-                || (!ms1_file
-                    && ms_level == 2
-                    && s.precursors
-                        .first()
-                        .is_some_and(|p| !p.selected_ions.is_empty()));
-            if selected {
-                match self.filetype {
-                    MSnType::Ms1 | MSnType::Ms2 => {
-                        write_spectrum_text(sl.as_ref(), &s, out, native_id_format)?
-                    }
-                    MSnType::Cms1 | MSnType::Cms2 => {
-                        write_spectrum_binary(&s, BINARY_VERSION, true, out, native_id_format)?
-                    }
-                    MSnType::Bms1 | MSnType::Bms2 => {
-                        write_spectrum_binary(&s, BINARY_VERSION, false, out, native_id_format)?
-                    }
-                    MSnType::Unknown => {
-                        return Err(Error::Unsupported(
+        let threads = self.threads;
+        msc_model::workers::with_spectra(
+            sl.as_ref(),
+            threads,
+            |s| s,
+            |get| -> Result<()> {
+                for i in 0..end {
+                    let s = get(i)?;
+                    let ms_level: i32 = s.cv_param(MS_ms_level).value_as()?;
+                    let selected = (ms1_file && ms_level == 1)
+                        || (!ms1_file
+                            && ms_level == 2
+                            && s.precursors
+                                .first()
+                                .is_some_and(|p| !p.selected_ions.is_empty()));
+                    if selected {
+                        match self.filetype {
+                            MSnType::Ms1 | MSnType::Ms2 => {
+                                write_spectrum_text(sl.as_ref(), &s, out, native_id_format)?
+                            }
+                            MSnType::Cms1 | MSnType::Cms2 => write_spectrum_binary(
+                                &s,
+                                BINARY_VERSION,
+                                true,
+                                out,
+                                native_id_format,
+                            )?,
+                            MSnType::Bms1 | MSnType::Bms2 => write_spectrum_binary(
+                                &s,
+                                BINARY_VERSION,
+                                false,
+                                out,
+                                native_id_format,
+                            )?,
+                            MSnType::Unknown => {
+                                return Err(Error::Unsupported(
                             "[SpectrumList_MSn::Impl::write] Cannot create unknown MSn file type."
                                 .into(),
                         ));
+                            }
+                        }
+                    }
+                    if !progress.update(i, end, "") {
+                        break;
                     }
                 }
-            }
-            if !progress.update(i, end, "") {
-                break;
-            }
-        }
-        Ok(())
+                Ok(())
+            },
+        )
     }
 
     /// pwiz `Serializer_MSn::read`: sets the file content terms and installs a lazy
@@ -535,7 +560,9 @@ impl Writer for MSnWriter {
             Error::Unsupported(format!("[MSnWriter] not an MSn format: {}", self.format))
         })?;
         let mut buffered = std::io::BufWriter::with_capacity(1 << 20, out);
-        SerializerMSn::new(filetype).write(&mut buffered, msd, progress)?;
+        SerializerMSn::new(filetype)
+            .with_threads(config.worker_threads)
+            .write(&mut buffered, msd, progress)?;
         buffered.flush()?;
         Ok(())
     }

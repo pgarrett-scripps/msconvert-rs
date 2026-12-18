@@ -236,6 +236,7 @@ fn spectrum_list_with_positions() {
         progress: &mut NoProgress,
         continue_on_error: false,
         log: &mut |_| {},
+        threads: 1,
     };
     write_spectrum_list(
         &mut w,
@@ -270,6 +271,7 @@ fn chromatogram_list_with_positions() {
         progress: &mut NoProgress,
         continue_on_error: false,
         log: &mut |_| {},
+        threads: 1,
     };
     write_chromatogram_list(
         &mut w,
@@ -325,6 +327,7 @@ fn spectrum_list_write_progress() {
             progress: &mut rec,
             continue_on_error: false,
             log: &mut |_| {},
+            threads: 1,
         };
         write_spectrum_list(
             &mut w,
