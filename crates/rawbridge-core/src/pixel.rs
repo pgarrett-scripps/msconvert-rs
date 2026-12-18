@@ -238,9 +238,23 @@ impl Plane {
         format!("{:032x}", xxhash_rust::xxh3::xxh3_128(&self.data))
     }
 
-    /// Size of one row in bytes.
-    pub fn row_bytes(&self) -> usize {
-        self.width as usize * self.samples_per_pixel as usize * self.pixel_type.bytes_per_sample()
+    /// Size of one row in bytes; a [`crate::Error::Corrupt`] when it does not fit a `usize`.
+    pub fn row_bytes(&self) -> crate::Result<usize> {
+        [
+            self.samples_per_pixel as usize,
+            self.pixel_type.bytes_per_sample(),
+        ]
+        .into_iter()
+        .try_fold(self.width as usize, usize::checked_mul)
+        .ok_or_else(|| {
+            crate::Error::corrupt(
+                "core",
+                format!(
+                    "a row of {} pixels of {} samples overflows the addressable size",
+                    self.width, self.samples_per_pixel
+                ),
+            )
+        })
     }
 }
 

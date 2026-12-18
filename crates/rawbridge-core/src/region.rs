@@ -223,12 +223,12 @@ pub fn crop(plane: Plane, region: Region, what: &str) -> Result<Plane> {
         return Ok(plane);
     }
     let bpp = plane.samples_per_pixel.max(1) as usize * plane.pixel_type.bytes_per_sample();
-    let row = plane.row_bytes();
-    if plane.data.len() < row * plane.height as usize {
+    let row = plane.row_bytes()?;
+    let need = plane.expected_len()?;
+    if plane.data.len() < need {
         return Err(Error::Other(format!(
-            "plane holds {} bytes, expected {}",
-            plane.data.len(),
-            row * plane.height as usize
+            "plane holds {} bytes, expected {need}",
+            plane.data.len()
         )));
     }
     let out_row = region.width as usize * bpp;
@@ -428,6 +428,25 @@ impl<K: Hash + Eq + Clone, V> TileCache<K, V> {
 mod tests {
     use super::*;
     use crate::pixel::PixelType;
+
+    /// A geometry whose row length does not fit a `usize` is an error, not an overflow panic.
+    #[test]
+    fn crop_of_an_impossible_geometry_is_an_error() {
+        let plane = Plane {
+            width: u32::MAX,
+            height: 2,
+            pixel_type: PixelType::Double,
+            samples_per_pixel: u32::MAX,
+            data: Vec::new(),
+        };
+        let err = crop(plane, Region::new(0, 0, 1, 1), "test").unwrap_err();
+        assert!(matches!(err, Error::Corrupt { .. }), "{err}");
+    }
+
+    #[test]
+    fn row_bytes_follows_the_geometry() {
+        assert_eq!(ramp(3, 2).row_bytes().unwrap(), 6);
+    }
 
     fn ramp(w: u32, h: u32) -> Plane {
         Plane {
