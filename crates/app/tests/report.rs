@@ -41,7 +41,8 @@ impl Drop for Scratch {
 }
 
 fn msconvert(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_msconvert"))
+    Command::new(env!("CARGO_BIN_EXE_rawbridge"))
+        .arg("convert")
         .args(args)
         .current_dir(dir)
         .output()

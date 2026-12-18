@@ -1,4 +1,4 @@
-//! CI mini parity set: runs the built `msconvert` on small pwiz-corpus mzML inputs and compares
+//! CI mini parity set: runs the built `rawbridge convert` on small pwiz-corpus mzML inputs and compares
 //! with cached oracle output (ProteoWizard msconvert 3.0.26121 in its Windows docker image).
 //!
 //! Data: `tests/data/mini-parity` (inputs are pwiz test data, Apache-2.0; exported with
@@ -153,7 +153,8 @@ fn mini_parity() {
         )
         .unwrap();
 
-        let output = Command::new(env!("CARGO_BIN_EXE_msconvert"))
+        let output = Command::new(env!("CARGO_BIN_EXE_rawbridge"))
+            .arg("convert")
             .arg(format!("in/{input}"))
             .args(["-o", "out"])
             .args(&args)

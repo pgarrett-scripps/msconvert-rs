@@ -40,19 +40,24 @@ jobs:
           # CI has no local pwiz corpus or vendor fixtures under ~/.cache/msconvert-rs.
           MSC_MZML_CORPUS_OPTIONAL: '1'
       - name: Mini parity (real conversions compared with cached oracle output)
-        run: cargo test --locked -p msconvert --test mini_parity
+        run: cargo test --locked -p rawbridge-cli --test mini_parity
+      - name: rawbridge convert equals the msconvert feature binary (byte for byte)
+        run: cargo test --locked -p rawbridge-cli --features msconvert-bin --test convert_equals_msconvert
       - name: Check qualification tools
         if: runner.os == 'Linux'
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Remove tested debug artifacts before release compilation
         run: cargo clean --profile dev
-      - run: cargo build --locked --release -p msconvert
-      - name: Smoke-test the msconvert binary
+      - run: cargo build --locked --release -p rawbridge-cli
+      - name: Smoke-test the rawbridge binary
         shell: bash
         run: |
-          cargo run --locked --release -p msconvert -- --help > /dev/null
-          cargo run --locked --release -p msconvert -- crates/app/tests/data/mini-parity/inputs/BSA-FT-HCD.mzML --mgf -o smoke-out
+          test ! -e target/release/msconvert && test ! -e target/release/msconvert.exe
+          cargo run --locked --release -p rawbridge-cli --bin rawbridge -- --version
+          cargo run --locked --release -p rawbridge-cli --bin rawbridge -- convert --help > /dev/null
+          cargo run --locked --release -p rawbridge-cli --bin rawbridge -- convert crates/app/tests/data/mini-parity/inputs/BSA-FT-HCD.mzML --mgf -o smoke-out
           test -s smoke-out/BSA-FT-HCD.mgf
+          cargo run --locked --release -p rawbridge-cli --bin rawbridge -- info crates/app/tests/data/mini-parity/inputs/BSA-FT-HCD.mzML
   advisories:
     runs-on: ubuntu-latest
     steps:

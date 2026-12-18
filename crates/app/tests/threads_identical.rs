@@ -36,7 +36,8 @@ fn convert(dir: &Path, input: &Path, args: &[&str], threads: usize) -> Vec<(Stri
     std::fs::create_dir_all(dir.join("out")).unwrap();
     let name = input.file_name().unwrap();
     std::fs::copy(input, dir.join("in").join(name)).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_msconvert"))
+    let output = Command::new(env!("CARGO_BIN_EXE_rawbridge"))
+        .arg("convert")
         .arg(format!("in/{}", name.to_string_lossy()))
         .args(["-o", "out"])
         .args(args)
@@ -79,7 +80,8 @@ fn roundtrip(p: &Path) -> Vec<u8> {
     let _ = std::fs::remove_dir_all(dir.join("rt"));
     std::fs::create_dir_all(dir.join("h5")).unwrap();
     std::fs::copy(p, dir.join("h5").join(&name)).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_msconvert"))
+    let output = Command::new(env!("CARGO_BIN_EXE_rawbridge"))
+        .arg("convert")
         .arg(format!("h5/{name}"))
         .args(["-o", "rt", "--threads", "1"])
         .current_dir(dir)

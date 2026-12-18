@@ -8,7 +8,11 @@ The entry point is `parity/parity` (a `uv run` wrapper; Python 3.12, numpy, lxml
 
 ## Everyday use
 
+The candidate is the drop-in binary named `msconvert`, which the default build no longer produces. Build it
+with the `msconvert-bin` feature (same code path and output as `rawbridge convert`):
+
 ```
+cargo build --release --locked -p rawbridge-cli --features msconvert-bin
 parity/parity run --candidate target/release/msconvert --fixtures 'pwiz-mzml-*' --cells 'default,32-zlib-noindex'
 parity/parity run --candidate target/release/msconvert --filter-cells 'filter-msLevel' --msdiff
 parity/parity cells --fixtures pwiz-mzml-thermo-ltqvelos        # list cells and oracle cache state

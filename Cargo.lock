@@ -1567,36 +1567,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "msconvert"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "msc-cli",
- "msc-convert",
- "msc-diff",
- "msc-filters",
- "msc-hdf5fmt",
- "msc-io",
- "msc-mgf",
- "msc-model",
- "msc-ms12",
- "msc-mzml",
- "msc-mzpeak",
- "msc-mzxml",
- "msc-reader-agilent",
- "msc-reader-bruker",
- "msc-reader-bruker-baf",
- "msc-reader-sciex",
- "msc-reader-shimadzu",
- "msc-reader-thermo",
- "msc-reader-waters",
- "msc-report",
- "msc-text",
- "regex",
- "serde_json",
-]
-
-[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2009,6 +1979,37 @@ dependencies = [
  "tempfile",
  "thiserror",
  "turso_core",
+]
+
+[[package]]
+name = "rawbridge-cli"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "msc-cli",
+ "msc-convert",
+ "msc-diff",
+ "msc-filters",
+ "msc-hdf5fmt",
+ "msc-io",
+ "msc-mgf",
+ "msc-model",
+ "msc-ms12",
+ "msc-mzml",
+ "msc-mzpeak",
+ "msc-mzxml",
+ "msc-reader-agilent",
+ "msc-reader-bruker",
+ "msc-reader-bruker-baf",
+ "msc-reader-sciex",
+ "msc-reader-shimadzu",
+ "msc-reader-thermo",
+ "msc-reader-waters",
+ "msc-report",
+ "msc-text",
+ "rawbridge",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]

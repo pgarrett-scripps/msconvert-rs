@@ -1,15 +1,34 @@
 [package]
-name = "msconvert"
-description = "Drop-in replacement for ProteoWizard msconvert 3.0.26121 (composition root)"
+name = "rawbridge-cli"
+description = "rawbridge command line: `rawbridge convert` (drop-in ProteoWizard msconvert 3.0.26121) and `rawbridge info` (composition root)"
 publish = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "rawbridge_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rawbridge"
+path = "src/main.rs"
+
+# A binary literally named `msconvert` (same code path as `rawbridge convert`), for the parity
+# harness and drop-in use: `cargo build --release -p rawbridge-cli --features msconvert-bin`.
 [[bin]]
 name = "msconvert"
-path = "src/main.rs"
+path = "src/bin/msconvert.rs"
+required-features = ["msconvert-bin"]
+
+[[test]]
+name = "convert_equals_msconvert"
+required-features = ["msconvert-bin"]
+
+[features]
+default = []
+msconvert-bin = []
 
 [dependencies]
 # pwiz links C zlib; enabling flate2's C backend here (feature unification) makes every crate's
@@ -35,6 +54,8 @@ msc-reader-sciex = { path = "../reader-sciex" }
 msc-reader-shimadzu = { path = "../reader-shimadzu" }
 msc-reader-waters = { path = "../reader-waters" }
 msc-reader-agilent = { path = "../reader-agilent" }
+# `rawbridge info`: format detection and spectrum count.
+rawbridge = { path = "../rawbridge", features = ["all-formats"] }
 
 [dev-dependencies]
 # Mini parity set (tests/mini_parity.rs): semantic compare with msc-diff strict.

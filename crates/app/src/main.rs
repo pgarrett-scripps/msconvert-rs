@@ -1,82 +1,76 @@
-//! `msconvert`: drop-in command line of ProteoWizard msconvert 3.0.26121.
+//! `rawbridge`: the rawbridge command line.
+//!
+//! - `rawbridge convert <msconvert args>`: ProteoWizard msconvert 3.0.26121, same flags and
+//!   same output (the code path of the `msconvert-bin` feature binary).
+//! - `rawbridge info <file>...`: detected format and spectrum count, via `rawbridge::open`.
+//! - `rawbridge --version`.
 
-mod registry;
+use std::ffi::OsString;
+use std::io::Write;
 
-use msc_cli::{Console, emit_outcome, parse_args, run};
-use msc_convert::{Converter, FilterFactory};
-use msc_model::MSData;
+const USAGE: &str = "\
+rawbridge: open mass-spec instrument files without vendor software
 
-/// Adapter from the driver's filter hook to msc-filters (pwiz SpectrumListFactory /
-/// ChromatogramListFactory).
-struct Filters;
+Usage:
+  rawbridge convert <msconvert arguments>   convert like ProteoWizard msconvert 3.0.26121
+                                            (`rawbridge convert --help` lists the flags)
+  rawbridge info <file>...                  detected format and spectrum count
+  rawbridge --version                       print the version
+  rawbridge --help                          print this help
+";
 
-fn map(e: msc_filters::FilterError) -> msc_io::Error {
-    match e {
-        msc_filters::FilterError::User(m) => msc_io::Error::User(m),
-        msc_filters::FilterError::Runtime(m) => msc_io::Error::Malformed(m),
+fn info(paths: &[OsString]) -> i32 {
+    if paths.is_empty() {
+        eprintln!("rawbridge info: give at least one file");
+        return 1;
     }
-}
-
-impl FilterFactory for Filters {
-    fn wrap_spectrum_list(
-        &self,
-        msd: &mut MSData,
-        filter: &str,
-        _warn: &mut dyn FnMut(&str),
-    ) -> msc_io::Result<()> {
-        msc_filters::wrap(msd, filter).map_err(map)
-    }
-    fn wrap_chromatogram_list(
-        &self,
-        msd: &mut MSData,
-        filter: &str,
-        _warn: &mut dyn FnMut(&str),
-    ) -> msc_io::Result<()> {
-        msc_filters::wrap_chromatogram(msd, filter).map_err(map)
-    }
-}
-
-fn engine() -> Converter {
-    Converter::new(registry::readers(), registry::writers()).with_filters(Box::new(Filters))
-}
-
-/// `--report <PATH>` (an extra, not in pwiz): takes the report flags off the command line and
-/// runs msconvert with a recording engine. `None` if the flag is absent; the caller then runs
-/// the plain pwiz path on the untouched argv.
-fn run_with_report(argv: &[std::ffi::OsString]) -> Option<i32> {
-    if !argv
-        .iter()
-        .skip(1)
-        .any(|a| a == "--report" || a.to_str().is_some_and(|s| s.starts_with("--report=")))
-    {
-        return None;
-    }
-    Some(match msc_report::extract_args(argv) {
-        Err(m) => {
-            Console::stdio(false).stderr(&format!("{m}\n"));
-            1
+    let mut code = 0;
+    let mut out = std::io::stdout().lock();
+    for p in paths {
+        match rawbridge::open(p) {
+            Ok(run) => {
+                let _ = writeln!(
+                    out,
+                    "{}\t{}\t{} spectra",
+                    p.to_string_lossy(),
+                    run.format(),
+                    run.len()
+                );
+            }
+            Err(e) => {
+                eprintln!("rawbridge info: {}: {e}", p.to_string_lossy());
+                code = 1;
+            }
         }
-        Ok((rest, opts)) => msc_report::run_reported(argv, &rest, &opts, |recorder| {
-            Box::new(engine().with_observer(recorder))
-        }),
-    })
+    }
+    code
 }
 
 fn main() {
-    let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    if let Some(code) = run_with_report(&argv) {
-        std::process::exit(code);
-    }
-    let code = match parse_args(&argv) {
-        Err(outcome) => {
-            emit_outcome(&outcome, &mut Console::stdio(false));
-            outcome.exit_code
+    let argv: Vec<OsString> = std::env::args_os().collect();
+    let code = match argv.get(1).and_then(|a| a.to_str()) {
+        Some("convert") => {
+            let mut inner = Vec::with_capacity(argv.len() - 1);
+            inner.push(OsString::from("rawbridge convert"));
+            inner.extend_from_slice(&argv[2..]);
+            rawbridge_cli::msconvert_main(&inner)
         }
-        Ok(config) => {
-            if !config.parse_notices.is_empty() {
-                Console::stdio(false).stdout(&config.parse_notices);
-            }
-            run(&config, &engine())
+        Some("info") => info(&argv[2..]),
+        Some("--version" | "-V") => {
+            println!("rawbridge {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
+        Some("--help" | "-h" | "help") => {
+            print!("{USAGE}");
+            0
+        }
+        Some(other) => {
+            eprint!("rawbridge: unknown command '{other}'\n\n{USAGE}");
+            1
+        }
+        None => {
+            eprint!("{USAGE}");
+            1
         }
     };
     std::process::exit(code);

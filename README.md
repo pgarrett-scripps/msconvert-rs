@@ -1,6 +1,6 @@
 # msconvert (Rust)
 
-A native Rust drop-in replacement for ProteoWizard `msconvert` 3.0.26121 (`ed8dc8a`). One binary, `msconvert`, with pwiz's command line, help text, exit codes and output: existing scripts call it unchanged. No .NET runtime, vendor DLL, Wine or Docker is needed to convert.
+A native Rust drop-in replacement for ProteoWizard `msconvert` 3.0.26121 (`ed8dc8a`). The `rawbridge` binary runs it as `rawbridge convert`, with pwiz's command line, help text, exit codes and output. A binary literally named `msconvert` (same code path, so existing scripts call it unchanged) is built with the off-by-default cargo feature `msconvert-bin`. No .NET runtime, vendor DLL, Wine or Docker is needed to convert.
 
 Output is checked cell by cell against the pwiz oracle (`parity/`). Every known difference, and every mode that fails closed instead of writing unverified output, is listed in [docs/DIFFERENCES.md](docs/DIFFERENCES.md).
 
@@ -9,28 +9,33 @@ Output is checked cell by cell against the pwiz oracle (`parity/`). Every known 
 Rust 1.97 or newer.
 
 ```sh
-cargo build --release --locked -p msconvert
+cargo build --release --locked -p rawbridge-cli
+./target/release/rawbridge convert --help
+./target/release/rawbridge info sample.raw      # detected format and spectrum count
+
+# Optional drop-in binary named msconvert (identical output to `rawbridge convert`)
+cargo build --release --locked -p rawbridge-cli --features msconvert-bin
 ./target/release/msconvert --help
 ```
 
-On Windows the binary is `.\target\release\msconvert.exe`. Building needs crates.io access once; conversion runs offline. `crates/hdf5fmt` (mz5, mzMLb) builds HDF5 from source, so a C compiler and CMake are required.
+On Windows the binary is `.\target\release\rawbridge.exe`. Building needs crates.io access once; conversion runs offline. `crates/hdf5fmt` (mz5, mzMLb) builds HDF5 from source, so a C compiler and CMake are required.
 
 ## Usage
 
-The options are pwiz's (`msconvert --help`, `--help-filter NAME`, `--show-examples`). The return value is the number of failed files.
+The options of `rawbridge convert` are pwiz's (`rawbridge convert --help`, `--help-filter NAME`, `--show-examples`). The return value is the number of failed files.
 
 ```sh
 # Thermo RAW to mzML (default format), 32-bit, zlib
-msconvert sample.raw --32 --zlib -o out
+rawbridge convert sample.raw --32 --zlib -o out
 
 # Centroid with the vendor algorithm, keep MS2 only, write MGF
-msconvert sample.raw --filter "peakPicking vendor msLevel=1-" --filter "msLevel 2" --mgf -o out
+rawbridge convert sample.raw --filter "peakPicking vendor msLevel=1-" --filter "msLevel 2" --mgf -o out
 
 # Several inputs from a file list, gzipped mzML
-msconvert -f files.txt --gzip -o out
+rawbridge convert -f files.txt --gzip -o out
 
 # pwiz config file (optionName=value)
-msconvert sample.d -c options.txt
+rawbridge convert sample.d -c options.txt
 ```
 
 Writers: mzML (indexed or `--noindex`), mzXML, MGF, MS1/CMS1, MS2/CMS2, pwiz text, mz5 and mzMLb, with zlib, zstd, numpress, truncation and delta/linear prediction as in pwiz. Spectrum and chromatogram filters are ported one module per pwiz filter (`crates/filters`).
@@ -42,7 +47,7 @@ is only active when asked for by name.
 
 | Extra | What it does | Status |
 | --- | --- | --- |
-| `--mzPeak` | Writes [mzPeak](https://github.com/HUPO-PSI/mzPeak-specification), the HUPO-PSI columnar format (Parquet tables in a ZIP), extension `.mzpeak`. `msconvert x.mzpeak` reads it back. | **Experimental**, mzPeak specification 0.9 Draft 6 (commit `c376de7`) |
+| `--mzPeak` | Writes [mzPeak](https://github.com/HUPO-PSI/mzPeak-specification), the HUPO-PSI columnar format (Parquet tables in a ZIP), extension `.mzpeak`. `rawbridge convert x.mzpeak` reads it back. | **Experimental**, mzPeak specification 0.9 Draft 6 (commit `c376de7`) |
 
 mzPeak notes: precision follows `--32`/`--64`/`--mz32`/`--inten64` (64-bit m/z, 32-bit intensity
 by default); zlib, numpress and `--gzip` do not apply. The extra option matches only its exact name,
@@ -52,7 +57,7 @@ mzML are in [docs/differences/mzpeak.md](docs/differences/mzpeak.md).
 
 ```sh
 # Thermo RAW to mzPeak (experimental)
-msconvert sample.raw --mzPeak -o out
+rawbridge convert sample.raw --mzPeak -o out
 ```
 
 - `--threads N`: worker threads that read, decode and filter spectra ahead of the writer, which
@@ -87,8 +92,8 @@ These options exist only in this build. Without them, msconvert behaves exactly 
 ### `--report <PATH>`: JSON run report
 
 ```sh
-msconvert sample.raw --filter "peakPicking vendor msLevel=1-" -o out --report run.json
-msconvert -f files.txt -o out --report - --report-hash   # report on stdout, with input SHA-256
+rawbridge convert sample.raw --filter "peakPicking vendor msLevel=1-" -o out --report run.json
+rawbridge convert -f files.txt -o out --report - --report-hash   # report on stdout, with input SHA-256
 ```
 
 Writes one JSON document per invocation to `PATH` (`-` is stdout, after msconvert's own status lines; not allowed with `-o -`, where stdout carries the converted data). Format: [docs/report.schema.json](docs/report.schema.json) (`"schema": "msconvert-report/1"`). Per input file it records:
@@ -108,7 +113,7 @@ The statistics come from the spectra the writer pulls (a pass-through spectrum l
 
 ```sh
 cargo test --workspace --locked
-cargo test --locked -p msconvert --test mini_parity
+cargo test --locked -p rawbridge-cli --test mini_parity
 ```
 
 The mini parity test converts small pwiz inputs and compares them with cached oracle output. The full matrix runs through `parity/parity` against the pwiz docker image; see [parity/README.md](parity/README.md). Fuzz targets for the filter parser and the open-format readers are in `fuzz/` (`cargo fuzz run filters`, `cargo fuzz run open_formats`).
