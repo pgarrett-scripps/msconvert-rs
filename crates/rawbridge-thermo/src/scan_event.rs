@@ -205,20 +205,39 @@ impl ScanEvent {
         }
     }
 
-    /// Whether this event reads out in the Orbitrap with two or more
-    /// reactions of which exactly one carries a precursor m/z. The
-    /// precursor-less reaction is the supplemental step, so an
-    /// electron-transfer event of this shape is EThcD. The Orbitrap Velos
-    /// Pro ETD files store one reaction per event and stay ETD.
+    /// Whether this event carries a supplemental reaction, so that an
+    /// electron-transfer event of this shape is EThcD. Two shapes qualify:
+    ///
+    /// - an Orbitrap readout with two or more reactions of which exactly one
+    ///   carries a precursor m/z; the precursor-less reaction is the
+    ///   supplemental step;
+    /// - exactly two reactions, ETD (tag 9) then HCD (tag 11), with
+    ///   bit-identical precursor m/z and zero second tag words. The Peng et
+    ///   al. 2021 Herceptin acquisitions store EThcD this way (instrument
+    ///   filter `FTMS + c NSI d sa Full ms2 449.3022@etd150.00
+    ///   449.3022@hcd27.00`); the HCD reaction holds the supplemental energy.
+    ///
+    /// The Orbitrap Velos Pro ETD files store one reaction per event and stay
+    /// ETD.
     pub fn has_supplemental_reaction(&self) -> bool {
-        self.preamble.analyzer() == Some(crate::Analyzer::FTMS)
+        let precursorless = self.preamble.analyzer() == Some(crate::Analyzer::FTMS)
             && self.reactions.len() >= 2
             && self
                 .reactions
                 .iter()
                 .filter(|reaction| reaction.precursor_mz > 0.0)
                 .count()
-                == 1
+                == 1;
+        let shared_precursor = matches!(
+            &self.reactions[..],
+            [etd, hcd] if etd.unknown_long1 == 9
+                && hcd.unknown_long1 == 11
+                && etd.unknown_long2 == 0
+                && hcd.unknown_long2 == 0
+                && etd.precursor_mz > 0.0
+                && etd.precursor_mz.to_bits() == hcd.precursor_mz.to_bits()
+        );
+        precursorless || shared_precursor
     }
 
     /// Read one scan event.

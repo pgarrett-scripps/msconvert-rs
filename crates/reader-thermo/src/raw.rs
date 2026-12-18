@@ -726,26 +726,6 @@ pub fn supplemental_reaction(
     Some((kind, supplemental.energy))
 }
 
-/// Whether sage-plus-raw's qualified activation `q` agrees with the activation read from the
-/// reaction words (`mine`, plus the supplemental activation type, if any). sage-plus-raw only
-/// calls an event EThcD when the supplemental reaction has no precursor m/z; with the
-/// supplemental reaction carrying the precursor m/z (as observed) it reports ETD, so both
-/// are accepted for EThcD. ETciD has no sage-plus-raw variant and must read ETD.
-pub fn qualified_activation_agrees(
-    mine: rawbridge_thermo::Activation,
-    supplemental: u32,
-    q: rawbridge_thermo::Activation,
-) -> bool {
-    use rawbridge_thermo::Activation as A;
-    if supplemental == activation::HCD {
-        mine == A::ETD && matches!(q, A::ETD | A::EThcD)
-    } else if supplemental == activation::CID {
-        mine == A::ETD && q == A::ETD
-    } else {
-        q == mine
-    }
-}
-
 impl<'a> ScanInfo<'a> {
     fn new(raw: &'a RawFile, scan: u32) -> Result<ScanInfo<'a>> {
         let idx = raw.idx(scan)?;
@@ -851,15 +831,22 @@ impl<'a> ScanInfo<'a> {
             } else {
                 rawbridge_thermo::Activation::CID
             };
+            // rawbridge-thermo names the supplemental HCD step (EThcD); ETciD has no variant.
+            let expected = if self.supplemental_activation_type == activation::HCD {
+                rawbridge_thermo::Activation::EThcD
+            } else {
+                mine
+            };
             if let Some(q) = self.event.qualified_activation(self.raw.raw.version)
-                && !qualified_activation_agrees(mine, self.supplemental_activation_type, q)
+                && q != expected
             {
                 return Err(Error::Unsupported(format!(
                     "[Reader_Thermo] scan {scan}: reaction word {} ({mine:?}) disagrees with sage-plus-raw's qualified activation {q:?}",
                     r.unknown_long1
                 )));
             }
-            if self.event.preamble.is_electron_transfer() && mine != rawbridge_thermo::Activation::ETD
+            if self.event.preamble.is_electron_transfer()
+                && mine != rawbridge_thermo::Activation::ETD
             {
                 return Err(Error::Unsupported(format!(
                     "[Reader_Thermo] scan {scan}: electron-transfer flag set but reaction word {} is not ETD",
@@ -1165,7 +1152,6 @@ pub(crate) fn check_named_codes(event: &ScanEvent, scan: u32) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rawbridge_thermo::Activation as A;
     use rawbridge_thermo::scan_event::Reaction;
 
     fn reaction(mz: f64, energy: f64, word: u32) -> Reaction {
@@ -1205,21 +1191,5 @@ mod tests {
         let swapped = [reaction(449.3, 27.0, 11), reaction(449.3, 150.0, 9)];
         assert_eq!(supplemental_reaction(&swapped, 2, true), None);
         assert_eq!(supplemental_reaction(&ethcd[..1], 2, true), None);
-    }
-
-    #[test]
-    fn qualified_activation_cross_check() {
-        let (h, c, u) = (activation::HCD, activation::CID, activation::UNKNOWN);
-        // EThcD: sage-plus-raw reads ETD (supplemental reaction carries the m/z) or EThcD
-        assert!(qualified_activation_agrees(A::ETD, h, A::ETD));
-        assert!(qualified_activation_agrees(A::ETD, h, A::EThcD));
-        assert!(!qualified_activation_agrees(A::ETD, h, A::HCD));
-        // ETciD has no sage-plus-raw variant: only ETD agrees
-        assert!(qualified_activation_agrees(A::ETD, c, A::ETD));
-        assert!(!qualified_activation_agrees(A::ETD, c, A::EThcD));
-        // plain scans still fail closed on any disagreement
-        assert!(qualified_activation_agrees(A::HCD, u, A::HCD));
-        assert!(!qualified_activation_agrees(A::HCD, u, A::ETD));
-        assert!(!qualified_activation_agrees(A::ETD, u, A::EThcD));
     }
 }

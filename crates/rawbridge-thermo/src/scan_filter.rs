@@ -583,6 +583,51 @@ mod tests {
     }
 
     #[test]
+    fn ethcd_with_a_shared_precursor_is_ethcd() {
+        // Peng2021 Herceptin lysC scan 1719 / chymo scan 1335: instrument
+        // filter `FTMS + c NSI d sa Full ms2 449.3022@etd150.00
+        // 449.3022@hcd27.00`. ETD (tag 9) then the supplemental HCD (tag 11)
+        // at the same precursor m/z.
+        let rx = |tag: u32, energy: f64| Reaction {
+            precursor_mz: 449.302185,
+            unknown_double: 3.0,
+            energy,
+            unknown_long1: tag,
+            unknown_long2: 0,
+        };
+        let ev = event(etd_preamble(4), vec![rx(9, 150.0), rx(11, 27.0)]);
+        assert!(ev.has_supplemental_reaction());
+        assert_eq!(ev.qualified_activation(66), Some(Activation::EThcD));
+
+        // Every other shape keeps its previous answer.
+        // No electron-transfer flag: unresolved.
+        let mut pre = etd_preamble(4);
+        pre.bytes[120] = 0;
+        assert_eq!(
+            event(pre, vec![rx(9, 150.0), rx(11, 27.0)]).qualified_activation(66),
+            None
+        );
+        // HCD first, ETciD (tag 1 second), and a differing m/z stay ETD.
+        let mut other = rx(11, 27.0);
+        other.precursor_mz = 449.3023;
+        for reactions in [
+            vec![rx(11, 27.0), rx(9, 150.0)],
+            vec![rx(9, 150.0), rx(1, 35.0)],
+            vec![rx(9, 150.0), other],
+            vec![rx(9, 150.0), rx(11, 27.0), rx(11, 27.0)],
+        ] {
+            let ev = event(etd_preamble(4), reactions);
+            assert!(!ev.has_supplemental_reaction());
+            assert_eq!(ev.qualified_activation(66), Some(Activation::ETD));
+        }
+        // A non-zero second tag word is not the qualified shape either.
+        let mut flagged = rx(11, 27.0);
+        flagged.unknown_long2 = 1;
+        let ev = event(etd_preamble(4), vec![rx(9, 150.0), flagged]);
+        assert_eq!(ev.qualified_activation(66), Some(Activation::ETD));
+    }
+
+    #[test]
     fn etd_flag_needs_a_v66_msn_event_and_a_named_code() {
         // One reaction, so EThcD cannot apply; only the ETD decision varies.
         let reactions = || vec![reaction(467.1021, 0)];
