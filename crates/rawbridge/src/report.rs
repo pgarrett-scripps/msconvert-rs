@@ -44,7 +44,10 @@ impl Recorder {
     }
 
     fn with(&self, f: impl FnOnce(&mut ReadReport)) {
-        let mut guard = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         f(&mut guard);
     }
 

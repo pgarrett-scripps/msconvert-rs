@@ -9,19 +9,23 @@ use crate::spectrum::{
 };
 use crate::{Backend, Error, Format, Result};
 use msc_model::{
-    CVID, CVParam, ParamContainer, SpectrumListPtr, cv_is_a, cv_term_info, MS_base_peak_intensity,
-    MS_base_peak_m_z, MS_beam_type_collision_induced_dissociation, MS_centroid_spectrum,
-    MS_charge_state, MS_collision_energy, MS_collision_induced_dissociation,
-    MS_dissociation_method, MS_electron_transfer_dissociation, MS_FAIMS_compensation_voltage,
-    MS_filter_string, MS_intensity_array, MS_inverse_reduced_ion_mobility, MS_ion_injection_time,
-    MS_ion_mobility_drift_time, MS_isolation_window_lower_offset,
-    MS_isolation_window_target_m_z, MS_isolation_window_upper_offset,
-    MS_mean_inverse_reduced_ion_mobility_array, MS_mean_ion_mobility_drift_time_array,
-    MS_ms_level, MS_negative_scan, MS_peak_intensity, MS_positive_scan,
-    MS_raw_inverse_reduced_ion_mobility_array, MS_raw_ion_mobility_drift_time_array,
-    MS_scan_start_time, MS_scan_window_lower_limit, MS_scan_window_upper_limit,
-    MS_selected_ion_m_z, MS_supplemental_beam_type_collision_induced_dissociation,
+    CVID, CVParam, MS_FAIMS_compensation_voltage, MS_base_peak_intensity, MS_base_peak_m_z,
+    MS_beam_type_collision_induced_dissociation, MS_centroid_spectrum, MS_charge_state,
+    MS_collision_energy, MS_collision_induced_dissociation,
+    MS_deconvoluted_inverse_reduced_ion_mobility_array,
+    MS_deconvoluted_ion_mobility_drift_time_array, MS_dissociation_method,
+    MS_electron_transfer_dissociation, MS_filter_string, MS_intensity_array,
+    MS_inverse_reduced_ion_mobility, MS_ion_injection_time, MS_ion_mobility_array,
+    MS_ion_mobility_drift_time, MS_isolation_window_lower_offset, MS_isolation_window_target_m_z,
+    MS_isolation_window_upper_offset, MS_mean_inverse_reduced_ion_mobility_array,
+    MS_mean_ion_mobility_drift_time_array, MS_ms_level, MS_negative_scan, MS_peak_intensity,
+    MS_positive_scan, MS_raw_inverse_reduced_ion_mobility_array,
+    MS_raw_ion_mobility_drift_time_array, MS_scan_start_time, MS_scan_window_lower_limit,
+    MS_scan_window_upper_limit, MS_selected_ion_m_z,
+    MS_supplemental_beam_type_collision_induced_dissociation,
     MS_supplemental_collision_induced_dissociation, MS_total_ion_current,
+    MS_volt_second_per_square_centimeter, ParamContainer, SpectrumListPtr, UO_millisecond, cv_is_a,
+    cv_term_info,
 };
 use std::path::{Path, PathBuf};
 
@@ -65,6 +69,26 @@ pub(crate) fn supports(format: Format) -> bool {
 
 impl MscBackend {
     pub(crate) fn open(path: &Path, format: Format, settings: &crate::Settings) -> Result<Self> {
+        let reader = reader(format).ok_or(Error::FeatureDisabled {
+            path: path.to_path_buf(),
+            format,
+            feature: format.feature(),
+        })?;
+        Self::open_with_reader(
+            path,
+            format,
+            reader.as_ref(),
+            &settings.reader_config(format),
+        )
+    }
+
+    /// Open `path` with a given msconvert reader and config.
+    pub(crate) fn open_with_reader(
+        path: &Path,
+        format: Format,
+        reader: &dyn msc_io::Reader,
+        config: &msc_io::ReaderConfig,
+    ) -> Result<Self> {
         let reader_error = |e: msc_io::Error| match e {
             msc_io::Error::Unsupported(reason) => Error::Unsupported {
                 path: path.to_path_buf(),
@@ -81,20 +105,13 @@ impl MscBackend {
                 message: other.to_string(),
             },
         };
-        let reader = reader(format).ok_or(Error::FeatureDisabled {
-            path: path.to_path_buf(),
-            format,
-            feature: format.feature(),
-        })?;
         let text = path.to_str().ok_or_else(|| Error::Unsupported {
             path: path.to_path_buf(),
             format: Some(format),
             reason: "the path is not valid UTF-8".into(),
         })?;
         let head = msc_io::read_head(text, 512).map_err(reader_error)?;
-        let msd = reader
-            .read(text, &head, 0, &settings.reader_config(format))
-            .map_err(reader_error)?;
+        let msd = reader.read(text, &head, 0, config).map_err(reader_error)?;
         let list = msd.run.spectrum_list_ptr.clone().ok_or(Error::Reader {
             path: path.to_path_buf(),
             format,
@@ -104,6 +121,12 @@ impl MscBackend {
             path: path.to_path_buf(),
             list,
         })
+    }
+
+    /// The msconvert spectrum list.
+    #[cfg(feature = "thermo-msconvert")]
+    pub(crate) fn into_list(self) -> SpectrumListPtr {
+        self.list
     }
 }
 
@@ -153,8 +176,11 @@ pub(crate) fn convert(s: &msc_model::Spectrum) -> Spectrum {
     let p = &s.params;
     let scan = s.scan_list.scans.first();
     let scan_params = scan.map(|sc| &sc.params);
-    let from_scan_or_spectrum =
-        |cvid: CVID| scan_params.and_then(|sp| f64_of(sp, cvid)).or_else(|| f64_of(p, cvid));
+    let from_scan_or_spectrum = |cvid: CVID| {
+        scan_params
+            .and_then(|sp| f64_of(sp, cvid))
+            .or_else(|| f64_of(p, cvid))
+    };
     let rt = scan_params
         .and_then(|sp| sp.cv_param_ref(MS_scan_start_time))
         .and_then(|c| c.time_in_seconds().ok())
@@ -171,15 +197,13 @@ pub(crate) fn convert(s: &msc_model::Spectrum) -> Spectrum {
         .get_array_by_cvid(MS_intensity_array, false)
         .map(|a| a.data.iter().map(|&v| v as f32).collect())
         .unwrap_or_default();
-    let ion_mobility = [
-        (MS_mean_inverse_reduced_ion_mobility_array, IonMobilityUnit::InverseK0VsPerCm2),
-        (MS_raw_inverse_reduced_ion_mobility_array, IonMobilityUnit::InverseK0VsPerCm2),
-        (MS_mean_ion_mobility_drift_time_array, IonMobilityUnit::DriftTimeMs),
-        (MS_raw_ion_mobility_drift_time_array, IonMobilityUnit::DriftTimeMs),
-    ]
-    .into_iter()
-    .find_map(|(cvid, unit)| {
-        s.get_array_by_cvid(cvid, false).map(|a| IonMobilityArray {
+    let ion_mobility = s.binary_data_array_ptrs.iter().find_map(|a| {
+        let term =
+            a.params.cv_params.iter().find(|c| {
+                c.cvid == MS_ion_mobility_array || cv_is_a(c.cvid, MS_ion_mobility_array)
+            })?;
+        let unit = array_mobility_unit(term)?;
+        Some(IonMobilityArray {
             values: a.data.clone(),
             unit,
         })
@@ -250,6 +274,28 @@ pub(crate) fn convert(s: &msc_model::Spectrum) -> Spectrum {
         filter_string,
         precursors,
         metadata_only: false,
+    }
+}
+
+/// The unit of an ion mobility array term: from the term itself (1/K0 or drift time arrays), or
+/// from its unit (the generic arrays Waters and Agilent write with milliseconds).
+fn array_mobility_unit(term: &CVParam) -> Option<IonMobilityUnit> {
+    let k0 = [
+        MS_mean_inverse_reduced_ion_mobility_array,
+        MS_raw_inverse_reduced_ion_mobility_array,
+        MS_deconvoluted_inverse_reduced_ion_mobility_array,
+    ];
+    let drift = [
+        MS_mean_ion_mobility_drift_time_array,
+        MS_raw_ion_mobility_drift_time_array,
+        MS_deconvoluted_ion_mobility_drift_time_array,
+    ];
+    if k0.contains(&term.cvid) || term.units == MS_volt_second_per_square_centimeter {
+        Some(IonMobilityUnit::InverseK0VsPerCm2)
+    } else if drift.contains(&term.cvid) || term.units == UO_millisecond {
+        Some(IonMobilityUnit::DriftTimeMs)
+    } else {
+        None
     }
 }
 

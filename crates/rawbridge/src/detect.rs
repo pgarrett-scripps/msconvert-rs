@@ -211,8 +211,13 @@ fn detect_file(path: &Path, head: &[u8]) -> Result<Format> {
 
 /// `01 A1` then `Finnigan` in UTF-16LE.
 fn is_thermo(head: &[u8]) -> bool {
-    let finnigan: Vec<u8> = "Finnigan".encode_utf16().flat_map(u16::to_le_bytes).collect();
-    head.len() >= 2 + finnigan.len() && head[..2] == [0x01, 0xA1] && head[2..2 + finnigan.len()] == finnigan[..]
+    let finnigan: Vec<u8> = "Finnigan"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    head.len() >= 2 + finnigan.len()
+        && head[..2] == [0x01, 0xA1]
+        && head[2..2 + finnigan.len()] == finnigan[..]
 }
 
 fn detect_cfb(path: &Path) -> Result<Format> {

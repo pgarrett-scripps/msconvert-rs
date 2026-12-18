@@ -106,6 +106,33 @@ fn difference(a: &Spectrum, b: &Spectrum) -> Option<String> {
             a.intensity[i], b.intensity[i]
         ));
     }
+    match (&a.ion_mobility, &b.ion_mobility) {
+        (None, None) => {}
+        (Some(x), Some(y)) => {
+            if x.unit != y.unit || x.values.len() != y.values.len() {
+                return Some(format!(
+                    "ion mobility {:?}/{} vs {:?}/{}",
+                    x.unit,
+                    x.values.len(),
+                    y.unit,
+                    y.values.len()
+                ));
+            }
+            if let Some(i) = (0..x.values.len()).find(|&i| !close(x.values[i], y.values[i])) {
+                return Some(format!(
+                    "ion mobility[{i}] {} vs {}",
+                    x.values[i], y.values[i]
+                ));
+            }
+        }
+        (x, y) => {
+            return Some(format!(
+                "ion mobility array present {} vs {}",
+                x.is_some(),
+                y.is_some()
+            ));
+        }
+    }
     if a.precursors.len() != b.precursors.len() {
         return Some(format!(
             "{} vs {} precursors",
@@ -168,7 +195,7 @@ fn assert_equal(reader: &dyn msc_io::Reader, path: &Path, settings: &Settings) -
     direct.len()
 }
 
-#[cfg(all(feature = "thermo", feature = "mzml"))]
+#[cfg(all(feature = "thermo-msconvert", feature = "mzml"))]
 #[test]
 fn thermo_equals_msconvert() {
     // msconvert writes profile scans as stored unless asked to peak-pick, so compare with
@@ -177,19 +204,175 @@ fn thermo_equals_msconvert() {
         thermo: rawbridge::ThermoSettings {
             centroid: false,
             decode_ms1: true,
+            include_sim: false,
+            precursors: rawbridge::ThermoPrecursors::Msconvert,
         },
         ..Settings::default()
     };
+    // IT-HCD-SPS.raw is left out: msconvert-rs refuses it (turbo scan rate, a fail-closed
+    // gate), while rawbridge reads it as sage-plus-raw does.
     for name in [
         "BSA-FT-HCD.raw",
-        "BSA-FT-ETD.raw",
-        "IT-HCD-SPS.raw",
         "FT-HCD-MSX.raw",
+        "BSA-FT-ETD.raw",
         "IsolationMzOffset-ReportedMassOffset.raw",
         "090701-LTQVelos-unittest-01.raw",
     ] {
         if let Some(path) = fixture("Thermo", name) {
             assert_equal(&msc_reader_thermo::ReaderThermo, &path, &settings);
+            // The default (reader) precursors against msconvert's, counted for the record.
+            let reader = rawbridge::open_with(
+                &path,
+                &Settings {
+                    thermo: rawbridge::ThermoSettings {
+                        precursors: rawbridge::ThermoPrecursors::Reader,
+                        ..settings.thermo.clone()
+                    },
+                    ..Settings::default()
+                },
+            )
+            .unwrap();
+            let msconvert = rawbridge::open_with(&path, &settings).unwrap();
+            let differ: Vec<String> = (0..reader.len())
+                .filter_map(|i| {
+                    let a = reader.get(i).unwrap();
+                    let b = msconvert.get(i).unwrap();
+                    difference(&a, &b).map(|d| format!("{}: {d}", a.native_id))
+                })
+                .collect();
+            eprintln!(
+                "{name}: default (reader) precursors differ from msconvert's in {} of {} spectra{}",
+                differ.len(),
+                reader.len(),
+                differ
+                    .first()
+                    .map(|d| format!("; first {d}"))
+                    .unwrap_or_default()
+            );
+        }
+    }
+}
+
+/// The default `centroid = true` against msconvert's `peakPicking vendor` for Thermo
+/// (`SpectrumList_Thermo::spectrum_centroided`), compared in memory. msconvert refuses vendor
+/// centroiding of an ion-trap profile scan (no stored centroids); those scans are counted, not
+/// compared. source_cid_test_3scans.raw and IT-HCD-SPS.raw are refused by msconvert-rs as a whole
+/// (turbo scan rate, a fail-closed gate), so they are not here.
+#[cfg(feature = "thermo-msconvert")]
+#[test]
+fn thermo_centroid_equals_msconvert_vendor_peak_picking() {
+    // IT-HCD-SPS.raw is left out: msconvert-rs refuses it (turbo scan rate, a fail-closed
+    // gate), while rawbridge reads it as sage-plus-raw does.
+    for name in [
+        "BSA-FT-HCD.raw",
+        "FT-HCD-MSX.raw",
+        "BSA-FT-ETD.raw",
+        "IsolationMzOffset-ReportedMassOffset.raw",
+        "090701-LTQVelos-unittest-01.raw",
+    ] {
+        let Some(path) = fixture("Thermo", name) else {
+            continue;
+        };
+        let run = rawbridge::open_with(
+            &path,
+            &Settings {
+                thermo: rawbridge::ThermoSettings {
+                    include_sim: false,
+                    precursors: rawbridge::ThermoPrecursors::Msconvert,
+                    ..Default::default()
+                },
+                ..Settings::default()
+            },
+        )
+        .unwrap();
+        let text = path.to_str().unwrap();
+        let head = msc_io::read_head(text, 512).unwrap();
+        let msd = msc_io::Reader::read(
+            &msc_reader_thermo::ReaderThermo,
+            text,
+            &head,
+            0,
+            &msc_io::ReaderConfig::default(),
+        )
+        .unwrap();
+        let list = msd.run.spectrum_list_ptr.clone().unwrap();
+        let thermo = list
+            .downcast_ref::<msc_reader_thermo::SpectrumListThermo>()
+            .unwrap();
+        assert_eq!(run.len(), list.size(), "{name}");
+        let (mut compared, mut refused) = (0, 0);
+        for i in 0..run.len() {
+            let Ok(s) = thermo.spectrum_centroided(i, msc_model::DetailLevel::FullData, &|_| true)
+            else {
+                refused += 1;
+                continue;
+            };
+            let want = rawbridge::spectrum_from_msconvert(&s);
+            let got = run.get(i).unwrap();
+            if let Some(d) = difference(&got, &want) {
+                panic!("{name} spectrum {i}: {d}");
+            }
+            assert_eq!(got.centroided, want.centroided, "{name} spectrum {i}");
+            compared += 1;
+        }
+        eprintln!(
+            "{name}: {compared} centroided spectra equal, {refused} refused by msconvert (ion-trap profile)"
+        );
+    }
+}
+
+/// With the default `precursors = "reader"`, MSX (multiplexed) scans differ from msconvert:
+/// msconvert lists one precursor per isolation window; rawbridge, like sage-plus-raw, reports the
+/// reader's single precursor. Everything else must match, and the one precursor must be one of
+/// msconvert's windows. (`precursors = "msconvert"` matches exactly: see the tests above, and
+/// FT-HCD-MSX.raw in them.)
+#[cfg(all(feature = "thermo", feature = "msc"))]
+#[test]
+fn thermo_msx_precursor_is_one_of_msconverts() {
+    let Some(path) = fixture("Thermo", "FT-HCD-MSX.raw") else {
+        return;
+    };
+    let settings = Settings {
+        thermo: rawbridge::ThermoSettings {
+            centroid: false,
+            ..Default::default()
+        },
+        ..Settings::default()
+    };
+    let run = rawbridge::open_with(&path, &settings).unwrap();
+    let text = path.to_str().unwrap();
+    let head = msc_io::read_head(text, 512).unwrap();
+    let msd = msc_io::Reader::read(
+        &msc_reader_thermo::ReaderThermo,
+        text,
+        &head,
+        0,
+        &msc_io::ReaderConfig::default(),
+    )
+    .unwrap();
+    let list = msd.run.spectrum_list_ptr.clone().unwrap();
+    for i in 0..run.len() {
+        let mut got = run.get(i).unwrap();
+        let want = rawbridge::spectrum_from_msconvert(&list.spectrum(i, true).unwrap());
+        let mine = got.precursors.clone();
+        got.precursors = want.precursors.clone();
+        assert_eq!(difference(&got, &want), None, "spectrum {i}");
+        eprintln!(
+            "FT-HCD-MSX spectrum {i}: msconvert {} precursors at {:?}; rawbridge {:?}",
+            want.precursors.len(),
+            want.precursors
+                .iter()
+                .map(|p| p.selected_mz)
+                .collect::<Vec<_>>(),
+            mine.iter().map(|p| p.selected_mz).collect::<Vec<_>>()
+        );
+        for p in &mine {
+            assert!(
+                want.precursors
+                    .iter()
+                    .any(|q| close_opt(p.isolation_target_mz, q.isolation_target_mz)),
+                "spectrum {i}: {p:?} is not one of msconvert's windows"
+            );
         }
     }
 }
@@ -198,7 +381,29 @@ fn thermo_equals_msconvert() {
 #[test]
 fn bruker_tdf_equals_msconvert() {
     if let Some(path) = fixture("Bruker", "Hela_QC_PASEF_Slot1-first-6-frames.d") {
-        assert!(assert_equal(&msc_reader_bruker::ReaderBruker, &path, &Settings::default()) > 0);
+        assert!(
+            assert_equal(
+                &msc_reader_bruker::ReaderBruker,
+                &path,
+                &Settings::default()
+            ) > 0
+        );
+        let run = rawbridge::open(&path).unwrap();
+        let s = run
+            .spectra()
+            .map(Result::unwrap)
+            .find(|s| !s.is_empty())
+            .unwrap();
+        let im = s.ion_mobility.expect("combined timsTOF spectra carry 1/K0");
+        assert_eq!(im.unit, rawbridge::IonMobilityUnit::InverseK0VsPerCm2);
+        assert_eq!(im.values.len(), s.mz.len());
+        // msconvert's combined PASEF MS2 carries the precursor m/z, charge and intensity but no
+        // precursor 1/K0 (pwiz writes the CCS instead); the frame-level API has it.
+        assert!(
+            run.spectra().map(Result::unwrap).any(|s| {
+                s.ms_level == 2 && s.precursors.iter().any(|p| p.selected_mz.is_some())
+            })
+        );
         // Per-scan view too.
         let per_scan = Settings {
             bruker: rawbridge::BrukerSettings {
@@ -215,15 +420,50 @@ fn bruker_tdf_equals_msconvert() {
 #[test]
 fn bruker_baf_equals_msconvert() {
     if let Some(path) = fixture("Bruker", "CsI_Pos_0_G1_000003.d") {
-        assert_equal(&msc_reader_bruker_baf::ReaderBrukerBaf, &path, &Settings::default());
+        assert_equal(
+            &msc_reader_bruker_baf::ReaderBrukerBaf,
+            &path,
+            &Settings::default(),
+        );
     }
 }
 
 #[cfg(all(feature = "waters", feature = "mzml"))]
 #[test]
 fn waters_equals_msconvert() {
-    if let Some(path) = fixture("Waters", "DDA_IsolationWindow.raw") {
-        assert_equal(&msc_reader_waters::ReaderWaters, &path, &Settings::default());
+    for name in [
+        "DDA_IsolationWindow.raw",
+        "MSe_Short.raw",
+        "Minimal_DDA.raw",
+    ] {
+        if let Some(path) = fixture("Waters", name) {
+            assert_equal(
+                &msc_reader_waters::ReaderWaters,
+                &path,
+                &Settings::default(),
+            );
+        }
+    }
+    // HDMSe: drift-time arrays with the mobility spectra combined.
+    if let Some(path) = fixture("Waters", "HDMSe_Short_noLM.raw") {
+        let combined = Settings {
+            waters: rawbridge::WatersSettings {
+                combine_ion_mobility_spectra: true,
+                ..Default::default()
+            },
+            ..Settings::default()
+        };
+        assert_equal(&msc_reader_waters::ReaderWaters, &path, &combined);
+        let run = rawbridge::open_with(&path, &combined).unwrap();
+        let s = (0..run.len())
+            .map(|i| run.get(i).unwrap())
+            .find(|s| !s.is_empty())
+            .unwrap();
+        let im = s
+            .ion_mobility
+            .expect("combined HDMSe spectra carry drift times");
+        assert_eq!(im.unit, rawbridge::IonMobilityUnit::DriftTimeMs);
+        assert_eq!(im.values.len(), s.mz.len());
     }
 }
 
@@ -231,7 +471,17 @@ fn waters_equals_msconvert() {
 #[test]
 fn sciex_equals_msconvert() {
     if let Some(path) = fixture("ABI", "Enolase_repeats_AQv1.4.2.wiff") {
-        assert_equal(&msc_reader_sciex::ReaderABI, &path, &Settings::default());
+        // An MRM acquisition: by default its transitions are chromatograms (no spectra).
+        let run = rawbridge::open(&path).unwrap();
+        assert_eq!(run.len(), 0);
+        let srm = Settings {
+            sciex: rawbridge::SciexSettings {
+                srm_as_spectra: true,
+                ..Default::default()
+            },
+            ..Settings::default()
+        };
+        assert!(assert_equal(&msc_reader_sciex::ReaderABI, &path, &srm) > 0);
     }
 }
 
@@ -239,7 +489,11 @@ fn sciex_equals_msconvert() {
 #[test]
 fn agilent_equals_msconvert() {
     if let Some(path) = fixture("Agilent", "RS080806_APCI_PIscan_CE35.d") {
-        assert_equal(&msc_reader_agilent::ReaderAgilent, &path, &Settings::default());
+        assert_equal(
+            &msc_reader_agilent::ReaderAgilent,
+            &path,
+            &Settings::default(),
+        );
     }
 }
 
@@ -247,7 +501,11 @@ fn agilent_equals_msconvert() {
 #[test]
 fn shimadzu_equals_msconvert() {
     if let Some(path) = fixture("Shimadzu", "10nmol_Negative_MS_ID_ON_055.lcd") {
-        assert_equal(&msc_reader_shimadzu::ReaderShimadzu, &path, &Settings::default());
+        assert_equal(
+            &msc_reader_shimadzu::ReaderShimadzu,
+            &path,
+            &Settings::default(),
+        );
     }
 }
 
@@ -289,7 +547,7 @@ fn mgf_round_trip() {
         &Settings {
             thermo: rawbridge::ThermoSettings {
                 centroid: false,
-                decode_ms1: true,
+                ..Default::default()
             },
             ..Settings::default()
         },
@@ -319,11 +577,19 @@ fn detects_every_fixture_format() {
     let cases = [
         ("Thermo", "BSA-FT-HCD.raw", Format::Thermo),
         ("Waters", "DDA_IsolationWindow.raw", Format::Waters),
-        ("Bruker", "Hela_QC_PASEF_Slot1-first-6-frames.d", Format::BrukerTdf),
+        (
+            "Bruker",
+            "Hela_QC_PASEF_Slot1-first-6-frames.d",
+            Format::BrukerTdf,
+        ),
         ("Bruker", "CsI_Pos_0_G1_000003.d", Format::BrukerBaf),
         ("Agilent", "RS080806_APCI_PIscan_CE35.d", Format::Agilent),
         ("ABI", "Enolase_repeats_AQv1.4.2.wiff", Format::SciexWiff),
-        ("Shimadzu", "10nmol_Negative_MS_ID_ON_055.lcd", Format::Shimadzu),
+        (
+            "Shimadzu",
+            "10nmol_Negative_MS_ID_ON_055.lcd",
+            Format::Shimadzu,
+        ),
         ("Thermo", "BSA-FT-HCD.mzML", Format::MzML),
     ];
     for (vendor, name, want) in cases {
@@ -377,9 +643,32 @@ fn read_report_and_metadata_only() {
     let ms1 = all.iter().filter(|s| s.ms_level == 1).count();
     assert!(ms1 > 0);
     assert_eq!(report.metadata_only, ms1);
-    assert!(all.iter().filter(|s| s.ms_level == 1).all(|s| s.metadata_only && s.mz.is_empty() && s.rt > 0.0));
+    assert!(
+        all.iter()
+            .filter(|s| s.ms_level == 1)
+            .all(|s| s.metadata_only && s.mz.is_empty() && s.rt > 0.0)
+    );
     assert_eq!(report.read, all.len() - ms1);
     assert_eq!(run.settings_used(), &settings);
+
+    // msconvert leaves SIM scans out; with include_sim = false so does rawbridge, and says so.
+    let no_sim = Settings {
+        thermo: rawbridge::ThermoSettings {
+            include_sim: false,
+            ..Default::default()
+        },
+        ..Settings::default()
+    };
+    let run = rawbridge::open_with(&path, &no_sim).unwrap();
+    let report = run.read_report();
+    let left_out: usize = report.excluded.values().sum();
+    assert!(left_out > 0, "{report:?}");
+    assert_eq!(run.len() + left_out, all.len());
+    assert!(run.spectra().all(|s| {
+        s.unwrap()
+            .filter_string
+            .is_some_and(|f| !f.contains(" SIM "))
+    }));
 }
 
 /// `par_spectra` returns what `spectra` returns, in order.

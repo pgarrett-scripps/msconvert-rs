@@ -31,13 +31,35 @@ pub struct Settings {
 pub struct ThermoSettings {
     /// Return the instrument's centroid peak list for profile scans (the centroids the
     /// instrument stores beside the profile). Default `true`: sage-plus reads with
-    /// `include_profile = false`. `false` returns profile points as stored, which is what
-    /// msconvert writes without `--filter "peakPicking vendor"`.
+    /// `include_profile = false`; this is also what msconvert's `peakPicking vendor` gives for
+    /// FT scans. `false` returns profile scans as msconvert writes them without peak picking:
+    /// the stored bins plus the zero-intensity bins RawFileReader adds around each chunk.
     pub centroid: bool,
     /// Decode the peaks of MS1 scans. Default `true`. sage-plus sets this from
     /// `requires_ms1`: a search that reads only MS2 skips MS1 peak decoding but keeps the MS1
     /// scans (metadata only, [`crate::Spectrum::metadata_only`]) so the run is still dated.
     pub decode_ms1: bool,
+    /// Keep SIM scans as spectra. Default `true`: sage-plus-raw returns every scan. `false`
+    /// leaves them out as msconvert does (it reports SIM scans as chromatograms); the read report
+    /// counts them under `excluded`.
+    pub include_sim: bool,
+    /// Where precursors come from. Default `reader`: the reader's one precursor per scan, as
+    /// sage-plus-raw returns it. `msconvert` (cargo feature `thermo-msconvert`) takes them from
+    /// msconvert-rs's Thermo adapter, which applies pwiz's rules: one precursor per MSX/SPS
+    /// window, a monoisotopic m/z outside the isolation window reset to the isolation m/z,
+    /// precursor intensity from the survey scan, and the precursor scan found by search.
+    pub precursors: ThermoPrecursors,
+}
+
+/// Source of Thermo precursors; see [`ThermoSettings::precursors`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThermoPrecursors {
+    /// rawbridge-thermo's precursor (sage-plus-raw's).
+    #[default]
+    Reader,
+    /// msconvert-rs's Thermo adapter (pwiz's precursor rules).
+    Msconvert,
 }
 
 impl Default for ThermoSettings {
@@ -45,6 +67,8 @@ impl Default for ThermoSettings {
         ThermoSettings {
             centroid: true,
             decode_ms1: true,
+            include_sim: true,
+            precursors: ThermoPrecursors::Reader,
         }
     }
 }

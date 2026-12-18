@@ -20,6 +20,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{path}: {} spectra read in parallel, {peaks} peaks, {} failed",
         spectra, report.failed
     );
-    println!("settings used: {}", serde_json::to_string(run.settings_used())?);
+    println!(
+        "settings used: {}",
+        serde_json::to_string(run.settings_used())?
+    );
     Ok(())
 }

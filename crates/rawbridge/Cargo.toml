@@ -14,6 +14,9 @@ rust-version.workspace = true
 default = ["thermo", "bruker", "mzml", "mgf"]
 # Thermo .raw, read directly through rawbridge-thermo (no msconvert model).
 thermo = ["dep:rawbridge-thermo"]
+# Lets ThermoSettings.precursors = "msconvert" take precursors from msconvert-rs's Thermo
+# adapter (pwiz's precursor rules); peaks still come from rawbridge-thermo.
+thermo-msconvert = ["thermo", "msc", "dep:msc-reader-thermo"]
 # Bruker timsTOF frames (TDF/TSF) through rawbridge-bruker-tdf only: the frame-level API, no
 # spectra view. Lean.
 bruker-frames = ["dep:rawbridge-bruker"]
@@ -28,7 +31,7 @@ mgf = ["msc", "dep:msc-mgf"]
 # mzMLb links the HDF5 C library (built from source); opt in.
 mzmlb = ["msc", "dep:msc-hdf5fmt"]
 # Every format.
-all-formats = ["thermo", "bruker", "waters", "sciex", "agilent", "shimadzu", "mzml", "mgf", "mzmlb"]
+all-formats = ["thermo", "thermo-msconvert", "bruker", "waters", "sciex", "agilent", "shimadzu", "mzml", "mgf", "mzmlb"]
 # Run::par_spectra.
 rayon = ["dep:rayon"]
 # Internal: the msconvert-rs SpectrumList layer (msc-io, msc-model). Enabled by the features above.
@@ -44,6 +47,7 @@ rawbridge-thermo = { path = "../rawbridge-thermo", optional = true }
 rawbridge-bruker = { path = "../rawbridge-bruker", optional = true, default-features = false, features = ["tdf"] }
 msc-io = { path = "../io", optional = true }
 msc-model = { path = "../model", optional = true }
+msc-reader-thermo = { path = "../reader-thermo", optional = true }
 msc-reader-bruker = { path = "../reader-bruker", optional = true }
 msc-reader-bruker-baf = { path = "../reader-bruker-baf", optional = true }
 msc-reader-waters = { path = "../reader-waters", optional = true }

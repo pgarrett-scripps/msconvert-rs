@@ -45,7 +45,9 @@ fn thermo(path: &Path, max: usize) -> usize {
     let new = rawbridge::open(path).expect("rawbridge opens");
     let mut diffs = 0;
     if new.len() != old.num_scans() as usize {
-        report(&mut diffs, || format!("scan count {} vs {}", new.len(), old.num_scans()));
+        report(&mut diffs, || {
+            format!("scan count {} vs {}", new.len(), old.num_scans())
+        });
     }
     let n = new.len().min(max);
     let (mut mz, mut intensity) = (Vec::new(), Vec::new());
@@ -57,7 +59,9 @@ fn thermo(path: &Path, max: usize) -> usize {
             Ok(h) => h,
             Err(e) => {
                 if new.get(idx).is_ok() {
-                    report(&mut diffs, || format!("scan {idx}: sage-plus-raw fails ({e}), rawbridge reads it"));
+                    report(&mut diffs, || {
+                        format!("scan {idx}: sage-plus-raw fails ({e}), rawbridge reads it")
+                    });
                 }
                 continue;
             }
@@ -76,27 +80,71 @@ fn thermo(path: &Path, max: usize) -> usize {
         let id = format!("controllerType=0 controllerNumber=1 scan={}", r.scan_number);
         let mut check = |field: &str, a: String, b: String| {
             if a != b {
-                report(&mut diffs, || format!("scan {idx} {field}: sage-plus-raw {a} vs rawbridge {b}"));
+                report(&mut diffs, || {
+                    format!("scan {idx} {field}: sage-plus-raw {a} vs rawbridge {b}")
+                });
             }
         };
         check("native id", id, s.native_id.clone());
         check("ms level", r.ms_level.to_string(), s.ms_level.to_string());
-        check("rt (s)", format!("{}", r.retention_time_min * 60.0), format!("{}", s.rt));
-        check("filter", format!("{:?}", r.filter), format!("{:?}", s.filter_string));
-        check("tic", format!("{}", r.total_ion_current), format!("{:?}", s.tic.unwrap_or(f64::NAN)));
-        check("injection", format!("{:?}", r.ion_injection_time_ms), format!("{:?}", s.injection_time_ms));
-        check("faims", format!("{:?}", r.faims_cv), format!("{:?}", s.faims_cv));
-        check("centroided", format!("{:?}", r.scan_mode == Some(sage_plus_raw::ScanMode::Centroid)), format!("{:?}", s.centroided));
-        check("polarity", format!("{:?}", r.polarity.map(|p| p as u8)), format!("{:?}", match s.polarity {
-            rawbridge::Polarity::Negative => Some(0u8),
-            rawbridge::Polarity::Positive => Some(1u8),
-            rawbridge::Polarity::Unknown => None,
-        }));
+        check(
+            "rt (s)",
+            format!("{}", r.retention_time_min * 60.0),
+            format!("{}", s.rt),
+        );
+        check(
+            "filter",
+            format!("{:?}", r.filter),
+            format!("{:?}", s.filter_string),
+        );
+        check(
+            "tic",
+            format!("{:?}", r.total_ion_current),
+            format!("{:?}", s.tic.unwrap_or(f64::NAN)),
+        );
+        check(
+            "injection",
+            format!("{:?}", r.ion_injection_time_ms),
+            format!("{:?}", s.injection_time_ms),
+        );
+        check(
+            "faims",
+            format!("{:?}", r.faims_cv),
+            format!("{:?}", s.faims_cv),
+        );
+        check(
+            "centroided",
+            format!(
+                "{:?}",
+                r.scan_mode == Some(sage_plus_raw::ScanMode::Centroid)
+            ),
+            format!("{:?}", s.centroided),
+        );
+        check(
+            "polarity",
+            format!("{:?}", r.polarity.map(|p| p as u8)),
+            format!(
+                "{:?}",
+                match s.polarity {
+                    rawbridge::Polarity::Negative => Some(0u8),
+                    rawbridge::Polarity::Positive => Some(1u8),
+                    rawbridge::Polarity::Unknown => None,
+                }
+            ),
+        );
         check("peaks", mz.len().to_string(), s.mz.len().to_string());
-        if mz.iter().zip(&s.mz).any(|(a, b)| a.to_bits() != b.to_bits()) {
+        if mz
+            .iter()
+            .zip(&s.mz)
+            .any(|(a, b)| a.to_bits() != b.to_bits())
+        {
             check("m/z bits", "..".into(), "differ".into());
         }
-        if intensity.iter().zip(&s.intensity).any(|(a, b)| a.to_bits() != b.to_bits()) {
+        if intensity
+            .iter()
+            .zip(&s.intensity)
+            .any(|(a, b)| a.to_bits() != b.to_bits())
+        {
             check("intensity bits", "..".into(), "differ".into());
         }
         if s.faims_cv.is_some() {
@@ -104,24 +152,75 @@ fn thermo(path: &Path, max: usize) -> usize {
         }
         let p = r.precursor.as_ref();
         let q = s.precursors.first();
-        check("precursor count", usize::from(p.is_some()).to_string(), s.precursors.len().to_string());
+        check(
+            "precursor count",
+            usize::from(p.is_some()).to_string(),
+            s.precursors.len().to_string(),
+        );
         if let (Some(p), Some(q)) = (p, q) {
             with_precursor += 1;
-            check("selected m/z", format!("{:?}", p.selected_mz.or(p.target_mz)), format!("{:?}", q.selected_mz));
-            check("target m/z", format!("{:?}", p.target_mz), format!("{:?}", q.isolation_target_mz));
-            check("half width", format!("{:?}", p.isolation_width.map(|w| w / 2.0)), format!("{:?}", q.isolation_lower_offset));
-            check("charge", format!("{:?}", p.charge.filter(|&c| c != 0)), format!("{:?}", q.charge));
+            check(
+                "selected m/z",
+                format!("{:?}", p.selected_mz.or(p.target_mz)),
+                format!("{:?}", q.selected_mz),
+            );
+            check(
+                "target m/z",
+                format!("{:?}", p.target_mz),
+                format!("{:?}", q.isolation_target_mz),
+            );
+            check(
+                "half width",
+                format!("{:?}", p.isolation_width.map(|w| w / 2.0)),
+                format!("{:?}", q.isolation_lower_offset),
+            );
+            check(
+                "charge",
+                format!("{:?}", p.charge.filter(|&c| c != 0)),
+                format!("{:?}", q.charge),
+            );
             if p.charge == Some(0) {
-                check("charge 0", "Some(0)".into(), format!("{:?} (rawbridge reports 0 as unknown)", q.charge));
+                check(
+                    "charge 0",
+                    "Some(0)".into(),
+                    format!("{:?} (rawbridge reports 0 as unknown)", q.charge),
+                );
             }
-            check("master scan", format!("{:?}", p.master_scan_number.map(|n| format!("controllerType=0 controllerNumber=1 scan={n}"))), format!("{:?}", q.spectrum_ref));
-            check("collision energy", format!("{:?}", p.collision_energy), format!("{:?}", q.collision_energy));
+            check(
+                "master scan",
+                format!(
+                    "{:?}",
+                    p.master_scan_number
+                        .map(|n| format!("controllerType=0 controllerNumber=1 scan={n}"))
+                ),
+                format!("{:?}", q.spectrum_ref),
+            );
+            check(
+                "collision energy",
+                format!("{:?}", p.collision_energy),
+                format!("{:?}", q.collision_energy),
+            );
         }
         // The metadata-only path sage-plus uses for skipped MS1 scans.
-        if let (Some(m), Ok(e)) = (sage_plus_raw::scan_metadata(old.raw(), idx as u32), new.get_metadata(idx)) {
-            check("metadata rt", format!("{}", m.retention_time_min * 60.0), format!("{}", e.rt));
-            check("metadata level", m.ms_level.to_string(), e.ms_level.to_string());
-            check("metadata filter", format!("{:?}", m.filter), format!("{:?}", e.filter_string));
+        if let (Some(m), Ok(e)) = (
+            sage_plus_raw::scan_metadata(old.raw(), idx as u32),
+            new.get_metadata(idx),
+        ) {
+            check(
+                "metadata rt",
+                format!("{}", m.retention_time_min * 60.0),
+                format!("{}", e.rt),
+            );
+            check(
+                "metadata level",
+                m.ms_level.to_string(),
+                e.ms_level.to_string(),
+            );
+            check(
+                "metadata filter",
+                format!("{:?}", m.filter),
+                format!("{:?}", e.filter_string),
+            );
         }
     }
     println!(
@@ -139,21 +238,58 @@ fn tdf(path: &Path, max: usize) -> usize {
     let mut diffs = 0;
     let mut same = |what: &str, a: String, b: String| {
         if a != b {
-            let (a, b) = (a.chars().take(300).collect::<String>(), b.chars().take(300).collect::<String>());
-            report(&mut diffs, || format!("{what}: sage-plus-tdf {a} vs rawbridge {b}"));
+            let (a, b) = (
+                a.chars().take(300).collect::<String>(),
+                b.chars().take(300).collect::<String>(),
+            );
+            report(&mut diffs, || {
+                format!("{what}: sage-plus-tdf {a} vs rawbridge {b}")
+            });
         }
     };
     let old_frames: Vec<String> = old.frames().map(|f| format!("{f:?}")).collect();
     let new_frames: Vec<String> = new.frames().map(|f| format!("{f:?}")).collect();
     same("frame table", old_frames.join("\n"), new_frames.join("\n"));
-    same("acquisition", format!("{:?}", old.acquisition_type()), format!("{:?}", new.acquisition_type()));
-    same("pasef", format!("{:?}", old.pasef_frame_msms_info().ok()), format!("{:?}", new.pasef_frame_msms_info().ok()));
-    same("precursors", format!("{:?}", old.precursors().ok()), format!("{:?}", new.precursors().ok()));
-    same("dia info", format!("{:?}", old.dia_frame_msms_info().ok()), format!("{:?}", new.dia_frame_msms_info().ok()));
-    same("dia windows", format!("{:?}", old.dia_frame_msms_windows().ok()), format!("{:?}", new.dia_frame_msms_windows().ok()));
-    same("mz scale", format!("{:?}", old.linear_mz_scale().ok()), format!("{:?}", new.linear_mz_scale().ok()));
-    same("mobility scale", format!("{:?}", old.linear_mobility_scale().ok()), format!("{:?}", new.linear_mobility_scale().ok()));
-    same("tims calibrations", format!("{:?}", old.tims_calibrations().ok()), format!("{:?}", new.tims_calibrations().ok()));
+    same(
+        "acquisition",
+        format!("{:?}", old.acquisition_type()),
+        format!("{:?}", new.acquisition_type()),
+    );
+    same(
+        "pasef",
+        format!("{:?}", old.pasef_frame_msms_info().ok()),
+        format!("{:?}", new.pasef_frame_msms_info().ok()),
+    );
+    same(
+        "precursors",
+        format!("{:?}", old.precursors().ok()),
+        format!("{:?}", new.precursors().ok()),
+    );
+    same(
+        "dia info",
+        format!("{:?}", old.dia_frame_msms_info().ok()),
+        format!("{:?}", new.dia_frame_msms_info().ok()),
+    );
+    same(
+        "dia windows",
+        format!("{:?}", old.dia_frame_msms_windows().ok()),
+        format!("{:?}", new.dia_frame_msms_windows().ok()),
+    );
+    same(
+        "mz scale",
+        format!("{:?}", old.linear_mz_scale().ok()),
+        format!("{:?}", new.linear_mz_scale().ok()),
+    );
+    same(
+        "mobility scale",
+        format!("{:?}", old.linear_mobility_scale().ok()),
+        format!("{:?}", new.linear_mobility_scale().ok()),
+    );
+    same(
+        "tims calibrations",
+        format!("{:?}", old.tims_calibrations().ok()),
+        format!("{:?}", new.tims_calibrations().ok()),
+    );
     let ids: Vec<u64> = new.frames().map(|f| f.id).take(max).collect();
     let mut points = 0usize;
     for &id in &ids {
@@ -162,13 +298,21 @@ fn tdf(path: &Path, max: usize) -> usize {
         match (a, b) {
             (Ok(a), Ok(b)) => {
                 points += b.intensities.len();
-                same(&format!("frame {id} offsets"), format!("{:?}", a.scan_offsets), format!("{:?}", b.scan_offsets));
+                same(
+                    &format!("frame {id} offsets"),
+                    format!("{:?}", a.scan_offsets),
+                    format!("{:?}", b.scan_offsets),
+                );
                 if a.tof_indices != b.tof_indices || a.intensities != b.intensities {
                     same(&format!("frame {id} peaks"), "..".into(), "differ".into());
                 }
             }
             (Err(a), Err(b)) => same(&format!("frame {id} error"), a.to_string(), b.to_string()),
-            (a, b) => same(&format!("frame {id}"), format!("{:?}", a.is_ok()), format!("{:?}", b.is_ok())),
+            (a, b) => same(
+                &format!("frame {id}"),
+                format!("{:?}", a.is_ok()),
+                format!("{:?}", b.is_ok()),
+            ),
         }
     }
     println!(

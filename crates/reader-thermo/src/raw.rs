@@ -501,85 +501,18 @@ fn read_controller_table(f: &mut BufReader<File>, raw: &RawFileReader) -> Result
     Ok(out)
 }
 
-/// Profile signal as RawFileReader returns it: every stored bin, plus zero-intensity bins
-/// around each signal chunk. Observed against the oracle:
-///
-/// - Signal bins: the m/z sage-plus-raw gives them (`Profile::to_mz_intensity`). Since 0.3.0
-///   an ion-trap profile (no calibration coefficients) puts bin `q` at
-///   `first_value + (q + 1) * step`, which is where the oracle and the instrument's own
-///   scan-header base peak put it; an FT bin `q` is at `freq_to_mz(first_value + q * step)`
-///   plus the chunk's m/z correction ("fudge").
-/// - Zero bins: four before and four after every chunk (fewer where chunks are closer), and
-///   `q` 1-4 and `nbins-3..=nbins` at the ends of the scan range, all where there is no signal,
-///   placed with the same rule as the signal bins.
-/// - A zero bin takes the fudge of the next chunk at or after it, or of the last chunk past
-///   the end.
+/// Profile signal as RawFileReader returns it: every stored bin plus the zero-intensity bins
+/// around each chunk. The logic lives in rawbridge-thermo
+/// ([`rawbridge_thermo::scan_data::Profile::padded_mz_intensity`]) so the rawbridge spectra API
+/// returns the same points; this wraps its error with the scan number.
 pub fn pad_profile(
     profile: &rawbridge_thermo::scan_data::Profile,
     coefficients: &[f64],
     scan: u32,
 ) -> Result<(Vec<f64>, Vec<f64>)> {
-    use std::collections::BTreeMap;
-    let chunks = &profile.chunks;
-    if chunks.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    // sage-plus-raw's bin placement: one step up on the m/z axis of an ion-trap profile.
-    let shift: i64 = if coefficients.is_empty() { 1 } else { 0 };
-    let position = |q: i64, ci: usize| {
-        rawbridge_thermo::scan_data::freq_to_mz(
-            profile.first_value + q as f64 * profile.step,
-            coefficients,
-        ) + chunks[ci].fudge.unwrap_or(0.0) as f64
-    };
-    let signal = profile.to_mz_intensity(coefficients);
-    // q -> (m/z, intensity)
-    let mut bins: BTreeMap<i64, (f64, f64)> = BTreeMap::new();
-    let mut k = 0;
-    for (ci, c) in chunks.iter().enumerate() {
-        for i in 0..c.signal.len() {
-            let q = c.first_bin as i64 + i as i64 + shift;
-            let (m, v) = signal[k];
-            k += 1;
-            // Guard: the zero bins below are placed by the same rule.
-            if m.to_bits() != position(q, ci).to_bits() {
-                return Err(malformed(format!(
-                    "[Reader_Thermo] scan {scan}: profile bin {q} m/z {m} is not on the bin grid ({})",
-                    position(q, ci)
-                )));
-            }
-            bins.insert(q, (m, v));
-        }
-    }
-    let nbins = profile.nbins as i64;
-    let mut zeros: Vec<i64> = Vec::new();
-    zeros.extend(1..=4);
-    zeros.extend(nbins - 3..=nbins);
-    let starts: Vec<i64> = chunks.iter().map(|c| c.first_bin as i64 + shift).collect();
-    for (c, &first) in chunks.iter().zip(&starts) {
-        let last = first + c.signal.len() as i64 - 1;
-        zeros.extend(first - 4..first);
-        zeros.extend(last + 1..=last + 4);
-    }
-    for q in zeros {
-        if q < 1 || q > nbins || bins.contains_key(&q) {
-            continue;
-        }
-        let next = starts.partition_point(|&s| s < q);
-        bins.insert(q, (position(q, next.min(chunks.len() - 1)), 0.0));
-    }
-    let mut mz = Vec::with_capacity(bins.len());
-    let mut intensity = Vec::with_capacity(bins.len());
-    for (m, v) in bins.into_values() {
-        if !m.is_finite() || !v.is_finite() {
-            return Err(malformed(format!(
-                "[Reader_Thermo] scan {scan}: profile point with non-finite m/z or intensity"
-            )));
-        }
-        mz.push(m);
-        intensity.push(v);
-    }
-    Ok((mz, intensity))
+    profile
+        .padded_mz_intensity(coefficients)
+        .map_err(|e| malformed(format!("[Reader_Thermo] scan {scan}: {e}")))
 }
 
 /// MS order from a scan event (pwiz `MSOrder`; only MS1..MS8 are readable).
@@ -859,7 +792,8 @@ impl<'a> ScanInfo<'a> {
                     r.unknown_long1
                 )));
             }
-            if self.event.preamble.is_electron_transfer() && mine != rawbridge_thermo::Activation::ETD
+            if self.event.preamble.is_electron_transfer()
+                && mine != rawbridge_thermo::Activation::ETD
             {
                 return Err(Error::Unsupported(format!(
                     "[Reader_Thermo] scan {scan}: electron-transfer flag set but reaction word {} is not ETD",

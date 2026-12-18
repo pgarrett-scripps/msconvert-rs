@@ -40,8 +40,8 @@ pub use detect::{Format, detect};
 pub use error::{Error, Result};
 pub use report::ReadReport;
 pub use settings::{
-    AgilentSettings, BrukerSettings, SciexSettings, Settings, ShimadzuSettings, ThermoSettings,
-    WatersSettings,
+    AgilentSettings, BrukerSettings, SciexSettings, Settings, ShimadzuSettings, ThermoPrecursors,
+    ThermoSettings, WatersSettings,
 };
 pub use spectrum::{
     Dissociation, IonMobility, IonMobilityArray, IonMobilityUnit, Polarity, Precursor, Spectrum,
@@ -77,11 +77,21 @@ pub mod bruker {
     }
 }
 
+/// A msconvert-rs spectrum as a rawbridge [`Spectrum`]: the conversion the adapter-backed formats
+/// use. For tests that compare against msconvert in memory.
+#[cfg(feature = "msc")]
+#[doc(hidden)]
+pub fn spectrum_from_msconvert(s: &msc_model::Spectrum) -> Spectrum {
+    msc::convert(s)
+}
+
 /// How a run reads its spectra.
 pub(crate) trait Backend: Send + Sync {
     fn len(&self) -> usize;
     /// The spectrum at `index` and the number of peaks the reader dropped.
     fn get(&self, index: usize, peaks: bool) -> Result<(Spectrum, usize)>;
+    /// Fill what the backend knows at open: scans left out and why, notes.
+    fn describe(&self, _report: &mut ReadReport) {}
 }
 
 /// An open acquisition.
@@ -120,10 +130,14 @@ pub fn open_with(path: impl AsRef<Path>, settings: &Settings) -> Result<Run> {
         spectra: backend.len(),
         ..ReadReport::default()
     };
+    backend.describe(&mut report);
     report.notes.push(match format {
         Format::Thermo => format!(
-            "read directly by rawbridge-thermo; centroid={}, decode_ms1={}",
-            settings.thermo.centroid, settings.thermo.decode_ms1
+            "read directly by rawbridge-thermo; centroid={}, decode_ms1={}, include_sim={}, precursors={:?}",
+            settings.thermo.centroid,
+            settings.thermo.decode_ms1,
+            settings.thermo.include_sim,
+            settings.thermo.precursors
         ),
         _ => "read through the msconvert-rs adapter (msconvert's conversion)".to_string(),
     });
@@ -142,7 +156,10 @@ pub fn open_with(path: impl AsRef<Path>, settings: &Settings) -> Result<Run> {
 fn backend(path: &Path, format: Format, settings: &Settings) -> Result<Box<dyn Backend>> {
     #[cfg(feature = "thermo")]
     if format == Format::Thermo {
-        return Ok(Box::new(thermo::ThermoBackend::open(path, &settings.thermo)?));
+        return Ok(Box::new(thermo::ThermoBackend::open(
+            path,
+            &settings.thermo,
+        )?));
     }
     #[cfg(feature = "msc")]
     if msc::supports(format) {

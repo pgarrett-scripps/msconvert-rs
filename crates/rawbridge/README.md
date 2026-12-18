@@ -87,6 +87,7 @@ From content, not the extension:
 | Feature | Default | Reads | Pulls in |
 |---|---|---|---|
 | `thermo` | yes | Thermo `.raw`, directly | rawbridge-thermo |
+| `thermo-msconvert` | no | lets `thermo.precursors = "msconvert"` take precursors from msconvert-rs's Thermo adapter | msconvert-rs Thermo adapter |
 | `bruker` | yes | Bruker `.d` spectra (TDF, TSF, BAF) + timsTOF frames | `bruker-frames` + msconvert-rs Bruker adapters |
 | `bruker-frames` | via `bruker` | timsTOF frames only (`Run::tdf`, `bruker::open_tdf`) | rawbridge-bruker (TDF) |
 | `mzml` | yes | mzML | msconvert-rs mzML reader |
@@ -111,6 +112,8 @@ detected vendor's section matters (`Format::vendor()`).
 |---|---|---|---|
 | `thermo` | `centroid` | `true` | sage-plus reads with `include_profile = false`: profile scans give the instrument's stored centroids. `false` returns profile points, as msconvert writes without `peakPicking vendor`. |
 | `thermo` | `decode_ms1` | `true` | sage-plus sets it from `requires_ms1`; `false` returns MS1 as metadata only (dated, no peaks), as sage-plus does for MS2-only searches. |
+| `thermo` | `include_sim` | `true` | sage-plus-raw returns every scan. `false` leaves SIM scans out as msconvert does (it makes them chromatograms) and counts them in `ReadReport::excluded`. |
+| `thermo` | `precursors` | `"reader"` | sage-plus-raw's one precursor per scan. `"msconvert"` (feature `thermo-msconvert`) applies pwiz's rules: one precursor per MSX/SPS window, monoisotopic m/z outside the isolation window reset, isolation width from the method, precursor intensity, precursor scan by search. |
 | `bruker` | `combine_ion_mobility_spectra` | `true` | spectra view only: one spectrum per frame / PASEF precursor with a 1/K0 array (msconvert `--combineIonMobilitySpectra`). Frames are never affected. |
 | `bruker` | `pass_entire_dia_pasef_frame` | `false` | msconvert's default. |
 | `waters` | `combine_ion_mobility_spectra`, `ignore_calibration_scans` | `false`, `false` | msconvert's defaults. |
@@ -118,15 +121,18 @@ detected vendor's section matters (`Format::vendor()`).
 | `agilent` | `sim_as_spectra`, `srm_as_spectra`, `combine_ion_mobility_spectra` | `false` ×3 | msconvert's defaults. |
 | `shimadzu` | `srm_as_spectra` | `false` | msconvert's default. |
 
-Thermo returns the reader's precursor as is: `selected_mz` is the selected (monoisotopic) m/z,
-else the isolation target. sage-plus's plausibility filter (50 to 20,000 m/z) and its MS3
-reporter-ion rule stay in sage-plus.
+With `precursors = "reader"`, Thermo returns the reader's precursor as is: `selected_mz` is the
+selected (monoisotopic) m/z, else the isolation target; a charge of 0 is `None`. sage-plus's
+plausibility filter (50 to 20,000 m/z) and its MS3 reporter-ion rule stay in sage-plus. Where the
+Thermo defaults differ from msconvert, and why, is measured in `docs/rawbridge/PHASE3.md`.
 
 ## Layering
 
 - **Thermo**: directly on rawbridge-thermo, the reader sage-plus-raw became. This is sage-plus's
   hot path, and reading the same records sage-plus reads today makes the switch an identity: the
-  `compare-sage-plus` check finds no difference. File structure is parsed once; each thread
+  `compare-sage-plus` check finds no difference. Profile padding (`centroid = false`) is shared
+  with the msconvert adapter (`Profile::padded_mz_intensity` in rawbridge-thermo), so profile
+  points match msconvert's. File structure is parsed once; each thread
   borrows its own file handle from a pool, so reads run in parallel without a lock around
   decoding.
 - **timsTOF**: frames directly from rawbridge-bruker-tdf (`Run::tdf`, `rawbridge::bruker`), the
