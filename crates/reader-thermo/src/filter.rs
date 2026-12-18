@@ -126,6 +126,16 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
     if info.is_dependent() {
         out.push_str(" d");
     }
+    if info.supplemental_activation_type != crate::detail::activation::UNKNOWN {
+        // observed for EThcD: "FTMS + c NSI d sa Full ms2 ..."
+        if info.faims_on() {
+            return Err(Error::Unsupported(format!(
+                "[Reader_Thermo] scan {}: the filter order of \"sa\" and \"cv=\" is not verified",
+                info.scan
+            )));
+        }
+        out.push_str(" sa");
+    }
     if info.faims_on()
         && let Some(cv) = info.compensation_voltage()
     {

@@ -570,7 +570,7 @@ impl SpectrumListThermo {
             }
             set_activation_type(
                 activation_type,
-                crate::detail::activation::UNKNOWN,
+                scan_info.supplemental_activation_type,
                 &mut precursor.activation,
             );
             if activation_type & (crate::detail::activation::CID | crate::detail::activation::HCD)
@@ -579,6 +579,13 @@ impl SpectrumListThermo {
                 precursor.activation.set(
                     MS_collision_energy,
                     precursor_info.activation_energy,
+                    UO_electronvolt,
+                );
+            }
+            if scan_info.supplemental_activation_type != crate::detail::activation::UNKNOWN {
+                precursor.activation.set(
+                    MS_supplemental_collision_energy,
+                    scan_info.supplemental_activation_energy,
                     UO_electronvolt,
                 );
             }
@@ -783,7 +790,7 @@ impl SpectrumListThermo {
                 }
                 set_activation_type(
                     activation_type,
-                    crate::detail::activation::UNKNOWN,
+                    scan_info.supplemental_activation_type,
                     &mut precursor.activation,
                 );
                 if activation_type
@@ -793,6 +800,13 @@ impl SpectrumListThermo {
                     precursor.activation.set(
                         MS_collision_energy,
                         precursor_info.activation_energy,
+                        UO_electronvolt,
+                    );
+                }
+                if scan_info.supplemental_activation_type != crate::detail::activation::UNKNOWN {
+                    precursor.activation.set(
+                        MS_supplemental_collision_energy,
+                        scan_info.supplemental_activation_energy,
                         UO_electronvolt,
                     );
                 }
@@ -856,7 +870,7 @@ impl SpectrumListThermo {
                 }
                 set_activation_type(
                     activation_type,
-                    crate::detail::activation::UNKNOWN,
+                    scan_info.supplemental_activation_type,
                     &mut precursor.activation,
                 );
                 if activation_type
@@ -866,6 +880,13 @@ impl SpectrumListThermo {
                     precursor.activation.set(
                         MS_collision_energy,
                         precursor_info.activation_energy,
+                        UO_electronvolt,
+                    );
+                }
+                if scan_info.supplemental_activation_type != crate::detail::activation::UNKNOWN {
+                    precursor.activation.set(
+                        MS_supplemental_collision_energy,
+                        scan_info.supplemental_activation_energy,
                         UO_electronvolt,
                     );
                 }

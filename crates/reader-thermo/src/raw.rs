@@ -686,6 +686,64 @@ pub struct ScanInfo<'a> {
     pub is_sps: bool,
     /// Multiplexed (MSX) MS2.
     pub is_msx: bool,
+    /// pwiz `supplementalActivationType`: HCD for EThcD, CID for ETciD, else unknown.
+    pub supplemental_activation_type: u32,
+    /// pwiz `supplementalActivationEnergy`: the supplemental reaction's energy.
+    pub supplemental_activation_energy: f64,
+}
+
+/// The supplemental step of an EThcD or ETciD MS2 event, as (pwiz activation type, energy).
+///
+/// Observed (Peng2021 Herceptin lysC/chymo, format 66, filter
+/// `... d sa Full ms2 449.3022@etd150.00 449.3022@hcd27.00 [...]`): the event has two
+/// reactions with the same precursor m/z, ETD (word 9) first and the supplemental HCD
+/// (word 11) second, and the electron-transfer flag set. The oracle writes one precursor with
+/// ETD + beam-type CID + supplemental beam-type CID, the ETD reaction's energy as collision
+/// energy and the HCD reaction's as supplemental collision energy. ETciD (word 1 second) takes
+/// the same pwiz path. Any other shape is not a supplemental activation.
+pub fn supplemental_reaction(
+    reactions: &[sage_plus_raw::scan_event::Reaction],
+    ms_order: i32,
+    electron_transfer: bool,
+) -> Option<(u32, f64)> {
+    let [primary, supplemental] = reactions else {
+        return None;
+    };
+    if ms_order != 2
+        || !electron_transfer
+        || primary.unknown_long1 != 9
+        || primary.unknown_long2 != 0
+        || supplemental.unknown_long2 != 0
+        || primary.precursor_mz.to_bits() != supplemental.precursor_mz.to_bits()
+    {
+        return None;
+    }
+    let kind = match supplemental.unknown_long1 {
+        11 => activation::HCD,
+        1 => activation::CID,
+        _ => return None,
+    };
+    Some((kind, supplemental.energy))
+}
+
+/// Whether sage-plus-raw's qualified activation `q` agrees with the activation read from the
+/// reaction words (`mine`, plus the supplemental activation type, if any). sage-plus-raw only
+/// calls an event EThcD when the supplemental reaction has no precursor m/z; with the
+/// supplemental reaction carrying the precursor m/z (as observed) it reports ETD, so both
+/// are accepted for EThcD. ETciD has no sage-plus-raw variant and must read ETD.
+pub fn qualified_activation_agrees(
+    mine: sage_plus_raw::Activation,
+    supplemental: u32,
+    q: sage_plus_raw::Activation,
+) -> bool {
+    use sage_plus_raw::Activation as A;
+    if supplemental == activation::HCD {
+        mine == A::ETD && matches!(q, A::ETD | A::EThcD)
+    } else if supplemental == activation::CID {
+        mine == A::ETD && q == A::ETD
+    } else {
+        q == mine
+    }
 }
 
 impl<'a> ScanInfo<'a> {
@@ -708,6 +766,8 @@ impl<'a> ScanInfo<'a> {
             precursors: Vec::new(),
             is_sps: false,
             is_msx: false,
+            supplemental_activation_type: activation::UNKNOWN,
+            supplemental_activation_energy: 0.0,
         };
         // Flags read from one fixture's preamble bytes only: refused until verified more widely.
         if info.source_cid_on() {
@@ -728,7 +788,8 @@ impl<'a> ScanInfo<'a> {
 
     fn build_precursors(&mut self) -> Result<()> {
         let scan = self.scan;
-        let reactions = &self.event.reactions;
+        let event: &'a ScanEvent = self.event;
+        let reactions = &event.reactions;
         if reactions
             .iter()
             .any(|r| r.precursor_mz.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater))
@@ -742,6 +803,19 @@ impl<'a> ScanInfo<'a> {
                 "[Reader_Thermo] scan {scan}: unqualified reaction flags in the scan event"
             )));
         }
+        // EThcD / ETciD: the second reaction is the supplemental step, not a precursor.
+        let reactions = match supplemental_reaction(
+            reactions,
+            self.ms_order,
+            self.event.preamble.is_electron_transfer(),
+        ) {
+            Some((kind, energy)) => {
+                self.supplemental_activation_type = kind;
+                self.supplemental_activation_energy = energy;
+                &reactions[..1]
+            }
+            None => &reactions[..],
+        };
         let sps: Vec<f64> = self.sps_masses()?;
         self.is_sps = !sps.is_empty() && self.ms_order >= 3;
         // MSn chains above MS2 without SPS: verified on the one format-64 fixture (LTQ Velos,
@@ -778,7 +852,7 @@ impl<'a> ScanInfo<'a> {
                 sage_plus_raw::Activation::CID
             };
             if let Some(q) = self.event.qualified_activation(self.raw.raw.version)
-                && q != mine
+                && !qualified_activation_agrees(mine, self.supplemental_activation_type, q)
             {
                 return Err(Error::Unsupported(format!(
                     "[Reader_Thermo] scan {scan}: reaction word {} ({mine:?}) disagrees with sage-plus-raw's qualified activation {q:?}",
@@ -796,7 +870,7 @@ impl<'a> ScanInfo<'a> {
                 ms_level: if self.is_msx { 1 } else { i as i32 + 1 },
                 isolation_mz: r.precursor_mz,
                 isolation_width: r.unknown_double,
-                activation_type,
+                activation_type: activation_type | self.supplemental_activation_type,
                 activation_energy: r.energy,
                 charge_state: 0,
                 monoisotopic_mz: 0.0,
@@ -1086,4 +1160,66 @@ pub(crate) fn check_named_codes(event: &ScanEvent, scan: u32) -> Result<()> {
         Some(_) => return unnamed("ionization", 11),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sage_plus_raw::Activation as A;
+    use sage_plus_raw::scan_event::Reaction;
+
+    fn reaction(mz: f64, energy: f64, word: u32) -> Reaction {
+        Reaction {
+            precursor_mz: mz,
+            unknown_double: 3.0,
+            energy,
+            unknown_long1: word,
+            unknown_long2: 0,
+        }
+    }
+
+    #[test]
+    fn ethcd_and_etcid_reactions() {
+        // Peng2021_Herceptin_lysC.raw scan 1719: 449.3022@etd150.00 449.3022@hcd27.00
+        let ethcd = [
+            reaction(449.302185, 150.0, 9),
+            reaction(449.302185, 27.0, 11),
+        ];
+        assert_eq!(
+            supplemental_reaction(&ethcd, 2, true),
+            Some((activation::HCD, 27.0))
+        );
+        let etcid = [
+            reaction(449.302185, 150.0, 9),
+            reaction(449.302185, 35.0, 1),
+        ];
+        assert_eq!(
+            supplemental_reaction(&etcid, 2, true),
+            Some((activation::CID, 35.0))
+        );
+        // not supplemental: no electron-transfer flag, MS3, different m/z (MSX), HCD first
+        assert_eq!(supplemental_reaction(&ethcd, 2, false), None);
+        assert_eq!(supplemental_reaction(&ethcd, 3, true), None);
+        let msx = [reaction(449.30, 150.0, 9), reaction(512.1, 27.0, 11)];
+        assert_eq!(supplemental_reaction(&msx, 2, true), None);
+        let swapped = [reaction(449.3, 27.0, 11), reaction(449.3, 150.0, 9)];
+        assert_eq!(supplemental_reaction(&swapped, 2, true), None);
+        assert_eq!(supplemental_reaction(&ethcd[..1], 2, true), None);
+    }
+
+    #[test]
+    fn qualified_activation_cross_check() {
+        let (h, c, u) = (activation::HCD, activation::CID, activation::UNKNOWN);
+        // EThcD: sage-plus-raw reads ETD (supplemental reaction carries the m/z) or EThcD
+        assert!(qualified_activation_agrees(A::ETD, h, A::ETD));
+        assert!(qualified_activation_agrees(A::ETD, h, A::EThcD));
+        assert!(!qualified_activation_agrees(A::ETD, h, A::HCD));
+        // ETciD has no sage-plus-raw variant: only ETD agrees
+        assert!(qualified_activation_agrees(A::ETD, c, A::ETD));
+        assert!(!qualified_activation_agrees(A::ETD, c, A::EThcD));
+        // plain scans still fail closed on any disagreement
+        assert!(qualified_activation_agrees(A::HCD, u, A::HCD));
+        assert!(!qualified_activation_agrees(A::HCD, u, A::ETD));
+        assert!(!qualified_activation_agrees(A::ETD, u, A::EThcD));
+    }
 }
