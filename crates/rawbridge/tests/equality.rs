@@ -15,17 +15,24 @@
 use rawbridge::{Settings, Spectrum};
 use std::path::{Path, PathBuf};
 
-fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").expect("HOME is set"))
+/// The home directory (`HOME`, or `USERPROFILE` on Windows); `None` when neither is set.
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
 }
 
 /// A pwiz vendor-reader fixture, from the pwiz checkout or the extracted fixture cache.
 fn fixture(vendor: &str, name: &str) -> Option<PathBuf> {
+    let Some(home) = home() else {
+        eprintln!("skipped: fixture {vendor}/{name}: no HOME or USERPROFILE");
+        return None;
+    };
     let candidates = [
-        home().join(format!(
+        home.join(format!(
             ".cache/msconvert-rs/pwiz/pwiz/data/vendor_readers/{vendor}/Reader_{vendor}_Test.data/{name}"
         )),
-        home().join(format!(
+        home.join(format!(
             ".cache/msconvert-rs/fixtures/Reader_{vendor}_Test.data/{name}"
         )),
     ];
