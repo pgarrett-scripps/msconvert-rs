@@ -12,19 +12,20 @@
 
 use crate::detail::InstrumentModel;
 use msc_io::{Error, Result};
-use rawbridge_core::bytes::{le_u16, le_u32};
+use rawbridge_core::bytes::{le_f32, le_f64, le_u16, le_u32};
 use rawbridge_core::cfb::Cfb;
 use rawbridge_core::reader::Dataset;
 use rawbridge_sciex::SciexDataset;
 use rawbridge_sciex::layout::{
     IndexRecord, MassRange, SAMPLE_BLOCK_HEADER, SAMPLE_BLOCK_MAGIC, SCAN_FILE_HEADER,
-    SCAN_TYPE_MRM, STREAM_PREAMBLE, expand_zero_runs, index_trailing, parse_device_channels,
-    parse_device_data, parse_experiment_header, parse_index, sample_strings, utf16_runs,
+    SCAN_TYPE_MRM, SCAN_TYPE_TOF_MS, SCAN_TYPE_TOF_PRODUCT, STREAM_PREAMBLE, expand_zero_runs,
+    index_trailing, parse_device_channels, parse_device_data, parse_experiment_header, parse_index,
+    sample_strings, utf16_runs,
 };
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 const FORMAT: &str = "sciex-wiff";
 const MAX_STREAM: u64 = 1 << 30;
@@ -96,12 +97,246 @@ pub(crate) struct Sample {
     rows: OnceLock<std::result::Result<Vec<Vec<f32>>, String>>,
 }
 
+/// One experiment of a SWATH (data-independent TOF) method.
+#[derive(Clone, Debug)]
+pub(crate) struct SwathExperiment {
+    /// 1-based (`getExperimentNumber`).
+    pub number: i32,
+    /// 1 for the TOF MS survey, 2 for a TOF product-ion window.
+    pub ms_level: i32,
+    /// `getAcquisitionMassRange`: the scan window (`ExperimentHeaderEx` f64 at 0x42 and 0x4A).
+    pub scan_window: (f64, f64),
+    /// The isolation window (start, end) of a product-ion experiment (`SWATHMethod`).
+    pub isolation: Option<(f64, f64)>,
+    /// The method collision energy of a product-ion experiment.
+    pub collision_energy: Option<f64>,
+}
+
+/// A SWATH method: one TOF MS experiment then TOF product-ion experiments with fixed isolation
+/// windows, read through the open decoder.
+#[derive(Debug)]
+pub(crate) struct Swath {
+    pub experiments: Vec<SwathExperiment>,
+    decoder: Mutex<SciexDataset>,
+}
+
+/// A TOF scan as the decoder reads it.
+pub(crate) struct TofScan {
+    pub mz: Vec<f64>,
+    pub intensity: Vec<f64>,
+    pub base_peak_mz: Option<f64>,
+}
+
+impl Swath {
+    /// The decoder's spectrum `decoder_index` of sample `sample` (0-based), which must be index
+    /// record `record`, with the empty step the decoder adds before the first point and after
+    /// the last one removed: the vendor library leaves them out (observed on every spectrum of
+    /// the T24_WT_1_cj.wiff oracle slices).
+    pub(crate) fn scan(&self, sample: usize, decoder_index: u64, record: usize) -> Result<TofScan> {
+        let mut ds = self
+            .decoder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let sp = ds
+            .read_spectrum(sample as u32, decoder_index)
+            .map_err(decoder_err)?;
+        if sp.extra.get("index_record").and_then(Value::as_u64) != Some(record as u64) {
+            return Err(malformed(format!(
+                "decoder spectrum {decoder_index} is not index record {record}"
+            )));
+        }
+        let mut mz = sp.mz;
+        let mut intensity: Vec<f64> = sp.intensity.iter().map(|&v| f64::from(v)).collect();
+        if intensity.last() == Some(&0.0) {
+            mz.pop();
+            intensity.pop();
+        }
+        if intensity.first() == Some(&0.0) {
+            mz.remove(0);
+            intensity.remove(0);
+        }
+        Ok(TofScan {
+            mz,
+            intensity,
+            base_peak_mz: sp.base_peak_mz,
+        })
+    }
+}
+
+/// The open-decoder view of a SWATH file, or why it is refused.
+fn open_swath(
+    cfb: &Cfb,
+    f: &mut std::fs::File,
+    path: &Path,
+    experiments: usize,
+) -> Result<(Swath, Vec<Option<String>>)> {
+    let ds = SciexDataset::open(path).map_err(decoder_err)?;
+    let meta = ds.vendor_metadata().map_err(decoder_err)?;
+    let exps = meta["experiments"].as_array().cloned().unwrap_or_default();
+    if exps.len() != experiments {
+        return Err(malformed(format!(
+            "the decoder reports {} experiments, the method holds {experiments}",
+            exps.len()
+        )));
+    }
+    let windows = read_stream(cfb, f, path, &format!("{METHOD}/SWATHMethod"))
+        .ok_or_else(|| {
+            unsupported(format!(
+                "methods with {experiments} experiments are supported only as SWATH (one TOF MS experiment then TOF product-ion windows with a SWATHMethod table); this method has no SWATHMethod table (data-dependent and other multi-experiment methods are not verified)"
+            ))
+        })
+        .and_then(|b| parse_swath_windows(&b))?;
+    if windows.len() + 1 != experiments {
+        return Err(unsupported(format!(
+            "the SWATH table lists {} windows for {} product-ion experiments",
+            windows.len(),
+            experiments - 1
+        )));
+    }
+    let mut out = Vec::with_capacity(experiments);
+    for (i, e) in exps.iter().enumerate() {
+        let code = e["scan_type_code"].as_u64();
+        let want = if i == 0 {
+            SCAN_TYPE_TOF_MS
+        } else {
+            SCAN_TYPE_TOF_PRODUCT
+        };
+        if code != Some(u64::from(want)) {
+            return Err(unsupported(format!(
+                "experiment {} has scan type {} ({:?}); only SWATH methods (experiment 1 TOF MS, then TOF product ion) are verified",
+                i + 1,
+                e["scan_type"].as_str().unwrap_or("unknown"),
+                code
+            )));
+        }
+        if e["polarity"].as_str() != Some("positive") {
+            return Err(unsupported(format!(
+                "experiment {} polarity {:?} is not supported (only positive SWATH is verified)",
+                i + 1,
+                e["polarity"]
+            )));
+        }
+        let ranges = e["mass_ranges"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let [range] = ranges else {
+            return Err(unsupported(format!(
+                "experiment {}: {} mass ranges (one is verified)",
+                i + 1,
+                ranges.len()
+            )));
+        };
+        let param = |k: &str| range["parameters"][k].as_f64();
+        if param("CES").is_some_and(|v| v != 0.0) {
+            return Err(unsupported(format!(
+                "experiment {}: a collision energy spread is not verified",
+                i + 1
+            )));
+        }
+        let header_ex = read_stream(
+            cfb,
+            f,
+            path,
+            &format!("{METHOD}/Period0/Experiment{i}/ExperimentHeaderEx"),
+        )
+        .ok_or_else(|| malformed(format!("experiment {} has no ExperimentHeaderEx", i + 1)))?;
+        let scan_window = match (le_f64(&header_ex, 0x42), le_f64(&header_ex, 0x4A)) {
+            (Some(lo), Some(hi)) if lo.is_finite() && hi.is_finite() && 0.0 < lo && lo < hi => {
+                (lo, hi)
+            }
+            _ => {
+                return Err(malformed(format!(
+                    "experiment {}: no scan range in ExperimentHeaderEx",
+                    i + 1
+                )));
+            }
+        };
+        let (isolation, collision_energy) = if i == 0 {
+            (None, None)
+        } else {
+            let ce = param("CE").filter(|v| v.is_finite() && *v > 0.0).ok_or_else(|| {
+                unsupported(format!(
+                    "experiment {}: no fixed collision energy (rolling collision energy is not verified)",
+                    i + 1
+                ))
+            })?;
+            let (lo, hi, ces) = windows[i - 1];
+            if ces != 0.0 {
+                return Err(unsupported(format!(
+                    "SWATH window {i}: a collision energy spread is not verified"
+                )));
+            }
+            (Some((lo, hi)), Some(decimal(ce as f32)))
+        };
+        out.push(SwathExperiment {
+            number: i as i32 + 1,
+            ms_level: if i == 0 { 1 } else { 2 },
+            scan_window,
+            isolation,
+            collision_energy,
+        });
+    }
+    let starts = sample_starts(&meta);
+    Ok((
+        Swath {
+            experiments: out,
+            decoder: Mutex::new(ds),
+        },
+        starts,
+    ))
+}
+
+/// `SWATHMethod`: a u16 window count at 0x26, then from 0x28 one 20-byte record per window:
+/// f64 start m/z, f64 end m/z, f32 collision energy spread. Observed on T24_WT_1_cj.wiff (65
+/// windows, the same values as the sample log's "SWATH Exp" table).
+fn parse_swath_windows(b: &[u8]) -> Result<Vec<(f64, f64, f32)>> {
+    const FIRST: usize = 0x28;
+    const RECORD: usize = 20;
+    let n = le_u16(b, 0x26).map_or(0, usize::from);
+    if n == 0 || b.len() != FIRST + n * RECORD {
+        return Err(unsupported(format!(
+            "SWATHMethod table of {} bytes for {n} windows is not the verified layout",
+            b.len()
+        )));
+    }
+    (0..n)
+        .map(|k| {
+            let at = FIRST + k * RECORD;
+            match (le_f64(b, at), le_f64(b, at + 8), le_f32(b, at + 16)) {
+                (Some(lo), Some(hi), Some(ces)) if lo.is_finite() && hi.is_finite() && lo < hi => {
+                    Ok((lo, hi, ces))
+                }
+                _ => Err(malformed(format!(
+                    "SWATH window {}: bad isolation range",
+                    k + 1
+                ))),
+            }
+        })
+        .collect()
+}
+
+/// Each sample's start as the decoder reports it.
+fn sample_starts(meta: &Value) -> Vec<Option<String>> {
+    meta["samples"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|s| s["started_at"].as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// An open `.wiff` with its `.wiff.scan`.
 #[derive(Debug)]
 pub(crate) struct WiffFile {
     pub scan_path: PathBuf,
     pub layout: Layout,
+    /// The MRM experiment; in a SWATH file, experiment 1 with no targets.
     pub experiment: Experiment,
+    /// The SWATH method, when the file is one.
+    pub swath: Option<Swath>,
     pub samples: Vec<Sample>,
     pub instrument_model: InstrumentModel,
     pub serial_number: String,
@@ -155,6 +390,8 @@ fn instrument_model_from_component_id(id: &str) -> Option<InstrumentModel> {
         "4000 Q TRAP" => Some(InstrumentModel::API4000QTrap),
         // pwiz-sciex-pressuretrace-srm: "QTRAP 6500"
         "QTRAP 6500" => Some(InstrumentModel::API6500QTrap),
+        // T24_WT_1_cj.wiff (SCIEX OS 3.0): "ZenoTOF 7600"
+        "ZenoTOF 7600 System" => Some(InstrumentModel::ZenoTOF7600),
         _ => None,
     }
 }
@@ -162,13 +399,14 @@ fn instrument_model_from_component_id(id: &str) -> Option<InstrumentModel> {
 /// (Component ID, Serial Number) of the mass spectrometer configuration line of a sample log.
 fn log_instrument(log: &[String]) -> Option<(String, String)> {
     for line in log {
-        if !line.contains("Component ID:") {
+        // "Component ID" (Analyst) or "Component Id" (SCIEX OS)
+        if !line.to_ascii_lowercase().contains("component id:") {
             continue;
         }
         let field = |key: &str| {
             line.split(',')
                 .filter_map(|p| p.split_once(':'))
-                .find(|(k, _)| k.trim() == key)
+                .find(|(k, _)| k.trim().eq_ignore_ascii_case(key))
                 .map(|(_, v)| v.trim().to_string())
         };
         return Some((
@@ -192,6 +430,21 @@ const SAMPLE_CHILDREN: &[&str] = &[
     "SampleDAMEx",
     "TDCStatistics",
     "TOFCalibrationData",
+];
+
+/// The sample children of the verified SWATH file (T24_WT_1_cj.wiff, SCIEX OS 3.0).
+const SWATH_SAMPLE_CHILDREN: &[&str] = &[
+    "Devices",
+    "Idx",
+    "Itc",
+    "Log",
+    "Rsrc",
+    "SampleDABE",
+    "SampleDAMEx",
+    "TDCInfo",
+    "TDCStatistics",
+    "TOFCalibrationData",
+    "Wiff2SampleInfo",
 ];
 
 impl WiffFile {
@@ -229,62 +482,20 @@ impl WiffFile {
         let experiments = (0..4096u32)
             .take_while(|&n| has_entry(&cfb, &exp_dir(n)))
             .count();
-        if experiments != 1 {
-            return Err(unsupported(format!(
-                "methods with {experiments} experiments are not supported (only single-experiment MRM methods are verified)"
-            )));
+        if experiments == 0 {
+            return Err(malformed("the method has no experiments"));
         }
-        let dir = exp_dir(0);
-        let header = read_stream(&cfb, &mut f, path, &format!("{dir}/ExperimentHeader"))
-            .and_then(|b| parse_experiment_header(&b))
-            .ok_or_else(|| malformed("experiment 1 has no ExperimentHeader"))?;
-        if header.scan_type != SCAN_TYPE_MRM {
-            return Err(unsupported(format!(
-                "experiment scan type {} is not supported (only MRM experiments are verified; TOF, Q1/Q3, EMS/EPI, precursor, neutral loss and SIM scans are not)",
-                header.scan_type
-            )));
-        }
-        if header.polarity != 0 {
-            return Err(unsupported(format!(
-                "experiment polarity code {} is not supported (only positive MRM is verified)",
-                header.polarity
-            )));
-        }
-        // Scheduled MRM: sMRM flag (u32 at 0x24) or DynaMRM flag (u32 at 0x20) set.
-        if let Some(b) = read_stream(&cfb, &mut f, path, &format!("{dir}/sMRM"))
-            && le_u32(&b, 0x24) != Some(0)
-        {
-            return Err(unsupported(
-                "scheduled MRM (sMRM) acquisitions are not supported",
-            ));
-        }
-        if let Some(b) = read_stream(&cfb, &mut f, path, &format!("{dir}/DynaMRM"))
-            && le_u32(&b, 0x20) != Some(0)
-        {
-            return Err(unsupported(
-                "scheduled MRM (DynaMRM) acquisitions are not supported",
-            ));
-        }
-        let expected = header.range_count as usize;
-        let layout = if has_entry(&cfb, &format!("{dir}/MassRangeEx/MassRangeEx")) {
-            Layout::MassRangeEx
-        } else if has_entry(&cfb, &format!("{dir}/MassRange/MassRange")) {
-            Layout::MassRange
+        let (layout, experiment, swath, starts) = if experiments == 1 {
+            let (layout, experiment, starts) = open_mrm(&cfb, &mut f, path)?;
+            (layout, experiment, None, starts)
         } else {
-            return Err(malformed("experiment 1 has no MassRange stream"));
+            let (swath, starts) = open_swath(&cfb, &mut f, path, experiments)?;
+            let experiment = Experiment {
+                number: 1,
+                targets: Vec::new(),
+            };
+            (Layout::MassRangeEx, experiment, Some(swath), starts)
         };
-        let (ranges, starts) = decoder_view(path)?;
-        if ranges.len() != expected || expected == 0 {
-            return Err(malformed(format!(
-                "experiment 1: {} of {expected} transitions parsed",
-                ranges.len()
-            )));
-        }
-        let targets = ranges
-            .iter()
-            .map(|r| target(layout, r))
-            .collect::<Result<Vec<_>>>()?;
-        let experiment = Experiment { number: 1, targets };
 
         // Samples.
         let sample_count = (1..=4096u32)
@@ -310,10 +521,12 @@ impl WiffFile {
                     continue;
                 };
                 let child = rest.split('/').next().unwrap_or("");
-                if !SAMPLE_CHILDREN
-                    .iter()
-                    .any(|c| c.eq_ignore_ascii_case(child))
-                {
+                let allowed = if swath.is_some() {
+                    SWATH_SAMPLE_CHILDREN
+                } else {
+                    SAMPLE_CHILDREN
+                };
+                if !allowed.iter().any(|c| c.eq_ignore_ascii_case(child)) {
                     return Err(unsupported(format!(
                         "sample {n} holds {sdir}/{child}, which is not part of a verified acquisition (e.g. DAD data or scheduled-MRM windows)"
                     )));
@@ -327,7 +540,14 @@ impl WiffFile {
                 )));
             }
             let index = parse_index(&idx);
-            if index.iter().any(|r| r.byte_len == 0) {
+            if swath.is_some() {
+                if index.is_empty() || !index.len().is_multiple_of(experiments) {
+                    return Err(unsupported(format!(
+                        "sample {n}: {} index records are not whole cycles of {experiments} experiments",
+                        index.len()
+                    )));
+                }
+            } else if index.iter().any(|r| r.byte_len == 0) {
                 return Err(unsupported(format!(
                     "sample {n}: MRM cycles without data are not supported"
                 )));
@@ -409,6 +629,7 @@ impl WiffFile {
             scan_path,
             layout,
             experiment,
+            swath,
             samples,
             instrument_model,
             serial_number,
@@ -463,6 +684,66 @@ impl WiffFile {
     pub(crate) fn sample_names(&self) -> Vec<String> {
         self.samples.iter().map(|s| s.name.clone()).collect()
     }
+}
+
+/// The single MRM experiment of a method, or why it is refused.
+fn open_mrm(
+    cfb: &Cfb,
+    f: &mut std::fs::File,
+    path: &Path,
+) -> Result<(Layout, Experiment, Vec<Option<String>>)> {
+    let dir = format!("{METHOD}/Period0/Experiment0");
+    let header = read_stream(cfb, f, path, &format!("{dir}/ExperimentHeader"))
+        .and_then(|b| parse_experiment_header(&b))
+        .ok_or_else(|| malformed("experiment 1 has no ExperimentHeader"))?;
+    if header.scan_type != SCAN_TYPE_MRM {
+        return Err(unsupported(format!(
+            "experiment scan type {} is not supported (only MRM experiments are verified; TOF, Q1/Q3, EMS/EPI, precursor, neutral loss and SIM scans are not)",
+            header.scan_type
+        )));
+    }
+    if header.polarity != 0 {
+        return Err(unsupported(format!(
+            "experiment polarity code {} is not supported (only positive MRM is verified)",
+            header.polarity
+        )));
+    }
+    // Scheduled MRM: sMRM flag (u32 at 0x24) or DynaMRM flag (u32 at 0x20) set.
+    if let Some(b) = read_stream(cfb, f, path, &format!("{dir}/sMRM"))
+        && le_u32(&b, 0x24) != Some(0)
+    {
+        return Err(unsupported(
+            "scheduled MRM (sMRM) acquisitions are not supported",
+        ));
+    }
+    if let Some(b) = read_stream(cfb, f, path, &format!("{dir}/DynaMRM"))
+        && le_u32(&b, 0x20) != Some(0)
+    {
+        return Err(unsupported(
+            "scheduled MRM (DynaMRM) acquisitions are not supported",
+        ));
+    }
+    let expected = header.range_count as usize;
+    let layout = if has_entry(cfb, &format!("{dir}/MassRangeEx/MassRangeEx")) {
+        Layout::MassRangeEx
+    } else if has_entry(cfb, &format!("{dir}/MassRange/MassRange")) {
+        Layout::MassRange
+    } else {
+        return Err(malformed("experiment 1 has no MassRange stream"));
+    };
+    let (ranges, starts) = decoder_view(path)?;
+    if ranges.len() != expected || expected == 0 {
+        return Err(malformed(format!(
+            "experiment 1: {} of {expected} transitions parsed",
+            ranges.len()
+        )));
+    }
+    let targets = ranges
+        .iter()
+        .map(|r| target(layout, r))
+        .collect::<Result<Vec<_>>>()?;
+    let experiment = Experiment { number: 1, targets };
+    Ok((layout, experiment, starts))
 }
 
 /// The pwiz `Target` of one method record. The decoder reads the record's fourth value as the
@@ -529,15 +810,7 @@ fn decoder_view(path: &Path) -> Result<(Vec<MassRange>, Vec<Option<String>>)> {
         .and_then(|e| e["mass_ranges"].as_array())
         .and_then(|a| a.iter().map(mass_range).collect::<Option<Vec<_>>>())
         .ok_or_else(|| malformed("the decoder reports no readable transitions for experiment 1"))?;
-    let starts = meta["samples"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|s| s["started_at"].as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default();
-    Ok((ranges, starts))
+    Ok((ranges, sample_starts(&meta)))
 }
 
 fn mass_range(v: &Value) -> Option<MassRange> {
@@ -686,6 +959,37 @@ mod tests {
             (100.0, 100.0, -1.0)
         );
         assert!(target(Layout::MassRangeEx, &r).is_err());
+    }
+
+    #[test]
+    fn swath_window_table() {
+        let mut b = vec![0u8; 0x28];
+        b[0x24] = 1;
+        b[0x26] = 2;
+        for (lo, hi) in [(399.5f64, 406.5f64), (405.5, 412.5)] {
+            b.extend_from_slice(&lo.to_le_bytes());
+            b.extend_from_slice(&hi.to_le_bytes());
+            b.extend_from_slice(&0f32.to_le_bytes());
+        }
+        assert_eq!(
+            parse_swath_windows(&b).unwrap(),
+            vec![(399.5, 406.5, 0.0), (405.5, 412.5, 0.0)]
+        );
+        b.push(0);
+        assert!(parse_swath_windows(&b).is_err());
+    }
+
+    #[test]
+    fn sciex_os_log_line() {
+        let log = vec![
+            "Mass Spectrometer: ZenoTOF 7600 System,Firmware Version: AION_QTOF_ICX Version: 0 05 (0 05),Component Name: ZenoTOF 7600 System,Component Id: ZenoTOF 7600 System,Manufacturer: AB Sciex Instruments,Serial Number: FB23022206".to_string(),
+        ];
+        let (id, serial) = log_instrument(&log).unwrap();
+        assert_eq!(serial, "FB23022206");
+        assert_eq!(
+            instrument_model_from_component_id(&id),
+            Some(InstrumentModel::ZenoTOF7600)
+        );
     }
 
     #[test]

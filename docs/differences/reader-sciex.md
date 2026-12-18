@@ -12,7 +12,7 @@ observed under.
 
 Decoder choice: OpenReadout is the only open decoder with validated MRM decoding (QTRAP 6500/6500+ and a
 2007 ten-sample Analyst file, which is the pwiz Enolase fixture); MS-Simulation/sciexwiff covers the
-ZenoTOF token codec only, and nothing ZenoTOF is verified here, so it is not used. The decoder's own
+ZenoTOF token codec only, so it is not used. SWATH TOF scans are read through the decoder's `Dataset` API. The decoder's own
 `Dataset` API (one spectrum per cycle and Q1) does not match pwiz's model, so the reader uses its
 `layout` parsers and compound-file reader directly and applies pwiz's model on top.
 
@@ -24,6 +24,15 @@ samples. Output: TIC, BPC, one SRM chromatogram per transition, LC pressure and 
 `--srmAsSpectra` one SRM spectrum per non-empty cycle; `--simAsSpectra` and `--acceptZeroLengthSpectra`
 (both without effect on these files); `globalChromatogramsAreMs1Only` (pwiz reference only, the 3.0.26121
 command line rejects the option).
+
+Positive SWATH (data-independent TOF) acquisitions: one period, experiment 1 TOF MS, experiments 2..n TOF
+product ion with a `SWATHMethod` window table, fixed collision energy per window, ZenoTOF 7600 under SCIEX
+OS. Output: one profile spectrum per index record holding data (MS1 survey, MS2 windows), ordered by time,
+with scan window, isolation window, selected ion (window centre), beam-type CID and collision energy; TIC
+and BPC over every index record. TOF scans are decoded by the open decoder (`rawbridge-sciex`
+`SciexDataset`, TDC bins and per-scan calibration). Fixture **T** = `T24_WT_1_cj.wiff` (+ `.wiff.scan`,
+495 MB; SCIEX OS 3.0.0, ZenoTOF 7600, 66 experiments per cycle, 92598 index records, 1403 cycles), not
+in the repository or the parity manifest (too large); checked on oracle slices only, see Parity.
 
 ## Reconstructed SDK behaviour (evidence)
 
@@ -60,6 +69,22 @@ Analyst 1.7.0, QTRAP 6500, 1 sample, 33 transitions, `MassRangeEx` layout, two L
 - **LC traces.** `Devices/Device_K/{Channel,DevData}` channels numbered across devices; pressure and flow
   channels written unscaled with pwiz's units (pascal, microliters per minute; the file says psi and nL/min),
   time = index / rate (P: 2 Hz, 1148 and 3508 points).
+- **SWATH method (T).** `MethodSubtree/Method1/DeviceMethod0/SWATHMethod`: u16 window count at 0x26, then
+  from 0x28 one 20-byte record per window (f64 start, f64 end, f32 collision energy spread); the same values
+  as the sample log's "SWATH Exp" table. pwiz reports the isolation window target as the window centre with
+  equal lower/upper offsets (403.0 +- 3.5 for 399.5-406.5) and the selected ion at the centre, no charge.
+- **SWATH scan window (T).** `ExperimentHeaderEx` f64 at 0x42 and 0x4A (TOF MS 400-1500, product ion
+  140-1750); the `MassRangeEx` first mass (380, 123) is not the scan window.
+- **SWATH spectra (T).** Index records with no data (byte length 0, TIC 0; 27655 of 92598) are not
+  listed: 64943 spectra. Id `sample=1 period=1 cycle=C experiment=E`, preset scan
+  configuration E. TIC, base peak intensity are the index record's; base peak m/z is the record's TDC bin
+  through the scan's calibration. Arrays are the decoder's profile (non-empty TDC steps with an empty step
+  on either side of each run) without the empty step before the first point and after the last (spectra of
+  one count have one point). Collision energy is the experiment's `CE` (19-35 eV); activation beam-type CID.
+- **SWATH chromatograms (T).** TIC and BPC hold every index record, empty ones included (92598 points), with
+  the record's TIC / stored base peak intensity and the experiment's MS level.
+- **Instrument (T).** Log line `Component Id: ZenoTOF 7600 System` (SCIEX OS spells `Id`) -> ZenoTOF 7600,
+  serial from the same line.
 - **Source files.** `WIFFSCAN` named `<wiff name>.scan` as pwiz does; when the file on disk differs in case
   (E) the reader supplies its SHA-1.
 
@@ -69,12 +94,15 @@ Analyst 1.7.0, QTRAP 6500, 1 sample, 33 transitions, `MassRangeEx` layout, two L
 | --- | --- |
 | `.wiff2` (identified as "Sciex WIFF2") | encrypted, not read |
 | `.wiff` without `.wiff.scan` (single-file Analyst QS layout) | missing companion |
-| more than one period or experiment | period / experiment count |
-| any experiment type other than MRM (TOF MS/product ion, Q1/Q3, EMS/EPI, precursor, neutral loss, SIM) | scan type code |
+| more than one period | period count |
+| more than one experiment without a `SWATHMethod` table (data-dependent/IDA TOF, mixed methods) | SWATH table missing |
+| a single experiment other than MRM, or a multi-experiment method other than TOF MS + TOF product ion (Q1/Q3, EMS/EPI, precursor, neutral loss, SIM) | scan type code |
+| SWATH: window count not one per product-ion experiment, collision energy spread, no fixed CE (rolling CE), more than one mass range, index records not whole cycles | the experiment / window |
+| SWATH: `ignoreZeroIntensityPoints`, `acceptZeroLengthSpectra`, `globalChromatogramsAreMs1Only`; `peakPicking vendor` on TOF spectra | the setting |
 | negative or unknown polarity | polarity code |
 | scheduled MRM (`sMRM` flag, `DynaMRM` flag, or `SampleDAM` windows) | scheduled MRM |
 | sample storages outside the verified set (e.g. DAD data -> pwiz TWC chromatogram) | the storage path |
-| unknown instrument Component ID, or samples naming different instruments | the ID |
+| unknown instrument Component ID (only 4000 QTRAP, QTRAP 6500, ZenoTOF 7600 are mapped), or samples naming different instruments | the ID |
 | LC channels in other units or rates than psi / nL/min at 2 Hz | channel, unit, rate |
 | cycles with no data, truncated index, sample block not where expected in `.wiff.scan` | sample / cycle |
 | unnamed `MassRangeEx` transitions, transitions without CE | the transition |
@@ -92,6 +120,13 @@ files, and `msc-msdiff --strict` reports no spectrum or chromatogram differences
 | --- | --- | --- | --- | --- | --- |
 | pwiz-sciex-enolase-srm | A | A | A | A | A |
 | pwiz-sciex-pressuretrace-srm | A | A | A | A | A |
+
+SWATH (T, ZenoTOF 7600), 2026-12-18: the oracle run on slices only (`--filter "index 0-299"`, `"index
+32000-32299"`, `"index 64700-64999"`), the candidate (`msconvert` built from `rawbridge-cli`) on the same
+slices, `msc-msdiff --strict`: no spectrum or chromatogram differences on any slice (the only difference is
+`sourceFile/@location`, which depends on the mount point). Slices: 300, 300 and 243 spectra (4 MS1 + 296 MS2,
+4 + 296, 2 + 241); the tail slice ends at spectrum 64942 in both, so both list 64943 spectra. Base peak m/z text differs in the 15th significant digit on a
+few spectra, and the m/z of the empty steps at the 1e-10 relative level (within tier A precision).
 
 pwiz-sciex-pressuretrace-srm and the `sciex-srm` cells are not yet in `parity/fixtures.toml` (proposed to
 the coordinator):
