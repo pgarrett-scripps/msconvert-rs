@@ -142,8 +142,8 @@ exclusive timing run; those need the sage-plus switch, which is the coder's.
 
 ## Left over
 
-- miniTDF (feature `minitdf` of rawbridge-bruker) is not exposed through a rawbridge feature yet
-  and was not compared; sage-plus reads it with sage-plus-tdf's `minitdf` feature.
+- miniTDF: re-exported behind feature `bruker-minitdf` (`rawbridge::bruker::MiniTdfReader`), not
+  compared against sage-plus-tdf (no miniTDF fixture here).
 - The Thermo pwiz precursor rules live only in the adapter; `precursors = "msconvert"` reuses them
   at the cost of a second open and the adapter's metadata pass.
 - Precursor 1/K0 in the Bruker spectra view: msconvert writes CCS, not 1/K0, on combined PASEF

@@ -22,6 +22,8 @@ thermo-msconvert = ["thermo", "msc", "dep:msc-reader-thermo"]
 bruker-frames = ["dep:rawbridge-bruker"]
 # Bruker .d: the frame-level API plus the spectra view (TDF, TSF, BAF) via the msconvert adapters.
 bruker = ["bruker-frames", "msc", "dep:msc-reader-bruker", "dep:msc-reader-bruker-baf"]
+# ProteoScape miniTDF spectra (Parquet) in the frame-level module: rawbridge::bruker::MiniTdfReader.
+bruker-minitdf = ["bruker-frames", "rawbridge-bruker/minitdf"]
 waters = ["msc", "dep:msc-reader-waters"]
 sciex = ["msc", "dep:msc-reader-sciex"]
 agilent = ["msc", "dep:msc-reader-agilent"]
@@ -31,7 +33,7 @@ mgf = ["msc", "dep:msc-mgf"]
 # mzMLb links the HDF5 C library (built from source); opt in.
 mzmlb = ["msc", "dep:msc-hdf5fmt"]
 # Every format.
-all-formats = ["thermo", "thermo-msconvert", "bruker", "waters", "sciex", "agilent", "shimadzu", "mzml", "mgf", "mzmlb"]
+all-formats = ["thermo", "thermo-msconvert", "bruker", "bruker-minitdf", "waters", "sciex", "agilent", "shimadzu", "mzml", "mgf", "mzmlb"]
 # Run::par_spectra.
 rayon = ["dep:rayon"]
 # Internal: the msconvert-rs SpectrumList layer (msc-io, msc-model). Enabled by the features above.

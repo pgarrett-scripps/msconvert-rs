@@ -89,7 +89,8 @@ From content, not the extension:
 | `thermo` | yes | Thermo `.raw`, directly | rawbridge-thermo |
 | `thermo-msconvert` | no | lets `thermo.precursors = "msconvert"` take precursors from msconvert-rs's Thermo adapter | msconvert-rs Thermo adapter |
 | `bruker` | yes | Bruker `.d` spectra (TDF, TSF, BAF) + timsTOF frames | `bruker-frames` + msconvert-rs Bruker adapters |
-| `bruker-frames` | via `bruker` | timsTOF frames only (`Run::tdf`, `bruker::open_tdf`) | rawbridge-bruker (TDF) |
+| `bruker-frames` | via `bruker` | timsTOF frames only (`Run::tdf`, `bruker::open_tdf`, `bruker::TsfReader`) | rawbridge-bruker (TDF) |
+| `bruker-minitdf` | no | ProteoScape miniTDF spectra (`bruker::MiniTdfReader`) | Parquet |
 | `mzml` | yes | mzML | msconvert-rs mzML reader |
 | `mgf` | yes | MGF | msconvert-rs MGF reader |
 | `waters`, `sciex`, `agilent`, `shimadzu` | no | that vendor | msconvert-rs adapter + rawbridge-<vendor> |

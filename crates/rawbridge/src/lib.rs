@@ -65,6 +65,8 @@ pub mod bruker {
         FrameInfo, LinearMobilityScale, LinearMzScale, PasefFrameMsMsInfo, Precursor, TdfReader,
         TsfReader,
     };
+    #[cfg(feature = "bruker-minitdf")]
+    pub use rawbridge_bruker::tdf::{MiniTdfPrecursor, MiniTdfReader, MiniTdfSpectrum};
 
     /// Open the frame-level reader of a timsTOF `.d` (or its `analysis.tdf`).
     pub fn open_tdf(path: impl AsRef<std::path::Path>) -> crate::Result<TdfReader> {
