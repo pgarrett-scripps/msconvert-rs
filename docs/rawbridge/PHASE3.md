@@ -137,8 +137,15 @@ for the coder: rawbridge reports a Thermo charge of 0 as `None`; no compared sca
 timsTOF TDF: frame table, acquisition type, PASEF, precursors, diaPASEF info and windows, m/z and
 mobility scales, TIMS calibrations, and decoded frames (scan offsets, TOF indices, intensities).
 
+Read-loop timing (ajs 4678, exclusive; `compare-sage-plus --time`, open plus a sequential read of
+every scan, best of five): QE HF file 3252 scans / 507,956 peaks, sage-plus-raw 0.014 s vs
+rawbridge 0.016 s (+16%, 0.6 µs per scan); LTQ Velos 99 scans 0.003 s both (+3%). The difference
+is the owned `Vec` per spectrum and the handle-pool lock; sage-plus-raw's loop reuses two buffers
+and builds nothing. sage-plus already allocates its own spectrum per scan, so the end-to-end cost
+should be smaller; the gate's search-level timing will say.
+
 Not yet done for the gate: the search-output identity check (two sage-plus binaries) and the
-exclusive timing run; those need the sage-plus switch, which is the coder's.
+search-level exclusive timing run; those need the sage-plus switch, which is the coder's.
 
 ## Gates
 
