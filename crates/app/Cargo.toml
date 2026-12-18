@@ -61,4 +61,6 @@ rawbridge = { path = "../rawbridge", features = ["all-formats"] }
 # Mini parity set (tests/mini_parity.rs): semantic compare with msc-diff strict.
 msc-diff = { path = "../diff" }
 regex = "1"
-serde_json = { workspace = true }
+# preserve_order: JSON maps (mzPeak metadata, vendor metadata) keep insertion order in the
+# converter output. Only this binary crate may enable it; tests/feature_hygiene.rs in rawbridge.
+serde_json = { workspace = true, features = ["preserve_order"] }
