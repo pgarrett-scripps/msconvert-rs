@@ -62,7 +62,7 @@ jobs:
       - run: python scripts/fetch_public_fixtures.py corpus/public
       - run: cargo test --locked -p sage-plus-agilent --test public_fixtures -- --ignored
         env:
-          AGILENT_PUBLIC_CORPUS: corpus/public/Reader_Agilent_Test.data
+          AGILENT_PUBLIC_CORPUS: ${{ github.workspace }}/corpus/public/Reader_Agilent_Test.data
 
   msrv:
     name: MSRV (1.91)
