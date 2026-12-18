@@ -45,7 +45,7 @@ fn convert(
     let name = input.file_name().unwrap();
     std::fs::copy(input, scratch.0.join("in").join(name)).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_msconvert"))
-        .arg(Path::new("in").join(name))
+        .arg(format!("in/{}", name.to_string_lossy()))
         .args(["-o", "out"])
         .args(args)
         .args(["--threads", &threads.to_string()])
