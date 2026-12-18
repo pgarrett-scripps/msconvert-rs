@@ -155,7 +155,7 @@ Thermo defaults differ from msconvert, and why, is measured in `docs/rawbridge/P
 - `tests/equality.rs`: for one or more fixtures per vendor, msconvert-rs converts the file to mzML
   and every spectrum rawbridge reads from the vendor file must equal the one it reads from that
   mzML: native id, MS level, RT, m/z, intensity and precursors, at tier A's relative tolerance
-  (1e-6). Also MGF round trip, detection by content, typed errors, the read report, parallel ==
+  (1e-6). Also MGF and mzMLb round trips, detection by content, typed errors, the read report, parallel ==
   sequential, and timsTOF frame access. Fixtures: the pwiz vendor-reader test data under
   `~/.cache/msconvert-rs`; a missing fixture is skipped with a message.
 - `compare-sage-plus/` (standalone crate, outside the workspace): reads Thermo files and timsTOF

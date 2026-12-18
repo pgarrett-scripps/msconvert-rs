@@ -86,6 +86,7 @@ precursor mobility) at relative 1e-6.
 | Agilent | RS080806_APCI_PIscan_CE35.d | defaults | 170 |
 | Shimadzu | 10nmol_Negative_MS_ID_ON_055.lcd | defaults | 150 |
 | MGF | msconvert MGF of BSA-FT-HCD | | MS2 peaks and precursor m/z equal |
+| mzMLb | msconvert mzMLb of 090701-LTQVelos-unittest-01 | feature `mzmlb` | 85, peaks and times equal to the `.raw` |
 
 Plus: detection by content (a Thermo file renamed `.wiff` is still Thermo), typed errors, read
 report and `decode_ms1=false`, SIM exclusion counted in the report, `par_spectra == spectra`, and
@@ -125,6 +126,7 @@ crates.io, and compares bit for bit every field sage-plus uses.
 | ~/Data/PXD015669/QEHF1_09762_JB.raw (Q Exactive HF, 3252 scans) | every scan, 507,956 peaks | 0 |
 | ~/Data/PXD066701_Astral/...DIA200pg.raw (Astral, FAIMS) | first 6000 of 36,030 scans, 1,560,587 peaks, 5853 precursors, FAIMS CV on all | 0 |
 | Hela_QC_PASEF_Slot1-first-6-frames.d, diaPASEF.d | all frames, all tables | 0 |
+| timsTOF_autoMSMS_Urine_50s_neg.d, 20percLaser_100fold_1_0_H6_MS.d (TSF) | frame table, MS/MS table, m/z scale, every line spectrum (50, 1) | 0 |
 | ~/Data/dnoise/.../LFQ_Ultra2_PASEF_5min_50ng_Condition_C_REP3.d (DDA-PASEF) | tables + first 400 of 8638 frames | 0 |
 | ~/Data/dnoise/.../HeLa_Con7_156pg_R2_I50_L25_Slot1-46_1_3164.d | tables + first 400 of 24,048 frames | 0 |
 
@@ -132,7 +134,7 @@ Thermo fields: native id, MS level, RT, filter string, TIC, injection time, FAIM
 centroided, polarity, m/z and intensity bits, precursor selected/target m/z, half width, charge,
 master scan, collision energy, and the metadata-only path (RT, level, filter). One mapping to note
 for the coder: rawbridge reports a Thermo charge of 0 as `None`; no compared scan had charge 0.
-timsTOF: frame table, acquisition type, PASEF, precursors, diaPASEF info and windows, m/z and
+timsTOF TDF: frame table, acquisition type, PASEF, precursors, diaPASEF info and windows, m/z and
 mobility scales, TIMS calibrations, and decoded frames (scan offsets, TOF indices, intensities).
 
 Not yet done for the gate: the search-output identity check (two sage-plus binaries) and the
@@ -140,8 +142,8 @@ exclusive timing run; those need the sage-plus switch, which is the coder's.
 
 ## Left over
 
-- Bruker TSF and miniTDF frames: re-exported (`rawbridge::bruker::tdf::TsfReader`), not compared
-  against sage-plus-tdf here (the Urine TSF fixture is a TSF, which the comparison skipped).
+- miniTDF (feature `minitdf` of rawbridge-bruker) is not exposed through a rawbridge feature yet
+  and was not compared; sage-plus reads it with sage-plus-tdf's `minitdf` feature.
 - The Thermo pwiz precursor rules live only in the adapter; `precursors = "msconvert"` reuses them
   at the cost of a second open and the adapter's metadata pass.
 - Precursor 1/K0 in the Bruker spectra view: msconvert writes CCS, not 1/K0, on combined PASEF

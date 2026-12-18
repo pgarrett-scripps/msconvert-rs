@@ -16,10 +16,19 @@ fn main() {
         max = args[i + 1].parse().expect("--max N");
         args.drain(i..=i + 1);
     }
+    if let Some(i) = args.iter().position(|a| a == "--time") {
+        args.remove(i);
+        for file in &args {
+            time_thermo(Path::new(file));
+        }
+        return;
+    }
     let mut differences = 0usize;
     for file in &args {
         let path = Path::new(file);
-        let n = if path.is_dir() {
+        let n = if path.join("analysis.tsf").is_file() {
+            tsf(path, max)
+        } else if path.is_dir() {
             tdf(path, max)
         } else {
             thermo(path, max)
@@ -323,4 +332,97 @@ fn tdf(path: &Path, max: usize) -> usize {
         diffs
     );
     diffs
+}
+
+fn tsf(path: &Path, max: usize) -> usize {
+    let old = sage_plus_tdf::TsfReader::open(path).expect("sage-plus-tdf opens the TSF");
+    let new = rawbridge::bruker::TsfReader::open(path).expect("rawbridge opens the TSF");
+    let mut diffs = 0;
+    let mut same = |what: &str, a: String, b: String| {
+        if a != b {
+            let (a, b) = (
+                a.chars().take(300).collect::<String>(),
+                b.chars().take(300).collect::<String>(),
+            );
+            report(&mut diffs, || {
+                format!("{what}: sage-plus-tdf {a} vs rawbridge {b}")
+            });
+        }
+    };
+    let old_frames: Vec<String> = old.frames().map(|f| format!("{f:?}")).collect();
+    let new_frames: Vec<String> = new.frames().map(|f| format!("{f:?}")).collect();
+    same("frame table", old_frames.join("\n"), new_frames.join("\n"));
+    same(
+        "msms",
+        format!("{:?}", old.frame_msms_info().ok()),
+        format!("{:?}", new.frame_msms_info().ok()),
+    );
+    same(
+        "mz scale",
+        format!("{:?}", old.linear_mz_scale().ok()),
+        format!("{:?}", new.linear_mz_scale().ok()),
+    );
+    let ids: Vec<u64> = new.frames().map(|f| f.id).take(max).collect();
+    for &id in &ids {
+        let a = old.read_line_spectrum(id).map(|s| format!("{s:?}"));
+        let b = new.read_line_spectrum(id).map(|s| format!("{s:?}"));
+        same(
+            &format!("frame {id} line spectrum"),
+            format!("{:?}", a.map_err(|e| e.to_string())),
+            format!("{:?}", b.map_err(|e| e.to_string())),
+        );
+    }
+    println!(
+        "{}: TSF, {} frames ({} line spectra compared), {} differences",
+        path.display(),
+        new.frames().count(),
+        ids.len(),
+        diffs
+    );
+    diffs
+}
+
+/// Sequential read of every scan, sage-plus-raw's loop (buffers reused) against
+/// `rawbridge::Run::spectra`; best of five, after one warm-up each.
+fn time_thermo(path: &Path) {
+    use std::time::Instant;
+    let old_pass = || {
+        let mut reader = sage_plus_raw::SpectrumReader::open_path(path).unwrap();
+        let (mut mz, mut intensity) = (Vec::new(), Vec::new());
+        let mut peaks = 0usize;
+        for idx in 0..reader.num_scans() {
+            if reader
+                .read_spectrum_into(idx, false, &mut mz, &mut intensity)
+                .is_ok()
+            {
+                peaks += mz.len();
+            }
+        }
+        peaks
+    };
+    let new_pass = || {
+        let run = rawbridge::open(path).unwrap();
+        run.spectra()
+            .filter_map(Result::ok)
+            .map(|s| s.mz.len())
+            .sum::<usize>()
+    };
+    let best = |f: &dyn Fn() -> usize| {
+        let n = f();
+        let mut best = f64::MAX;
+        for _ in 0..5 {
+            let t = Instant::now();
+            assert_eq!(f(), n);
+            best = best.min(t.elapsed().as_secs_f64());
+        }
+        (best, n)
+    };
+    let (a, n) = best(&old_pass);
+    let (b, m) = best(&new_pass);
+    assert_eq!(n, m, "peak counts");
+    println!(
+        "{}: sage-plus-raw {a:.3}s, rawbridge {b:.3}s ({:+.1}%), {n} peaks",
+        path.display(),
+        100.0 * (b - a) / a
+    );
 }

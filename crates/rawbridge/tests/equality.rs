@@ -570,6 +570,63 @@ fn mgf_round_trip() {
     let _ = std::fs::remove_file(out);
 }
 
+/// mzMLb written by msconvert-rs reads back equal to the vendor file (feature `mzmlb`).
+#[cfg(all(feature = "thermo", feature = "mzmlb"))]
+#[test]
+fn mzmlb_round_trip() {
+    let Some(path) = fixture("Thermo", "090701-LTQVelos-unittest-01.raw") else {
+        return;
+    };
+    let text = path.to_str().unwrap();
+    let head = msc_io::read_head(text, 512).unwrap();
+    let msd = msc_io::Reader::read(
+        &msc_reader_thermo::ReaderThermo,
+        text,
+        &head,
+        0,
+        &msc_io::ReaderConfig::default(),
+    )
+    .unwrap();
+    let out = scratch("LTQVelos.mzMLb");
+    let mut file = std::fs::File::create(&out).unwrap();
+    let config = msc_io::WriteConfig {
+        format: msc_io::Format::MzMLb,
+        ..msc_io::WriteConfig::default()
+    };
+    msc_io::Writer::write(
+        &msc_hdf5fmt::MzMLbWriter,
+        &msd,
+        &mut file,
+        &config,
+        &mut msc_io::NoProgress,
+    )
+    .unwrap();
+    drop(file);
+    let mzmlb = rawbridge::open(&out).unwrap();
+    assert_eq!(mzmlb.format(), rawbridge::Format::MzMLb);
+    let raw = rawbridge::open_with(
+        &path,
+        &Settings {
+            thermo: rawbridge::ThermoSettings {
+                centroid: false,
+                include_sim: false,
+                ..Default::default()
+            },
+            ..Settings::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(mzmlb.len(), raw.len());
+    for i in 0..raw.len() {
+        let mut a = raw.get(i).unwrap();
+        let b = mzmlb.get(i).unwrap();
+        // Precursors are compared in thermo_equals_msconvert; here the peaks and times.
+        a.precursors.clone_from(&b.precursors);
+        assert_eq!(difference(&a, &b), None, "spectrum {i}");
+    }
+    let _ = std::fs::remove_file(out);
+}
+
 /// Detection from content: every fixture is recognised, whatever its name.
 #[test]
 fn detects_every_fixture_format() {
