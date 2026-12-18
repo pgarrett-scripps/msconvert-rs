@@ -140,6 +140,15 @@ mobility scales, TIMS calibrations, and decoded frames (scan offsets, TOF indice
 Not yet done for the gate: the search-output identity check (two sage-plus binaries) and the
 exclusive timing run; those need the sage-plus switch, which is the coder's.
 
+## Gates
+
+ajs 4644 on `rb/api`: `cargo fmt --all --check`; `cargo clippy --locked --workspace --all-targets
+-- -D warnings` on stable and 1.97.1; the same for `-p rawbridge --all-features` on both;
+`cargo deny check` (advisories, bans, licenses, sources ok); `cargo test --locked --workspace`
+1114 passed / 0 failed / 40 ignored (phase 2: 1100; +14 are the new crate's default-feature
+tests: 8 integration, 5 unit, 1 doctest). `rawbridge` all-features tests: 16 + 5 unit
++ 1 doctest, all passing with the fixtures present.
+
 ## Left over
 
 - miniTDF: re-exported behind feature `bruker-minitdf` (`rawbridge::bruker::MiniTdfReader`), not
