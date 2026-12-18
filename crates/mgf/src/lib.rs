@@ -18,4 +18,4 @@ mod read;
 mod write;
 
 pub use read::{MgfReader, PWIZ_VERSION, ReadSeek, SpectrumListMgf, read_mgf, read_mgf_stream};
-pub use write::{MgfWriter, write_mgf, write_mgf_with_log};
+pub use write::{MgfWriter, write_mgf, write_mgf_threaded, write_mgf_with_log};

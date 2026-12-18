@@ -1227,35 +1227,50 @@ pub fn write_mzpeak(
 
     if let Some(list) = &msd.run.spectrum_list_ptr {
         let size = list.size();
-        let mut skipped = 0usize;
-        for i in 0..size {
-            if !progress.update(i, size, "writing spectra") {
-                break;
-            }
-            let s = match list.spectrum(i, true) {
-                Ok(s) => s,
-                Err(_) if config.continue_on_error => {
-                    skipped += 1;
-                    continue;
+        // spectra are read ahead on worker threads and consumed strictly in index order, so the
+        // archive is the same for every thread count (msc_model::workers)
+        let threads = if config.use_worker_threads {
+            config.worker_threads.max(1)
+        } else {
+            1
+        };
+        msc_model::workers::with_spectra(
+            list.as_ref(),
+            threads,
+            |s| s,
+            |fetch| -> Result<()> {
+                let mut skipped = 0usize;
+                for i in 0..size {
+                    if !progress.update(i, size, "writing spectra") {
+                        break;
+                    }
+                    let s = match fetch(i) {
+                        Ok(s) => s,
+                        Err(_) if config.continue_on_error => {
+                            skipped += 1;
+                            continue;
+                        }
+                        Err(e) => return Err(e.into()),
+                    };
+                    let index = (i - skipped) as u64;
+                    ids.entry(s.identity.id.clone()).or_insert(index);
+                    add_spectrum(
+                        msd,
+                        &s,
+                        index,
+                        config,
+                        &mut st,
+                        &mut scans,
+                        &mut precursors,
+                        &mut selected,
+                        &mut products,
+                        &mut data,
+                        &mut peaks,
+                    )?;
                 }
-                Err(e) => return Err(e.into()),
-            };
-            let index = (i - skipped) as u64;
-            ids.entry(s.identity.id.clone()).or_insert(index);
-            add_spectrum(
-                msd,
-                &s,
-                index,
-                config,
-                &mut st,
-                &mut scans,
-                &mut precursors,
-                &mut selected,
-                &mut products,
-                &mut data,
-                &mut peaks,
-            )?;
-        }
+                Ok(())
+            },
+        )?;
     }
 
     let mut ct = ChromatogramTable {

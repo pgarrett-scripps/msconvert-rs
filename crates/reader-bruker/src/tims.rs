@@ -49,10 +49,13 @@ pub(crate) fn schema_version(
 
 /// How the SDK scales stored intensities, for the combinations verified against oracle output:
 /// - Zstandard (TimsCompressionType 2), schema 3.x, every frame with the same finite positive
-///   AccumulationTime equal to its RampTime: `round(count * 100 / AccumulationTime)`, counts
-///   normalized to 100 ms (diaPASEF.d 100.008 ms, timsTOF HT 100.008 ms, SCP 179.96 ms: every
-///   point matches; it is also the scale of the file's own Frames.MaxIntensity). Returns
-///   `Some(AccumulationTime)`.
+///   AccumulationTime: `round(count * 100 / AccumulationTime)`, counts normalized to 100 ms
+///   (diaPASEF.d 100.008 ms, timsTOF HT 100.008 ms, SCP 179.96 ms: every point matches; it is
+///   also the scale of the file's own Frames.MaxIntensity). RampTime does not enter the rule:
+///   on the timsTOF fleX file MassIVE iprm 250321_JB182_Pen12.d (schema 3.8, every frame
+///   AccumulationTime 201.872 ms, RampTime 200.024 ms) the first 5000 spectra match the oracle
+///   at tier A (27,836 points of intensity >= 200, where dividing by RampTime instead would move
+///   them by 0.9%). Returns `Some(AccumulationTime)`.
 /// - LZF (TimsCompressionType 1), schema 1.x or 2.x: stored counts (ThyroglobMRM,
 ///   Hela_QC_PASEF). Returns `None`.
 ///
@@ -79,15 +82,10 @@ pub(crate) fn intensity_rule(
                     frames[0].0
                 ));
             };
-            for &(id, a, r) in frames {
+            for &(id, a, _ramp) in frames {
                 if a != Some(acc) {
                     return refuse(format!(
                         "AccumulationTime varies across frames ({acc} ms, frame {id} {a:?})"
-                    ));
-                }
-                if r != Some(acc) {
-                    return refuse(format!(
-                        "frame {id} has RampTime {r:?} different from AccumulationTime {acc} ms"
                     ));
                 }
             }
@@ -206,6 +204,8 @@ pub(crate) struct Tdf {
     mz_models: Mutex<HashMap<u32, MzModel>>,
     mobility_models: Mutex<HashMap<u32, MobilityModel>>,
     cache: Mutex<Vec<(u32, Arc<DecodedFrame>)>>,
+    /// One lock per frame being decoded, so concurrent readers of one frame decode it once.
+    decoding: Mutex<HashMap<u32, Arc<Mutex<()>>>>,
     /// `DiaFrameMsMsWindows` rows by group, for the instrument configuration user params.
     pub dia_windows: Vec<(u32, Window)>,
     /// AccumulationTime to normalize intensities by (see [`intensity_rule`]).
@@ -518,6 +518,7 @@ impl Tdf {
             mz_models: Mutex::new(HashMap::new()),
             mobility_models: Mutex::new(HashMap::new()),
             cache: Mutex::new(Vec::new()),
+            decoding: Mutex::new(HashMap::new()),
             dia_windows,
             accumulation_ms,
         })
@@ -615,12 +616,36 @@ impl Tdf {
 
     /// Decoded frame, cached (spectra are read scan by scan from the same frame).
     pub fn decoded(&self, pos: u32) -> Result<Arc<DecodedFrame>> {
-        {
+        let cached = || {
             let c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((_, f)) = c.iter().find(|(p, _)| *p == pos) {
-                return Ok(f.clone());
-            }
+            c.iter().find(|(p, _)| *p == pos).map(|(_, f)| f.clone())
+        };
+        if let Some(f) = cached() {
+            return Ok(f);
         }
+        // Worker threads read neighbouring scans of one frame at once: let one decode it.
+        let lock = self
+            .decoding
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(pos)
+            .or_default()
+            .clone();
+        let result = {
+            let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+            match cached() {
+                Some(f) => Ok(f),
+                None => self.decode(pos),
+            }
+        };
+        let mut d = self.decoding.lock().unwrap_or_else(|e| e.into_inner());
+        if Arc::strong_count(&lock) == 2 {
+            d.remove(&pos);
+        }
+        result
+    }
+
+    fn decode(&self, pos: u32) -> Result<Arc<DecodedFrame>> {
         let info = &self.frames[pos as usize].info;
         let mut frame = Frame::default();
         let mut buffers = DecodeBuffers::default();
@@ -1044,9 +1069,20 @@ mod tests {
             intensity_rule(2, 3, &frames(&[ok, (Some(50.0), Some(50.0))])),
             "varies",
         );
-        refused(
-            intensity_rule(2, 3, &frames(&[ok, (Some(100.0), Some(90.0))])),
-            "RampTime",
+    }
+
+    #[test]
+    fn ramp_time_does_not_enter_the_rule() {
+        // timsTOF fleX iprm 250321_JB182_Pen12.d: AccumulationTime 201.872, RampTime 200.024 ms
+        // in every frame; the oracle divides by AccumulationTime.
+        let fx = (Some(201.872), Some(200.024));
+        assert_eq!(
+            intensity_rule(2, 3, &frames(&[fx; 3])).unwrap(),
+            Some(201.872)
+        );
+        assert_eq!(
+            intensity_rule(2, 3, &frames(&[(Some(100.0), None)])).unwrap(),
+            Some(100.0)
         );
     }
 

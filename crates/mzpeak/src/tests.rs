@@ -362,3 +362,17 @@ fn awkward_document_round_trips_at_tier_a() {
         assert_eq!(s0.binary_data_array_ptrs.len(), 4);
     }
 }
+
+#[test]
+fn worker_threads_give_identical_archives() {
+    let input = &mini_parity_inputs()[0];
+    let msd = msc_mzml::read::read_mzml(input).unwrap();
+    let write = |threads: usize| {
+        let mut c = msconvert_default();
+        c.worker_threads = threads;
+        let mut out = Vec::new();
+        write_mzpeak(&msd, &mut out, &c, &mut NoProgress).unwrap();
+        out
+    };
+    assert_eq!(write(1), write(4));
+}
