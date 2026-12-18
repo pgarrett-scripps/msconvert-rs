@@ -134,6 +134,14 @@ fn decode_v2(
             expected,
         ));
     }
+    // A frame with no peaks may be stored as its 8-byte header alone (timsTOF
+    // HT, otof 5.0.4, Frames.NumPeaks = 0): no Zstandard payload at all. It
+    // holds `scans` empty scans. An empty payload that declares peaks still
+    // reaches `zstd_into` and fails there.
+    if data.is_empty() && peaks == 0 {
+        frame.scan_offsets.resize(scans + 1, 0);
+        return Ok(());
+    }
     zstd_into(data, expected, limits, decoded)?;
     decode_v2_bytes(decoded, scans, peaks, frame)
 }
@@ -506,6 +514,19 @@ mod tests {
             words.push(*intensity);
         }
         words
+    }
+
+    #[test]
+    fn empty_zstandard_frame_decodes_to_empty_scans() {
+        // A frame with Frames.NumPeaks = 0 is stored as the 8-byte header with
+        // no compressed payload (timsTOF HT, otof 5.0.4). It holds no peaks,
+        // so it decodes to `scans` empty scans, not a Zstandard error.
+        let frame = decode(2, 760, &[], 927, 0, Limits::default()).unwrap();
+        assert_eq!(frame.scan_count(), 927);
+        assert_eq!(frame.scan_offsets, vec![0; 928]);
+        assert!(frame.tof_indices.is_empty() && frame.intensities.is_empty());
+        // An empty payload that declares peaks is still corrupt.
+        assert!(decode(2, 761, &[], 927, 5, Limits::default()).is_err());
     }
 
     #[test]
