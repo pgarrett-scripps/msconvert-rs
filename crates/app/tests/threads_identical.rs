@@ -71,7 +71,7 @@ fn convert(dir: &Path, input: &Path, args: &[&str], threads: usize) -> Vec<(Stri
 }
 
 /// `msconvert` of an HDF5 output back to mzML, from `<scratch>/h5/<name>` so that both
-/// sides record the same source location.
+/// sides record the same source location; the source SHA-1 and file checksum are dropped.
 fn roundtrip(p: &Path) -> Vec<u8> {
     let dir = p.parent().unwrap().parent().unwrap();
     let name = p.file_name().unwrap().to_string_lossy().into_owned();
@@ -96,7 +96,14 @@ fn roundtrip(p: &Path) -> Vec<u8> {
         .next()
         .unwrap()
         .unwrap();
-    let bytes = std::fs::read(out.path()).unwrap();
+    // HDF5 files carry write times, so their SHA-1 (and the mzML checksum) vary run to run
+    let text = std::fs::read_to_string(out.path()).unwrap();
+    let bytes = text
+        .lines()
+        .filter(|l| !l.contains("MS:1000569") && !l.contains("<fileChecksum>"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .into_bytes();
     let _ = std::fs::remove_dir_all(dir.join("h5"));
     let _ = std::fs::remove_dir_all(dir.join("rt"));
     bytes
