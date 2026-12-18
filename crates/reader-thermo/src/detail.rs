@@ -1,240 +1,19 @@
 // Ported from ProteoWizard pwiz/data/vendor_readers/Thermo/Reader_Thermo_Detail.cpp and
 // Reader_Thermo_Detail.hpp at ed8dc8a (Apache-2.0). See NOTICE.
 //
-// The instrument model name parsing (`parse_instrument_model_type`, `NAME_TO_MODEL`) is ported from
-// pwiz_aux/msrc/utility/vendor_api/thermo/RawFileTypes.h at ed8dc8a (Apache-2.0):
-// `nameToModelMapping` and `parseInstrumentModelType`, entry for entry and in the same order.
+// The instrument model types, their name parsing and the vendor analyzer type live in
+// rawbridge_thermo::pwiz (shared with the rawbridge spectra API) and are re-exported here.
 
 //! Vendor enum to CV translation tables and instrument configuration templates.
 
 use msc_model::*;
 
-/// pwiz `InstrumentModelType` (vendor_api), restricted to the values Reader_Thermo_Detail maps.
-#[allow(non_camel_case_types, missing_docs)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum InstrumentModelType {
-    Unknown,
-    MAT253,
-    MAT900XP,
-    MAT900XP_Trap,
-    MAT95XP,
-    MAT95XP_Trap,
-    SSQ_7000,
-    TSQ_7000,
-    TSQ,
-    Element_2,
-    Delta_Plus_XP,
-    Delta_Plus_Advantage,
-    LCQ_Advantage,
-    LCQ_Classic,
-    LCQ_Deca,
-    LCQ_Deca_XP_Plus,
-    Neptune,
-    DSQ,
-    PolarisQ,
-    Surveyor_MSQ,
-    Tempus_TOF,
-    Trace_DSQ,
-    Triton,
-    LCQ_Fleet,
-    LTQ,
-    LTQ_FT,
-    LTQ_FT_Ultra,
-    LTQ_Orbitrap,
-    LTQ_Orbitrap_Classic,
-    LTQ_Orbitrap_Discovery,
-    LTQ_Orbitrap_XL,
-    LTQ_Velos,
-    LTQ_Velos_ETD,
-    LTQ_Velos_Plus,
-    Velos_Pro,
-    LTQ_Orbitrap_Velos,
-    LTQ_Orbitrap_Velos_Pro,
-    LTQ_Orbitrap_Velos_ETD,
-    LTQ_Orbitrap_Elite,
-    LXQ,
-    ITQ_700,
-    ITQ_900,
-    ITQ_1100,
-    GC_Quantum,
-    ITQ,
-    LTQ_XL,
-    LTQ_XL_ETD,
-    LTQ_Orbitrap_XL_ETD,
-    DFS,
-    DSQ_II,
-    ISQ,
-    ISQ_7000,
-    ISQ_LT,
-    MALDI_LTQ_XL,
-    MALDI_LTQ_Orbitrap,
-    MALDI_LTQ_Orbitrap_XL,
-    MALDI_LTQ_Orbitrap_Discovery,
-    TSQ_Quantum,
-    TSQ_Quantum_Access,
-    TSQ_Quantum_Access_MAX,
-    TSQ_Quantum_Ultra,
-    TSQ_Quantum_Ultra_AM,
-    TSQ_Vantage_Standard,
-    TSQ_Vantage_EMR,
-    TSQ_Vantage_AM,
-    Element_XR,
-    Element_GD,
-    GC_IsoLink,
-    Exactive,
-    Exactive_Plus,
-    Q_Exactive,
-    Q_Exactive_Plus,
-    Q_Exactive_HF,
-    Q_Exactive_HF_X,
-    Q_Exactive_UHMR,
-    Q_Exactive_Focus,
-    Q_Exactive_GC_Orbitrap,
-    Surveyor_PDA,
-    Accela_PDA,
-    Orbitrap_Fusion,
-    Orbitrap_Fusion_Lumos,
-    Orbitrap_Fusion_ETD,
-    Orbitrap_Ascend,
-    Orbitrap_Excedion_Pro,
-    Orbitrap_ID_X,
-    Orbitrap_IQ_X,
-    TSQ_Quantiva,
-    TSQ_Endura,
-    TSQ_Altis,
-    TSQ_Altis_Plus,
-    TSQ_Quantis,
-    TSQ_8000,
-    TSQ_Quantum_XLS,
-    TSQ_8000_Evo,
-    TSQ_9000,
-    Orbitrap_Exploris_120,
-    Orbitrap_Exploris_240,
-    Orbitrap_Exploris_GC_240,
-    Orbitrap_Exploris_480,
-    Orbitrap_Exploris_GC,
-    Orbitrap_Eclipse,
-    Orbitrap_GC,
-    Orbitrap_Astral,
-    Orbitrap_Astral_Zoom,
-    TSQ_Certis,
-    Stellar,
-    DeltaPlus_IRMS,
-    ThermoQuest_Voyager,
-}
+pub use rawbridge_thermo::pwiz::{
+    ALL_MODELS, InstrumentModelType, MassAnalyzerType, is_ft_icr_family, is_lcq_family,
+    parse_instrument_model_type,
+};
 
 use InstrumentModelType as M;
-
-/// Every mapped model type (all but `Unknown`).
-pub const ALL_MODELS: &[InstrumentModelType] = &[
-    M::MAT253,
-    M::MAT900XP,
-    M::MAT900XP_Trap,
-    M::MAT95XP,
-    M::MAT95XP_Trap,
-    M::SSQ_7000,
-    M::TSQ_7000,
-    M::TSQ,
-    M::Element_2,
-    M::Delta_Plus_XP,
-    M::Delta_Plus_Advantage,
-    M::LCQ_Advantage,
-    M::LCQ_Classic,
-    M::LCQ_Deca,
-    M::LCQ_Deca_XP_Plus,
-    M::Neptune,
-    M::DSQ,
-    M::PolarisQ,
-    M::Surveyor_MSQ,
-    M::Tempus_TOF,
-    M::Trace_DSQ,
-    M::Triton,
-    M::LCQ_Fleet,
-    M::LTQ,
-    M::LTQ_FT,
-    M::LTQ_FT_Ultra,
-    M::LTQ_Orbitrap,
-    M::LTQ_Orbitrap_Classic,
-    M::LTQ_Orbitrap_Discovery,
-    M::LTQ_Orbitrap_XL,
-    M::LTQ_Velos,
-    M::LTQ_Velos_ETD,
-    M::LTQ_Velos_Plus,
-    M::Velos_Pro,
-    M::LTQ_Orbitrap_Velos,
-    M::LTQ_Orbitrap_Velos_Pro,
-    M::LTQ_Orbitrap_Velos_ETD,
-    M::LTQ_Orbitrap_Elite,
-    M::LXQ,
-    M::ITQ_700,
-    M::ITQ_900,
-    M::ITQ_1100,
-    M::GC_Quantum,
-    M::ITQ,
-    M::LTQ_XL,
-    M::LTQ_XL_ETD,
-    M::LTQ_Orbitrap_XL_ETD,
-    M::DFS,
-    M::DSQ_II,
-    M::ISQ,
-    M::ISQ_7000,
-    M::ISQ_LT,
-    M::MALDI_LTQ_XL,
-    M::MALDI_LTQ_Orbitrap,
-    M::MALDI_LTQ_Orbitrap_XL,
-    M::MALDI_LTQ_Orbitrap_Discovery,
-    M::TSQ_Quantum,
-    M::TSQ_Quantum_Access,
-    M::TSQ_Quantum_Access_MAX,
-    M::TSQ_Quantum_Ultra,
-    M::TSQ_Quantum_Ultra_AM,
-    M::TSQ_Vantage_Standard,
-    M::TSQ_Vantage_EMR,
-    M::TSQ_Vantage_AM,
-    M::Element_XR,
-    M::Element_GD,
-    M::GC_IsoLink,
-    M::Exactive,
-    M::Exactive_Plus,
-    M::Q_Exactive,
-    M::Q_Exactive_Plus,
-    M::Q_Exactive_HF,
-    M::Q_Exactive_HF_X,
-    M::Q_Exactive_UHMR,
-    M::Q_Exactive_Focus,
-    M::Q_Exactive_GC_Orbitrap,
-    M::Surveyor_PDA,
-    M::Accela_PDA,
-    M::Orbitrap_Fusion,
-    M::Orbitrap_Fusion_Lumos,
-    M::Orbitrap_Fusion_ETD,
-    M::Orbitrap_Ascend,
-    M::Orbitrap_Excedion_Pro,
-    M::Orbitrap_ID_X,
-    M::Orbitrap_IQ_X,
-    M::TSQ_Quantiva,
-    M::TSQ_Endura,
-    M::TSQ_Altis,
-    M::TSQ_Altis_Plus,
-    M::TSQ_Quantis,
-    M::TSQ_8000,
-    M::TSQ_Quantum_XLS,
-    M::TSQ_8000_Evo,
-    M::TSQ_9000,
-    M::Orbitrap_Exploris_120,
-    M::Orbitrap_Exploris_240,
-    M::Orbitrap_Exploris_GC_240,
-    M::Orbitrap_Exploris_480,
-    M::Orbitrap_Exploris_GC,
-    M::Orbitrap_Eclipse,
-    M::Orbitrap_GC,
-    M::Orbitrap_Astral,
-    M::Orbitrap_Astral_Zoom,
-    M::TSQ_Certis,
-    M::Stellar,
-    M::DeltaPlus_IRMS,
-    M::ThermoQuest_Voyager,
-];
 
 /// pwiz `translateAsInstrumentModel`.
 pub fn translate_as_instrument_model(t: InstrumentModelType) -> CVID {
@@ -353,182 +132,6 @@ pub fn translate_as_instrument_model(t: InstrumentModelType) -> CVID {
         // TODO: is it possible to distiguish between Finnigan MAT and Thermo Electron?
         M::Unknown => MS_Thermo_Electron_instrument_model,
     }
-}
-
-/// pwiz `MatchType` (RawFileTypes.h): how a [`NAME_TO_MODEL`] entry is compared with the
-/// upper-cased model string.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MatchType {
-    Exact,
-    Contains,
-    ContainsNoSpaces,
-    ExactNoSpaces,
-}
-use MatchType::*;
-
-/// pwiz `nameToModelMapping` (RawFileTypes.h at ed8dc8a), in pwiz order: the first match wins, so
-/// the order is part of the mapping (e.g. "Q EXACTIVE HF-X" before "Q EXACTIVE HF" before
-/// "Q EXACTIVE"). "predicted" entries are pwiz's own annotation.
-#[rustfmt::skip]
-const NAME_TO_MODEL: &[(&str, InstrumentModelType, MatchType)] = &[
-    ("MAT253", M::MAT253, ExactNoSpaces),
-    ("MAT900XP", M::MAT900XP, ExactNoSpaces),
-    ("MAT900XPTRAP", M::MAT900XP_Trap, ExactNoSpaces),
-    ("MAT95XP", M::MAT95XP, ExactNoSpaces),
-    ("MAT95XPTRAP", M::MAT95XP_Trap, ExactNoSpaces),
-    ("SSQ7000", M::SSQ_7000, ExactNoSpaces),
-    ("TSQ7000", M::TSQ_7000, ExactNoSpaces),
-    ("TSQ8000EVO", M::TSQ_8000_Evo, ExactNoSpaces),
-    ("TSQ9000", M::TSQ_9000, ExactNoSpaces),
-    ("TSQ", M::TSQ, Exact),
-    ("ELEMENT2", M::Element_2, ExactNoSpaces),
-    ("DELTA PLUSADVANTAGE", M::Delta_Plus_Advantage, Exact),
-    ("DELTAPLUSXP", M::Delta_Plus_XP, Exact),
-    ("DELTA PLUS IRMS", M::DeltaPlus_IRMS, Exact), // predicted
-    ("LCQ ADVANTAGE", M::LCQ_Advantage, Exact),
-    ("LCQ CLASSIC", M::LCQ_Classic, Exact),
-    ("LCQ DECA", M::LCQ_Deca, Exact),
-    ("LCQ DECA XP", M::LCQ_Deca_XP_Plus, Exact),
-    ("LCQ DECA XP PLUS", M::LCQ_Deca_XP_Plus, Exact),
-    ("NEPTUNE", M::Neptune, Exact),
-    ("DSQ", M::DSQ, Exact),
-    ("POLARISQ", M::PolarisQ, Exact),
-    ("SURVEYOR MSQ", M::Surveyor_MSQ, Exact),
-    ("MSQ PLUS", M::Surveyor_MSQ, Exact),
-    ("TEMPUS TOF", M::Tempus_TOF, Exact),
-    ("TRACE DSQ", M::Trace_DSQ, Exact),
-    ("TRITON", M::Triton, Exact),
-    ("LTQ", M::LTQ, Exact),
-    ("LTQ XL", M::LTQ_XL, Exact),
-    ("LTQ FT", M::LTQ_FT, Exact),
-    ("LTQ-FT", M::LTQ_FT, Exact),
-    ("LTQ FT ULTRA", M::LTQ_FT_Ultra, Exact),
-    ("LTQ ORBITRAP", M::LTQ_Orbitrap, Exact),
-    ("LTQ ORBITRAP CLASSIC", M::LTQ_Orbitrap_Classic, Exact), // predicted
-    ("LTQ ORBITRAP DISCOVERY", M::LTQ_Orbitrap_Discovery, Exact),
-    ("LTQ ORBITRAP XL", M::LTQ_Orbitrap_XL, Exact),
-    ("ORBITRAP VELOS PRO", M::LTQ_Orbitrap_Velos_Pro, Contains),
-    ("LTQ ORBITRAP VELOS/ETD", M::LTQ_Orbitrap_Velos_ETD, Exact),
-    ("ORBITRAP VELOS", M::LTQ_Orbitrap_Velos, Contains),
-    ("ORBITRAP ELITE", M::LTQ_Orbitrap_Elite, Contains),
-    ("VELOS PLUS", M::LTQ_Velos_Plus, Contains),
-    ("VELOS PRO", M::Velos_Pro, Contains),
-    ("LTQ VELOS", M::LTQ_Velos, Exact),
-    ("LTQ VELOS ETD", M::LTQ_Velos_ETD, Exact),
-    ("LXQ", M::LXQ, Exact),
-    ("LCQ FLEET", M::LCQ_Fleet, Exact),
-    ("ITQ 700", M::ITQ_700, Exact),
-    ("ITQ 900", M::ITQ_900, Exact),
-    ("ITQ 1100", M::ITQ_1100, Exact),
-    ("ITQ", M::ITQ, Contains), // predicted
-    ("GC QUANTUM", M::GC_Quantum, Exact),
-    ("LTQ XL ETD", M::LTQ_XL_ETD, Exact),
-    ("LTQ ORBITRAP XL ETD", M::LTQ_Orbitrap_XL_ETD, Exact),
-    ("DFS", M::DFS, Exact),
-    ("DSQ II", M::DSQ_II, Exact),
-    ("ISQ SERIES", M::ISQ, Exact),
-    ("ISQEC", M::ISQ, ContainsNoSpaces),
-    ("ISQEM", M::ISQ, ContainsNoSpaces),
-    ("ISQ 7000", M::ISQ_7000, Exact), // predicted
-    ("ISQ LT", M::ISQ_LT, Exact), // predicted
-    ("MALDI LTQ XL", M::MALDI_LTQ_XL, Exact),
-    ("MALDI LTQ ORBITRAP", M::MALDI_LTQ_Orbitrap, Exact),
-    ("TSQ QUANTUM", M::TSQ_Quantum, Exact),
-    ("TSQ QUANTUM ACCESS MAX", M::TSQ_Quantum_Access_MAX, Contains), // predicted
-    ("TSQ QUANTUM ACCESS", M::TSQ_Quantum_Access, Contains),
-    ("TSQ QUANTUM ULTRA", M::TSQ_Quantum_Ultra, Exact),
-    ("TSQ QUANTUM ULTRA AM", M::TSQ_Quantum_Ultra_AM, Exact),
-    ("TSQ VANTAGE STANDARD", M::TSQ_Vantage_Standard, Exact),
-    ("TSQ VANTAGE EMR", M::TSQ_Vantage_EMR, Exact),
-    ("TSQ VANTAGE AM", M::TSQ_Vantage_AM, Exact),
-    ("TSQ QUANTIVA", M::TSQ_Quantiva, Exact),
-    ("TSQ ENDURA", M::TSQ_Endura, Exact),
-    ("TSQ ALTIS", M::TSQ_Altis, Exact),
-    ("TSQ ALTIS PLUS", M::TSQ_Altis_Plus, Exact),
-    ("TSQ QUANTIS", M::TSQ_Quantis, Exact),
-    ("TSQ CERTIS", M::TSQ_Certis, Exact), // predicted
-    ("TSQ QUANTUM XLS", M::TSQ_Quantum_XLS, Exact), // predicted
-    ("TSQ 8000", M::TSQ_8000, Exact), // predicted
-    ("ELEMENT XR", M::Element_XR, Exact),
-    ("ELEMENT GD", M::Element_GD, Exact),
-    ("GC ISOLINK", M::GC_IsoLink, Exact),
-    ("ORBITRAP ID-X", M::Orbitrap_ID_X, Exact),
-    ("ORBITRAP IQ-X", M::Orbitrap_IQ_X, Exact), // predicted
-    ("Q EXACTIVE GC ORBITRAP", M::Q_Exactive_GC_Orbitrap, Contains),
-    ("Q EXACTIVE PLUS", M::Q_Exactive_Plus, Contains),
-    ("Q EXACTIVE HF-X", M::Q_Exactive_HF_X, Contains),
-    ("Q EXACTIVE HF", M::Q_Exactive_HF, Contains),
-    ("Q EXACTIVE UHMR", M::Q_Exactive_UHMR, Contains),
-    ("Q EXACTIVE FOCUS", M::Q_Exactive_Focus, Contains), // predicted
-    ("Q EXACTIVE", M::Q_Exactive, Contains),
-    ("EXACTIVE PLUS", M::Exactive_Plus, Contains),
-    ("EXACTIVE", M::Exactive, Contains),
-    ("ORBITRAP EXPLORIS 120", M::Orbitrap_Exploris_120, Exact),
-    ("ORBITRAP EXPLORIS 240", M::Orbitrap_Exploris_240, Exact),
-    ("ORBITRAPEXPLORISGC240", M::Orbitrap_Exploris_GC_240, ExactNoSpaces), // predicted
-    ("ORBITRAPEXPLORIS240GC", M::Orbitrap_Exploris_GC_240, ExactNoSpaces), // predicted
-    ("ORBITRAPEXPLORISGC", M::Orbitrap_Exploris_GC, ContainsNoSpaces), // predicted
-    ("ORBITRAP EXPLORIS 480", M::Orbitrap_Exploris_480, Exact),
-    ("ORBITRAP EXCEDION PRO", M::Orbitrap_Excedion_Pro, Contains),
-    ("ORBITRAP EXCEDION", M::Orbitrap_Excedion_Pro, Contains),
-    ("ORBITRAP GC", M::Orbitrap_GC, Contains),
-    ("ECLIPSE", M::Orbitrap_Eclipse, Contains),
-    ("ASTRAL ZOOM", M::Orbitrap_Astral_Zoom, Contains), // predicted
-    ("ASTRAL", M::Orbitrap_Astral, Contains),
-    ("MALDI LTQ ORBITRAP XL", M::MALDI_LTQ_Orbitrap_XL, Exact),
-    ("MALDI LTQ ORBITRAP DISCOVERY", M::MALDI_LTQ_Orbitrap_Discovery, Exact),
-    ("VOYAGER", M::ThermoQuest_Voyager, Contains), // predicted
-    ("FUSION ETD", M::Orbitrap_Fusion_ETD, Contains),
-    ("FUSION LUMOS", M::Orbitrap_Fusion_Lumos, Contains),
-    ("FUSION", M::Orbitrap_Fusion, Contains),
-    ("ASCEND", M::Orbitrap_Ascend, Contains),
-    ("SURVEYOR PDA", M::Surveyor_PDA, Exact),
-    ("ACCELA PDA", M::Accela_PDA, Exact),
-    ("STELLAR", M::Stellar, Contains),
-];
-
-/// pwiz `parseInstrumentModelType` (RawFileTypes.h at ed8dc8a): upper-case the InstID string,
-/// also form it with every space removed, and return the type of the first [`NAME_TO_MODEL`]
-/// entry that matches. No match is `Unknown`, which gives pwiz's unknown-instrument behaviour
-/// ("Thermo Electron instrument model", an "instrument model" userParam, and an error with
-/// `unknownInstrumentIsError`).
-pub fn parse_instrument_model_type(model: &str) -> InstrumentModelType {
-    // boost to_upper_copy with the default (C) locale upper-cases ASCII only.
-    let upper = model.to_ascii_uppercase();
-    let no_spaces = upper.replace(' ', "");
-    for &(name, t, how) in NAME_TO_MODEL {
-        let hit = match how {
-            Exact => upper == name,
-            ExactNoSpaces => no_spaces == name,
-            Contains => upper.contains(name),
-            ContainsNoSpaces => no_spaces.contains(name),
-        };
-        if hit {
-            return t;
-        }
-    }
-    M::Unknown
-}
-
-/// Families the instrument configuration templates and analyzer translation distinguish.
-pub fn is_lcq_family(t: InstrumentModelType) -> bool {
-    matches!(
-        t,
-        M::LCQ_Advantage
-            | M::LCQ_Classic
-            | M::LCQ_Deca
-            | M::LCQ_Deca_XP_Plus
-            | M::LCQ_Fleet
-            | M::PolarisQ
-            | M::ITQ_700
-            | M::ITQ_900
-            | M::ITQ
-    )
-}
-
-/// True for models whose FTMS analyzer is an FT-ICR cell.
-pub fn is_ft_icr_family(t: InstrumentModelType) -> bool {
-    matches!(t, M::LTQ_FT | M::LTQ_FT_Ultra | M::Unknown)
 }
 
 /// pwiz `createInstrumentConfigurations(commonSource, model)`.
@@ -739,22 +342,6 @@ pub fn create_instrument_configurations_for_model(
     configurations
 }
 
-/// pwiz vendor_api `MassAnalyzerType`.
-#[allow(missing_docs)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MassAnalyzerType {
-    Unknown,
-    LinearIonTrap,
-    QuadrupoleIonTrap,
-    Orbitrap,
-    Fticr,
-    Tof,
-    TripleQuadrupole,
-    SingleQuadrupole,
-    MagneticSector,
-    Astral,
-}
-
 /// pwiz `translate(MassAnalyzerType)`.
 pub fn translate_analyzer(t: MassAnalyzerType) -> CVID {
     match t {
@@ -914,6 +501,36 @@ mod tests {
                 M::Tempus_TOF | M::Neptune | M::Triton => assert!(c.is_empty()),
                 _ => assert!(!c.is_empty(), "{m:?}"),
             }
+        }
+    }
+
+    /// rawbridge_thermo::pwiz::configured_analyzers (what the rawbridge API uses for a scan's
+    /// analyzer) names the last analyzer of every configuration built here, for every model.
+    #[test]
+    fn configured_analyzers_match_templates() {
+        let source = Component::new(ComponentType::Source, 1);
+        for &m in ALL_MODELS {
+            let configs = create_instrument_configurations_for_model(&source, m);
+            if configs.is_empty() {
+                continue; // built from the first scan's analyzer in lib.rs
+            }
+            let built: Vec<CVID> = configs
+                .iter()
+                .map(|ic| {
+                    ic.component_list
+                        .iter()
+                        .filter(|c| c.type_ == ComponentType::Analyzer)
+                        .last()
+                        .and_then(|c| c.params.cv_params.first())
+                        .map_or(CVID_Unknown, |p| p.cvid)
+                })
+                .collect();
+            let shared: Vec<CVID> =
+                rawbridge_thermo::pwiz::configured_analyzers(m, MassAnalyzerType::Unknown)
+                    .into_iter()
+                    .map(translate_analyzer)
+                    .collect();
+            assert_eq!(built, shared, "{m:?}");
         }
     }
 
@@ -1097,15 +714,6 @@ mod tests {
         ];
         for &(s, m) in cases {
             assert_eq!(parse_instrument_model_type(s), m, "{s:?}");
-        }
-    }
-
-    #[test]
-    fn every_table_entry_names_a_model() {
-        assert_eq!(NAME_TO_MODEL.len(), 114);
-        for &(name, t, _) in NAME_TO_MODEL {
-            assert_ne!(t, M::Unknown, "{name}");
-            assert_eq!(name, name.to_ascii_uppercase(), "{name}");
         }
     }
 

@@ -44,7 +44,8 @@ pub use settings::{
     ThermoSettings, WatersSettings,
 };
 pub use spectrum::{
-    Dissociation, IonMobility, IonMobilityArray, IonMobilityUnit, Polarity, Precursor, Spectrum,
+    Dissociation, IonMobility, IonMobilityArray, IonMobilityUnit, MassAnalyzer, Polarity,
+    Precursor, Spectrum,
 };
 
 use report::Recorder;

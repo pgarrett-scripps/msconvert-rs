@@ -47,6 +47,7 @@ pub mod device;
 pub mod error_log;
 pub mod generic_data;
 pub mod header;
+pub mod pwiz;
 pub mod raw_file_info;
 pub mod run_header;
 pub mod sample_info;

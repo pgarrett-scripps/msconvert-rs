@@ -5,7 +5,8 @@
 //! [`Spectrum`]. Nothing is converted twice: the values are exactly those msconvert writes.
 
 use crate::spectrum::{
-    Dissociation, IonMobility, IonMobilityArray, IonMobilityUnit, Polarity, Precursor, Spectrum,
+    Dissociation, IonMobility, IonMobilityArray, IonMobilityUnit, MassAnalyzer, Polarity,
+    Precursor, Spectrum,
 };
 use crate::{Backend, Error, Format, Result};
 use msc_model::{
@@ -17,12 +18,12 @@ use msc_model::{
     MS_electron_transfer_dissociation, MS_filter_string, MS_intensity_array,
     MS_inverse_reduced_ion_mobility, MS_ion_injection_time, MS_ion_mobility_array,
     MS_ion_mobility_drift_time, MS_isolation_window_lower_offset, MS_isolation_window_target_m_z,
-    MS_isolation_window_upper_offset, MS_mean_inverse_reduced_ion_mobility_array,
-    MS_mean_ion_mobility_drift_time_array, MS_ms_level, MS_negative_scan, MS_peak_intensity,
-    MS_positive_scan, MS_raw_inverse_reduced_ion_mobility_array,
-    MS_raw_ion_mobility_drift_time_array, MS_scan_start_time, MS_scan_window_lower_limit,
-    MS_scan_window_upper_limit, MS_selected_ion_m_z,
-    MS_supplemental_beam_type_collision_induced_dissociation,
+    MS_isolation_window_upper_offset, MS_mass_analyzer_type,
+    MS_mean_inverse_reduced_ion_mobility_array, MS_mean_ion_mobility_drift_time_array, MS_ms_level,
+    MS_negative_scan, MS_peak_intensity, MS_positive_scan,
+    MS_raw_inverse_reduced_ion_mobility_array, MS_raw_ion_mobility_drift_time_array,
+    MS_scan_start_time, MS_scan_window_lower_limit, MS_scan_window_upper_limit,
+    MS_selected_ion_m_z, MS_supplemental_beam_type_collision_induced_dissociation,
     MS_supplemental_collision_induced_dissociation, MS_total_ion_current,
     MS_volt_second_per_square_centimeter, ParamContainer, SpectrumListPtr, UO_millisecond, cv_is_a,
     cv_term_info,
@@ -386,9 +387,24 @@ pub(crate) fn convert(s: &msc_model::Spectrum) -> Spectrum {
         base_peak_intensity: f64_of(p, MS_base_peak_intensity),
         scan_window,
         filter_string,
+        mass_analyzer: scan.and_then(mass_analyzer),
         precursors,
         metadata_only: false,
     }
+}
+
+/// The last analyzer of the scan's instrument configuration (the analyzer that recorded the
+/// spectrum: TOF on a Q-TOF), as a PSI-MS mass analyzer type.
+fn mass_analyzer(scan: &msc_model::Scan) -> Option<MassAnalyzer> {
+    let ic = scan.instrument_configuration_ptr.as_ref()?;
+    let analyzer = ic
+        .component_list
+        .iter()
+        .filter(|c| c.type_ == msc_model::ComponentType::Analyzer)
+        .max_by_key(|c| c.order)?;
+    let term = analyzer.params.cv_param_child_ref(MS_mass_analyzer_type)?;
+    let info = cv_term_info(term.cvid);
+    Some(MassAnalyzer::from_accession(info.id, info.name))
 }
 
 /// The unit of an ion mobility array term: from the term itself (1/K0 or drift time arrays), or

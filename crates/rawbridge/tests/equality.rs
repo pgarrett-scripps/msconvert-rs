@@ -838,9 +838,18 @@ fn mass_analyzer_per_vendor() {
         },
         ..Settings::default()
     };
+    // Sample 4 of 10 (En_04), the sample pwiz's srmSpectra reference mzML is of.
     let srm = Settings {
         sciex: rawbridge::SciexSettings {
             srm_as_spectra: true,
+            sample: 3,
+            ..Default::default()
+        },
+        ..Settings::default()
+    };
+    let per_scan = Settings {
+        bruker: rawbridge::BrukerSettings {
+            combine_ion_mobility_spectra: false,
             ..Default::default()
         },
         ..Settings::default()
@@ -886,14 +895,13 @@ fn mass_analyzer_per_vendor() {
             &profile,
             &[lit],
         ),
-        // Unknown model whose first scan is ITMS: one ion-trap configuration, so the FTMS scans
-        // have none (msconvert writes no instrumentConfigurationRef for them).
+        // Unknown model, every scan ITMS: one ion-trap configuration from the first scan.
         (
             "Thermo",
             "IT-HCD-SPS.raw",
             "IT-HCD-SPS.mzML",
             &profile,
-            &["none", lit],
+            &[lit],
         ),
         (
             "Thermo",
@@ -902,11 +910,12 @@ fn mass_analyzer_per_vendor() {
             &profile,
             &[lit],
         ),
+        // Per TIMS scan, the view pwiz's plain reference mzML has.
         (
             "Bruker",
             "Hela_QC_PASEF_Slot1-first-6-frames.d",
             "Hela_QC_PASEF_Slot1-first-6-frames.mzML",
-            &Settings::default(),
+            &per_scan,
             &["time-of-flight"],
         ),
         (
@@ -924,12 +933,14 @@ fn mass_analyzer_per_vendor() {
             &Settings::default(),
             &["none"],
         ),
+        // 4000 QTRAP: pwiz writes one configuration (quadrupole, quadrupole, axial ejection
+        // linear ion trap) for every scan, MRM included, so its last analyzer is the trap.
         (
             "ABI",
             "Enolase_repeats_AQv1.4.2.wiff",
             "Enolase_repeats_AQv1.4.2-20070918_En_04-srmSpectra.mzML",
             &srm,
-            &["quadrupole"],
+            &[MassAnalyzer::AxialEjectionLinearIonTrap.name()],
         ),
         (
             "Agilent",
@@ -954,6 +965,11 @@ fn mass_analyzer_per_vendor() {
         assert_eq!(analyzer_names(&run), want, "{name}");
         if let Some(reference) = fixture(vendor, reference) {
             let n = assert_analyzer_matches_reference(&run, &reference);
+            assert!(
+                n > 0,
+                "{name}: no spectrum of {} matched",
+                reference.display()
+            );
             eprintln!("{name}: analyzers {want:?}; {n} spectra match pwiz's reference mzML");
         }
     }
