@@ -337,6 +337,7 @@ fn msconvert_list(path: &Path) -> Result<msc_model::SpectrumListPtr> {
         &msc_reader_thermo::ReaderThermo,
         &msc_io::ReaderConfig::default(),
         0,
+        None,
     )?;
     Ok(backend.into_list())
 }

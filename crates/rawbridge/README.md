@@ -127,6 +127,43 @@ detected vendor's section matters (`Format::vendor()`).
 | `sciex` | `sim_as_spectra`, `srm_as_spectra`, `ignore_zero_intensity_points`; `sample` | `false` ×3; `0` | msconvert's defaults. `sample` picks the sample of a multi-sample WIFF (0-based); the report lists the others. |
 | `agilent` | `sim_as_spectra`, `srm_as_spectra`, `combine_ion_mobility_spectra` | `false` ×3 | msconvert's defaults. |
 | `shimadzu` | `srm_as_spectra` | `false` | msconvert's default. |
+| `peak_picking` | `enabled` | `false` | Off: spectra come back as the reader gives them, profile included. On: profile spectra are centroided by msconvert's `peakPicking` filter (below). |
+| `peak_picking` | `algorithm` | `"local_maximum"` | pwiz's local maximum picker (window 3), the picker `peakPicking true` falls back to without vendor centroiding. `"cwt"`: pwiz's CantWaiT wavelet picker with its defaults (snr 1, peak spacing 0.1). |
+| `peak_picking` | `ms_levels` | `"1-"` | MS levels to centroid, a pwiz int_set (`"2-"`: MS2 and up). msconvert's default. |
+
+### Centroiding profile spectra (`peak_picking`)
+
+Waters and Agilent (and some SCIEX, Shimadzu and mzML) files store profile MS2, which a search
+engine cannot use as is. With `peak_picking.enabled = true` the run applies msconvert's
+`peakPicking` filter (pwiz `SpectrumList_PeakPicker`, the ported filter in `crates/filters`) on
+top of the reader, exactly as `msconvert --filter` does, so the spectra equal msconvert's
+conversion with:
+
+| `algorithm` | msconvert filter |
+|---|---|
+| `local_maximum` | `--filter "peakPicking false <ms_levels>"` |
+| `cwt` | `--filter "peakPicking cwt msLevel=<ms_levels>"` |
+
+`PeakPickingSettings::msconvert_filter()` returns that filter, and the read report's notes name
+it. Spectra already centroided, and MS levels outside `ms_levels`, pass through unchanged. This is
+pwiz's own peak picking, not vendor centroiding: msconvert's `peakPicking true`/`vendor` uses the
+same local maximum picker when no vendor centroider applies (e.g. Agilent triple quadrupoles), but
+for Waters profile data it would need the MassLynx centroider, which msconvert-rs does not have.
+Thermo is read directly and centroided by `thermo.centroid`; `peak_picking` does not apply to it.
+
+Measured (`tests/equality.rs`): equal to msconvert-rs with the same filter on Waters MSe_Short,
+Minimal_DDA, HDDDA_Short_noLM, DDA_IsolationWindow and Agilent RS080806_APCI_PIscan_CE35 (170
+MS2, all centroided); equal to pwiz 3.0.26121 itself on RS080806 (local maximum, 170 of 170) and
+MSe_Short (local maximum and CWT). One known difference from pwiz: Waters drift-bin (ion
+mobility) spectra, whose m/z the Waters reader reproduces within 2e-7 but not bit for bit, so the
+pickers can pick a few peaks differently (HDDDA_Short_noLM: 99 of 400 spectra with CWT); the read
+report says so for Waters runs.
+
+```toml
+[peak_picking]
+enabled = true
+ms_levels = "2-"   # optional; "1-" (all levels) by default
+```
 
 With `precursors = "reader"`, Thermo returns the reader's precursor as is: `selected_mz` is the
 selected (monoisotopic) m/z, else the isolation target; a charge of 0 is `None`. sage-plus's
@@ -162,7 +199,9 @@ Thermo defaults differ from msconvert, and why, is measured in `docs/rawbridge/P
 - `tests/equality.rs`: for one or more fixtures per vendor, msconvert-rs converts the file to mzML
   and every spectrum rawbridge reads from the vendor file must equal the one it reads from that
   mzML: native id, MS level, RT, m/z, intensity and precursors, at tier A's relative tolerance
-  (1e-6). Also MGF and mzMLb round trips, detection by content, typed errors, the read report, parallel ==
+  (1e-6). With `peak_picking` on, the Waters and Agilent profile fixtures equal msconvert-rs with
+  the same `peakPicking` filter, and pwiz's own output (cached oracle cells and pwiz reference
+  mzML) for one Agilent and two Waters files. Also MGF and mzMLb round trips, detection by content, typed errors, the read report, parallel ==
   sequential, and timsTOF frame access. Fixtures: the pwiz vendor-reader test data under
   `~/.cache/msconvert-rs`; a missing fixture is skipped with a message.
 - `compare-sage-plus/` (standalone crate, outside the workspace): reads Thermo files and timsTOF

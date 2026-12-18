@@ -23,6 +23,74 @@ pub struct Settings {
     pub agilent: AgilentSettings,
     /// Shimadzu `.lcd`.
     pub shimadzu: ShimadzuSettings,
+    /// Centroiding of profile spectra with msconvert's `peakPicking` filter, for every format
+    /// read through the msconvert-rs adapters (all but Thermo, which has
+    /// [`ThermoSettings::centroid`]). Off by default.
+    pub peak_picking: PeakPickingSettings,
+}
+
+/// Centroiding of profile spectra with msconvert's `peakPicking` filter (pwiz
+/// `SpectrumList_PeakPicker`, ported in msconvert-rs's filters crate), applied on top of the
+/// reader exactly as `msconvert --filter` applies it. Spectra already centroided pass through
+/// unchanged, as do spectra whose MS level is not in [`PeakPickingSettings::ms_levels`].
+///
+/// This is pwiz's own (non-vendor) peak picking. msconvert's `peakPicking true` and
+/// `peakPicking vendor` use vendor centroiding where msconvert-rs has it and fall back to the
+/// same local maximum picker otherwise (e.g. Agilent triple-quadrupole data); vendor
+/// centroiding of Waters profile data (the MassLynx centroider) is not available, so
+/// `peakPicking true` refuses Waters profile spectra while this setting centroids them.
+///
+/// Applies to Waters, Agilent, SCIEX, Shimadzu, the Bruker spectra view, mzML, mzMLb/mz5 and MGF.
+/// Thermo `.raw` is read directly and centroided by [`ThermoSettings::centroid`] instead.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PeakPickingSettings {
+    /// Centroid profile spectra. Default `false`: spectra are returned as the reader gives them
+    /// (profile spectra stay profile, [`crate::Spectrum::centroided`] `false`).
+    pub enabled: bool,
+    /// The peak picker. Default `local_maximum`.
+    pub algorithm: PeakPickingAlgorithm,
+    /// MS levels to centroid, as a pwiz int_set (`"1-"` all levels, `"2-"` MS2 and up, `"1"`,
+    /// `"1-2"`). Default `"1-"`, msconvert's default.
+    pub ms_levels: String,
+}
+
+/// The peak picker of [`PeakPickingSettings`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PeakPickingAlgorithm {
+    /// pwiz's local maximum picker (window 3): `--filter "peakPicking false <ms_levels>"`, the
+    /// picker `peakPicking true` falls back to when vendor centroiding is unavailable.
+    #[default]
+    LocalMaximum,
+    /// pwiz's CantWaiT wavelet picker with its defaults (snr 1.0, peak spacing 0.1):
+    /// `--filter "peakPicking cwt msLevel=<ms_levels>"`.
+    Cwt,
+}
+
+impl Default for PeakPickingSettings {
+    fn default() -> Self {
+        PeakPickingSettings {
+            enabled: false,
+            algorithm: PeakPickingAlgorithm::LocalMaximum,
+            ms_levels: "1-".into(),
+        }
+    }
+}
+
+impl PeakPickingSettings {
+    /// The msconvert `--filter` these settings apply, or `None` when off. A rawbridge run with
+    /// peak picking on equals msconvert's conversion with this filter.
+    pub fn msconvert_filter(&self) -> Option<String> {
+        if !self.enabled {
+            return None;
+        }
+        let levels = self.ms_levels.trim();
+        Some(match self.algorithm {
+            PeakPickingAlgorithm::LocalMaximum => format!("peakPicking false {levels}"),
+            PeakPickingAlgorithm::Cwt => format!("peakPicking cwt msLevel={levels}"),
+        })
+    }
 }
 
 /// Thermo `.raw`, read directly through rawbridge-thermo.
@@ -191,5 +259,25 @@ mod tests {
         assert!(!s.thermo.decode_ms1);
         assert!(s.bruker.combine_ion_mobility_spectra);
         assert!(serde_json::from_str::<Settings>(r#"{"thermo": {"nope": 1}}"#).is_err());
+        assert!(!s.peak_picking.enabled);
+        assert_eq!(s.peak_picking.msconvert_filter(), None);
+    }
+
+    #[test]
+    fn peak_picking_filter() {
+        let s: Settings =
+            serde_json::from_str(r#"{"peak_picking": {"enabled": true, "ms_levels": "2-"}}"#)
+                .unwrap();
+        assert_eq!(
+            s.peak_picking.msconvert_filter().as_deref(),
+            Some("peakPicking false 2-")
+        );
+        let s: Settings =
+            serde_json::from_str(r#"{"peak_picking": {"enabled": true, "algorithm": "cwt"}}"#)
+                .unwrap();
+        assert_eq!(
+            s.peak_picking.msconvert_filter().as_deref(),
+            Some("peakPicking cwt msLevel=1-")
+        );
     }
 }
