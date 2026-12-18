@@ -40,8 +40,8 @@ pub use detect::{Format, detect};
 pub use error::{Error, ErrorKind, Result};
 pub use report::ReadReport;
 pub use settings::{
-    AgilentSettings, BrukerSettings, SciexSettings, Settings, ShimadzuSettings, ThermoPrecursors,
-    ThermoSettings, WatersSettings,
+    AgilentSettings, BrukerSettings, PeakPickingAlgorithm, PeakPickingSettings, SciexSettings,
+    Settings, ShimadzuSettings, ThermoPrecursors, ThermoSettings, WatersSettings,
 };
 pub use spectrum::{
     Dissociation, IonMobility, IonMobilityArray, IonMobilityUnit, Polarity, Precursor, Spectrum,
@@ -141,8 +141,18 @@ pub fn open_with(path: impl AsRef<Path>, settings: &Settings) -> Result<Run> {
             settings.thermo.include_sim,
             settings.thermo.precursors
         ),
-        _ => "read through the msconvert-rs adapter (msconvert's conversion)".to_string(),
+        _ => match settings.peak_picking.msconvert_filter() {
+            Some(filter) => format!(
+                "read through the msconvert-rs adapter (msconvert's conversion) with --filter \"{filter}\" (peak_picking)"
+            ),
+            None => "read through the msconvert-rs adapter (msconvert's conversion)".to_string(),
+        },
     });
+    if format == Format::Waters && settings.peak_picking.enabled {
+        report.notes.push(
+            "peak_picking on Waters ion-mobility (drift-bin) spectra: their m/z are within 2e-7 of pwiz's but not bit-identical, so a few peaks can be picked differently from pwiz; other Waters spectra pick as pwiz does".to_string(),
+        );
+    }
     Ok(Run {
         path,
         format,

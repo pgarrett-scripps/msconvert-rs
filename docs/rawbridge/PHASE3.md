@@ -87,8 +87,21 @@ precursor mobility) at relative 1e-6.
 | SCIEX | Enolase_repeats_AQv1.4.2.wiff (MRM) | `srm_as_spectra=true` (0 spectra by default) | 2651 |
 | Agilent | RS080806_APCI_PIscan_CE35.d | defaults | 170 |
 | Shimadzu | 10nmol_Negative_MS_ID_ON_055.lcd | defaults | 150 |
+| Waters (peak picking) | MSe_Short, Minimal_DDA, HDDDA_Short_noLM, DDA_IsolationWindow; HDDDA also CWT | `peak_picking.enabled` (local maximum, `1-`) vs msconvert-rs `--filter "peakPicking false 1-"` / `"peakPicking cwt msLevel=1-"` | 3, 9, 400, 2; 400 |
+| Agilent (peak picking) | RS080806_APCI_PIscan_CE35.d | same, local maximum and CWT | 170, 170 (all MS2 centroided) |
 | MGF | msconvert MGF of BSA-FT-HCD | | MS2 peaks and precursor m/z equal |
 | mzMLb | msconvert mzMLb of 090701-LTQVelos-unittest-01 | feature `mzmlb` | 85, peaks and times equal to the `.raw` |
+
+Peak picking against pwiz 3.0.26121 itself (`peak_picking_equals_pwiz_oracle`, cached oracle
+cells and pwiz's reference mzML): RS080806 local maximum vs the oracle's `peakPicking vendor
+msLevel=1-` (MHDAC cannot centroid triple-quadrupole data, so pwiz falls back to the local
+maximum): 170 of 170 equal. MSe_Short local maximum and CWT vs the oracle's `peakPicking false
+1-` / `peakPicking cwt msLevel=1-` on pwiz's MSe_Short.mzML: 3 of 3 equal each. HDDDA_Short_noLM
+(drift-bin spectra) is the one known difference: its m/z are within 2e-7 of pwiz's but not
+bit-identical (`docs/differences/reader-waters.md`; 184,456 of 525,857 points differ by ulps), so
+99 of 400 spectra pick differently (a peak more, fewer or at a neighbouring point) with CWT (vs pwiz's reference
+HDDDA_Short_noLM-centroid-cwt.mzML, pinned in the test) and 114 of 400 with local maximum (vs a
+fresh oracle run, not cached). Non-IMS Waters m/z are bit-identical, and so are their picks.
 
 Plus: detection by content (a Thermo file renamed `.wiff` is still Thermo), typed errors, read
 report and `decode_ms1=false`, SIM exclusion counted in the report, `par_spectra == spectra`, and

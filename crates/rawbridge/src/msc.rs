@@ -85,16 +85,19 @@ impl MscBackend {
             reader.as_ref(),
             &settings.reader_config(format),
             run_index(format, settings),
+            peak_picking_filter(path, format, &settings.peak_picking)?.as_deref(),
         )
     }
 
-    /// Open run `run` of `path` with a given msconvert reader and config.
+    /// Open run `run` of `path` with a given msconvert reader and config, wrapping the spectrum
+    /// list in the msconvert `--filter` `filter` when one is given (peak picking).
     pub(crate) fn open_with_reader(
         path: &Path,
         format: Format,
         reader: &dyn msc_io::Reader,
         config: &msc_io::ReaderConfig,
         run: usize,
+        filter: Option<&str>,
     ) -> Result<Self> {
         let reader_error = |e: msc_io::Error| match e {
             msc_io::Error::Unsupported(reason) => Error::Unsupported {
@@ -118,9 +121,12 @@ impl MscBackend {
             reason: "the path is not valid UTF-8".into(),
         })?;
         let head = msc_io::read_head(text, 512).map_err(reader_error)?;
-        let msd = reader
+        let mut msd = reader
             .read(text, &head, run, config)
             .map_err(reader_error)?;
+        if let Some(filter) = filter {
+            apply_filter(path, format, &mut msd, filter)?;
+        }
         let list = msd.run.spectrum_list_ptr.clone().ok_or(Error::Reader {
             path: path.to_path_buf(),
             format,
@@ -157,6 +163,45 @@ impl MscBackend {
     pub(crate) fn into_list(self) -> SpectrumListPtr {
         self.list
     }
+}
+
+/// The msconvert `--filter` of `settings.peak_picking`, checked, or `None` when it is off.
+fn peak_picking_filter(
+    path: &Path,
+    format: Format,
+    settings: &crate::PeakPickingSettings,
+) -> Result<Option<String>> {
+    if !settings.enabled {
+        return Ok(None);
+    }
+    let invalid = |why: String| Error::Unsupported {
+        path: path.to_path_buf(),
+        format: Some(format),
+        reason: format!("peak_picking.ms_levels {:?}: {why}", settings.ms_levels),
+    };
+    let levels = settings.ms_levels.trim();
+    // One filter argument: whitespace inside it would split it into further arguments.
+    if levels.is_empty() || levels.contains(char::is_whitespace) {
+        return Err(invalid(
+            "must be one int_set without spaces, e.g. \"1-\" or \"2-\"".into(),
+        ));
+    }
+    msc_filters::IntegerSet::parsed(levels).map_err(|e| invalid(e.to_string()))?;
+    Ok(settings.msconvert_filter())
+}
+
+/// Wrap the spectrum list in the msconvert `--filter` `filter`, as msconvert does.
+fn apply_filter(
+    path: &Path,
+    format: Format,
+    msd: &mut msc_model::MSData,
+    filter: &str,
+) -> Result<()> {
+    msc_filters::wrap(msd, filter).map_err(|e| Error::Unsupported {
+        path: path.to_path_buf(),
+        format: Some(format),
+        reason: format!("--filter \"{filter}\": {e}"),
+    })
 }
 
 /// The run of a multi-run file to read: the SCIEX sample, else the first (only) run.

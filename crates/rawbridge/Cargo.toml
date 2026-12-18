@@ -37,7 +37,7 @@ all-formats = ["thermo", "thermo-msconvert", "bruker", "bruker-minitdf", "waters
 # Run::par_spectra.
 rayon = ["dep:rayon"]
 # Internal: the msconvert-rs SpectrumList layer (msc-io, msc-model). Enabled by the features above.
-msc = ["dep:msc-io", "dep:msc-model"]
+msc = ["dep:msc-io", "dep:msc-model", "dep:msc-filters"]
 
 [dependencies]
 serde = { workspace = true }
@@ -49,6 +49,8 @@ rawbridge-thermo = { path = "../rawbridge-thermo", optional = true }
 rawbridge-bruker = { path = "../rawbridge-bruker", optional = true, default-features = false, features = ["tdf"] }
 msc-io = { path = "../io", optional = true }
 msc-model = { path = "../model", optional = true }
+# msconvert's --filter peakPicking (Settings.peak_picking).
+msc-filters = { path = "../filters", optional = true }
 msc-reader-thermo = { path = "../reader-thermo", optional = true }
 msc-reader-bruker = { path = "../reader-bruker", optional = true }
 msc-reader-bruker-baf = { path = "../reader-bruker-baf", optional = true }
@@ -65,6 +67,7 @@ serde_json = { workspace = true }
 # The msconvert conversion the equality tests compare against.
 msc-io = { path = "../io" }
 msc-model = { path = "../model" }
+msc-filters = { path = "../filters" }
 msc-reader-thermo = { path = "../reader-thermo" }
 # Typed Thermo error sources (tests downcast to rawbridge_thermo::Error).
 rawbridge-thermo = { path = "../rawbridge-thermo" }

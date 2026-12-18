@@ -1914,6 +1914,7 @@ name = "rawbridge"
 version = "0.1.0"
 dependencies = [
  "cfb",
+ "msc-filters",
  "msc-hdf5fmt",
  "msc-io",
  "msc-mgf",

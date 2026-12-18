@@ -43,8 +43,11 @@ fn fixture(vendor: &str, name: &str) -> Option<PathBuf> {
     found
 }
 
+/// A fresh scratch path: tests run in parallel and may convert the same fixture.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("rawbridge-eq-{}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("rawbridge-eq-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir.join(name)
 }
@@ -54,9 +57,13 @@ fn msconvert_mzml(reader: &dyn msc_io::Reader, path: &Path, settings: &Settings)
     let format = rawbridge::detect(path).unwrap();
     let text = path.to_str().unwrap();
     let head = msc_io::read_head(text, 512).unwrap();
-    let msd = reader
+    let mut msd = reader
         .read(text, &head, 0, &settings.reader_config(format))
         .unwrap_or_else(|e| panic!("msconvert-rs read {}: {e}", path.display()));
+    if let Some(filter) = settings.peak_picking.msconvert_filter() {
+        msc_filters::wrap(&mut msd, &filter)
+            .unwrap_or_else(|e| panic!("--filter \"{filter}\" on {}: {e}", path.display()));
+    }
     let out = scratch(&format!(
         "{}.mzML",
         path.file_name().unwrap().to_string_lossy()
@@ -72,6 +79,40 @@ fn msconvert_mzml(reader: &dyn msc_io::Reader, path: &Path, settings: &Settings)
     .unwrap();
     std::io::Write::flush(&mut file).unwrap();
     out
+}
+
+/// The spectra of `direct` that differ from the one at the same index of `converted` (the
+/// fields of [`difference`] and the centroid flag).
+fn run_differences(direct: &rawbridge::Run, converted: &rawbridge::Run) -> Vec<String> {
+    let path = direct.path().display();
+    assert_eq!(direct.len(), converted.len(), "{path}: spectrum count");
+    let mut differences = Vec::new();
+    for i in 0..direct.len() {
+        let a = direct.get(i).unwrap();
+        let b = converted.get(i).unwrap();
+        if let Some(d) = difference(&a, &b) {
+            differences.push(format!("spectrum {i} ({}): {d}", a.native_id));
+        } else if a.centroided != b.centroided {
+            differences.push(format!(
+                "spectrum {i} ({}): centroided {} vs {}",
+                a.native_id, a.centroided, b.centroided
+            ));
+        }
+    }
+    differences
+}
+
+/// Every spectrum of `direct` equals the one at the same index of `converted`.
+fn assert_runs_equal(direct: &rawbridge::Run, converted: &rawbridge::Run, what: &str) {
+    let differences = run_differences(direct, converted);
+    assert!(
+        differences.is_empty(),
+        "{}: {} of {} spectra differ from {what}; first: {}",
+        direct.path().display(),
+        differences.len(),
+        direct.len(),
+        differences[0]
+    );
 }
 
 const TOL: f64 = 1e-6;
@@ -170,28 +211,7 @@ fn assert_equal(reader: &dyn msc_io::Reader, path: &Path, settings: &Settings) -
     let direct = rawbridge::open_with(path, settings).unwrap();
     let mzml = msconvert_mzml(reader, path, settings);
     let converted = rawbridge::open(&mzml).unwrap();
-    assert_eq!(
-        direct.len(),
-        converted.len(),
-        "{}: spectrum count",
-        path.display()
-    );
-    let mut differences = Vec::new();
-    for i in 0..direct.len() {
-        let a = direct.get(i).unwrap();
-        let b = converted.get(i).unwrap();
-        if let Some(d) = difference(&a, &b) {
-            differences.push(format!("spectrum {i} ({}): {d}", a.native_id));
-        }
-    }
-    assert!(
-        differences.is_empty(),
-        "{}: {} of {} spectra differ from msconvert's mzML; first: {}",
-        path.display(),
-        differences.len(),
-        direct.len(),
-        differences[0]
-    );
+    assert_runs_equal(&direct, &converted, "msconvert's mzML");
     let _ = std::fs::remove_file(mzml);
     eprintln!(
         "{}: {} spectra equal ({})",
@@ -764,4 +784,206 @@ fn tdf_frames() {
     assert_eq!(frame.tof_indices.len(), frame.intensities.len());
     assert!(tdf.pasef_frame_msms_info().is_ok());
     assert!(tdf.precursors().is_ok());
+}
+
+/// `peak_picking` on: msconvert's local maximum (`peakPicking false 1-`) or CWT
+/// (`peakPicking cwt msLevel=1-`) picker on top of the reader.
+fn peak_picking(algorithm: rawbridge::PeakPickingAlgorithm) -> Settings {
+    Settings {
+        peak_picking: rawbridge::PeakPickingSettings {
+            enabled: true,
+            algorithm,
+            ..Default::default()
+        },
+        ..Settings::default()
+    }
+}
+
+/// Agilent profile MS2 (a triple-quadrupole precursor ion scan) comes back centroided with
+/// `peak_picking` on, and as stored with it off (the default).
+#[cfg(feature = "agilent")]
+#[test]
+fn peak_picking_centroids_agilent_profile_ms2() {
+    let Some(path) = fixture("Agilent", "RS080806_APCI_PIscan_CE35.d") else {
+        return;
+    };
+    let ms2 = |settings: &Settings| -> Vec<Spectrum> {
+        let run = rawbridge::open_with(&path, settings).unwrap();
+        run.spectra()
+            .map(Result::unwrap)
+            .filter(|s| s.ms_level == 2)
+            .collect()
+    };
+    let stored = ms2(&Settings::default());
+    assert_eq!(stored.len(), 170);
+    assert!(
+        stored.iter().all(|s| !s.centroided),
+        "stored MS2 is profile"
+    );
+
+    let picked = ms2(&peak_picking(rawbridge::PeakPickingAlgorithm::LocalMaximum));
+    assert_eq!(picked.len(), 170);
+    assert!(picked.iter().all(|s| s.centroided));
+    let (before, after): (usize, usize) = (
+        stored.iter().map(|s| s.mz.len()).sum(),
+        picked.iter().map(|s| s.mz.len()).sum(),
+    );
+    assert!(
+        after > 0 && after < before,
+        "{after} picked of {before} points"
+    );
+    let run = rawbridge::open_with(
+        &path,
+        &peak_picking(rawbridge::PeakPickingAlgorithm::LocalMaximum),
+    )
+    .unwrap();
+    assert!(
+        run.read_report()
+            .notes
+            .iter()
+            .any(|n| n.contains("peakPicking false 1-")),
+        "{:?}",
+        run.read_report().notes
+    );
+}
+
+/// A bad `ms_levels` fails at open, naming the setting.
+#[cfg(feature = "agilent")]
+#[test]
+fn peak_picking_rejects_bad_ms_levels() {
+    let Some(path) = fixture("Agilent", "RS080806_APCI_PIscan_CE35.d") else {
+        return;
+    };
+    for levels in ["", "1 2", "two"] {
+        let mut settings = peak_picking(rawbridge::PeakPickingAlgorithm::LocalMaximum);
+        settings.peak_picking.ms_levels = levels.into();
+        let e = rawbridge::open_with(&path, &settings).unwrap_err();
+        assert_eq!(
+            e.kind(),
+            rawbridge::ErrorKind::Unsupported,
+            "{levels:?}: {e}"
+        );
+        assert!(e.to_string().contains("peak_picking.ms_levels"), "{e}");
+    }
+}
+
+/// With `peak_picking` on, the Waters and Agilent profile fixtures equal msconvert-rs's
+/// conversion with the same `--filter` (Settings::peak_picking's msconvert_filter).
+#[cfg(all(feature = "waters", feature = "agilent", feature = "mzml"))]
+#[test]
+fn peak_picking_equals_msconvert() {
+    use rawbridge::PeakPickingAlgorithm::{Cwt, LocalMaximum};
+    for name in [
+        "MSe_Short.raw",
+        "Minimal_DDA.raw",
+        "HDDDA_Short_noLM.raw",
+        "DDA_IsolationWindow.raw",
+    ] {
+        if let Some(path) = fixture("Waters", name) {
+            assert_equal(
+                &msc_reader_waters::ReaderWaters,
+                &path,
+                &peak_picking(LocalMaximum),
+            );
+        }
+    }
+    if let Some(path) = fixture("Waters", "HDDDA_Short_noLM.raw") {
+        assert_equal(&msc_reader_waters::ReaderWaters, &path, &peak_picking(Cwt));
+    }
+    if let Some(path) = fixture("Agilent", "RS080806_APCI_PIscan_CE35.d") {
+        for algorithm in [LocalMaximum, Cwt] {
+            assert_equal(
+                &msc_reader_agilent::ReaderAgilent,
+                &path,
+                &peak_picking(algorithm),
+            );
+        }
+    }
+}
+
+/// A pwiz (msconvert 3.0.26121) output: an oracle cell cached by the parity harness
+/// (`~/.cache/msconvert-rs/oracle/<input sha256>/<cell>/out/<name>`), or a reference mzML in
+/// the pwiz checkout.
+fn pwiz_output(relative: &str) -> Option<PathBuf> {
+    let path = home()?.join(".cache/msconvert-rs").join(relative);
+    if path.exists() {
+        Some(path)
+    } else {
+        eprintln!("skipped: pwiz output {relative} is not cached");
+        None
+    }
+}
+
+/// `peak_picking` against pwiz itself. Agilent: the oracle's `peakPicking vendor msLevel=1-`
+/// (MHDAC cannot centroid triple-quadrupole data, so pwiz falls back to the local maximum
+/// picker). Waters: the oracle's `peakPicking false 1-` and `peakPicking cwt msLevel=1-` on
+/// pwiz's MSe_Short.mzML (its conversion of MSe_Short.raw): equal.
+///
+/// Waters drift-bin (ion mobility) spectra are a known difference: their m/z are within 2e-7 of
+/// pwiz's but not bit-identical (docs/differences/reader-waters.md), and both pickers depend on
+/// the exact spacing. Against pwiz's reference HDDDA_Short_noLM-centroid-cwt.mzML
+/// (Reader_Waters_Test: `peakPicking cwt msLevel=1-`) 99 of 400 spectra pick differently (a
+/// peak more, fewer or at another point); the count is pinned so a change shows.
+#[cfg(all(feature = "waters", feature = "agilent", feature = "mzml"))]
+#[test]
+fn peak_picking_equals_pwiz_oracle() {
+    use rawbridge::PeakPickingAlgorithm::{Cwt, LocalMaximum};
+    let waters = "pwiz/pwiz/data/vendor_readers/Waters/Reader_Waters_Test.data";
+    let cases = [
+        (
+            "Agilent",
+            "RS080806_APCI_PIscan_CE35.d",
+            LocalMaximum,
+            "oracle/94287c03f8f131dabb7b19d553357139a448ea587a56d7418836df1d4f9dea31/5a6dabe51d588aeb/out/RS080806_APCI_PIscan_CE35.mzML".to_string(),
+        ),
+        (
+            "Waters",
+            "MSe_Short.raw",
+            LocalMaximum,
+            "oracle/fd9506808bf4c10a8480f754153305977175a710a40554c20ca0be9149c28bf3/8c809bf9daf00bb4/out/MSe_Short.mzML".to_string(),
+        ),
+        (
+            "Waters",
+            "MSe_Short.raw",
+            Cwt,
+            "oracle/fd9506808bf4c10a8480f754153305977175a710a40554c20ca0be9149c28bf3/5e1b5ed385e0f21b/out/MSe_Short.mzML".to_string(),
+        ),
+        (
+            "Waters",
+            "HDDDA_Short_noLM.raw",
+            Cwt,
+            format!("{waters}/HDDDA_Short_noLM-centroid-cwt.mzML"),
+        ),
+    ];
+    // Spectra that may differ: the drift-bin case above.
+    let known = |name: &str| {
+        if name == "HDDDA_Short_noLM.raw" {
+            99
+        } else {
+            0
+        }
+    };
+    for (vendor, name, algorithm, oracle) in cases {
+        let (Some(path), Some(oracle)) = (fixture(vendor, name), pwiz_output(&oracle)) else {
+            continue;
+        };
+        let direct = rawbridge::open_with(&path, &peak_picking(algorithm)).unwrap();
+        let pwiz = rawbridge::open(&oracle).unwrap();
+        let differences = run_differences(&direct, &pwiz);
+        assert_eq!(
+            differences.len(),
+            known(name),
+            "{name} {algorithm:?} vs pwiz {}; first: {:?}",
+            oracle.display(),
+            differences.first()
+        );
+        let centroided = (0..direct.len())
+            .filter(|&i| direct.get(i).unwrap().centroided)
+            .count();
+        eprintln!(
+            "{name} {algorithm:?}: {} of {} spectra equal pwiz ({centroided} centroided)",
+            direct.len() - differences.len(),
+            direct.len()
+        );
+    }
 }
