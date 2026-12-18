@@ -1,0 +1,13 @@
+sage-plus-sciex
+
+This software is an independently maintained fork of openreadout-sciex, part of OpenReadout
+(https://github.com/openreadout/openreadout), forked from OpenReadout v0.5.0 (commit f529b57).
+Original OpenReadout copyright (c) 2026 The OpenReadout Authors, the people who contributed to
+that project as recorded in its version-control history, which this repository keeps.
+The parts of openreadout-core that the SCIEX reader needs are included under src/openreadout_core.
+Licensed under either of the MIT license (LICENSE-MIT) or the Apache License, Version 2.0
+(LICENSE-APACHE), at your option, as upstream is. Fork changes are by Sage Plus contributors.
+
+OpenReadout and its crates are upstream projects. This fork does not claim ownership of their
+registry names, website, trademarks or publishing accounts. SCIEX is not affiliated with or
+endorsing this project.
