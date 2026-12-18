@@ -44,18 +44,20 @@ repository, commit and SPDX licence.
   Tsou; C++ port Copyright 2020 Matt Chambers; Apache-2.0); isotope_pattern_range.rs is the table of
   IsotopePatternRange.ipp (from DIA-Umpire IsotopicPatternRange.csv). The chi-squared CDF is written from the
   textbook incomplete gamma definitions, not ported from boost.
-- crates/reader-bruker-baf: depends on openreadout-bruker-tims 0.4.0 and openreadout-core 0.4.0
-  (https://github.com/openreadout/openreadout, MIT OR Apache-2.0); BAF string-table and scan-range handling written
-  from its docs/formats/bruker-baf.md
-- crates/reader-sciex: depends on openreadout-sciex 0.4.0 and openreadout-core 0.4.0
-  (https://github.com/openreadout/openreadout, MIT OR Apache-2.0) for SCIEX WIFF stream layouts and the compound-file
-  reader; openreadout-core depends on xxhash-rust (BSL-1.0)
-- crates/reader-waters: depends on openreadout-waters 0.4.0 (https://github.com/openreadout/openreadout, MIT OR Apache-2.0);
-  src/raw.rs adapts its point decoding (dataset.rs spectrum_at/raw_pairs) and _CHROMS.INF parsing (layout.rs
-  parse_chroms) at commit 45d84ad9, Copyright (c) 2026 The OpenReadout Authors
-- crates/reader-agilent: depends on openreadout-agilent-ms 0.4.0 and openreadout-core 0.4.0
-  (https://github.com/openreadout/openreadout, MIT OR Apache-2.0); the quadrupole profile m/z grid in
-  src/data.rs follows its AgilentDataset::quad_profile
+- crates/rawbridge-*: the rawbridge instrument-file readers, imported with history from the sage-plus reader
+  repositories (docs/rawbridge/IMPORT.md, PHASE2.md). Each crate keeps its own licence and notice files:
+  rawbridge-thermo (from sage-plus-raw, fork of Sigilweaver OpenTFRaw; Apache-2.0; NOTICE, ATTRIBUTION.md),
+  rawbridge-bruker-tdf (from sage-plus-tdf; Apache-2.0 AND MIT; NOTICE.md, LICENSE-MIT-SAGE, LICENSE-MIT-TDFPY),
+  rawbridge-bruker-baf, rawbridge-waters, rawbridge-sciex, rawbridge-agilent (from sage-plus-baf, -waters, -sciex,
+  -agilent, forks of OpenReadout v0.5.0 commit f529b57, https://github.com/openreadout/openreadout;
+  MIT OR Apache-2.0, Copyright (c) 2026 The OpenReadout Authors; NOTICE), rawbridge-shimadzu (from
+  sage-plus-shimadzu; Apache-2.0; NOTICE) and rawbridge-core (the one shared copy of openreadout-core 0.5.0 used
+  by the four OpenReadout forks; MIT OR Apache-2.0; NOTICE). rawbridge-core depends on xxhash-rust (BSL-1.0).
+- crates/reader-waters, reader-sciex, reader-agilent, reader-bruker-baf: adapters over rawbridge-waters,
+  -sciex, -agilent and -bruker-baf. reader-waters' SDK first-point handling and reader-agilent's quadrupole
+  profile m/z grid (src/data.rs, following OpenReadout's AgilentDataset::quad_profile) remain adapter code.
+- crates/reader-thermo, reader-bruker, reader-shimadzu: adapters over rawbridge-thermo, rawbridge-bruker-tdf and
+  rawbridge-shimadzu.
 - crates/app/tests/data/mini-parity/inputs: mzML test data from ProteoWizard at ed8dc8a
   (pwiz/data/vendor_readers/{Thermo,Waters}/Reader_*_Test.data, Apache-2.0); oracle/ holds the output of
   ProteoWizard msconvert 3.0.26121 (ed8dc8a) for those inputs. Exported by parity/tools/export_mini_parity.py.
