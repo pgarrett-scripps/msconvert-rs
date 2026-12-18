@@ -134,7 +134,7 @@ fn same(a: &Out, b: &Out) -> bool {
 fn mask_creation_date(bytes: Vec<u8>) -> Vec<u8> {
     let text = match String::from_utf8(bytes) {
         Ok(t) => t,
-        Err(e) => return e.into_bytes(),
+        Err(e) => return mask_binary_ctime(e.into_bytes()),
     };
     text.split_inclusive('\n')
         .map(|l| {
@@ -146,6 +146,34 @@ fn mask_creation_date(bytes: Vec<u8>) -> Vec<u8> {
         })
         .collect::<String>()
         .into_bytes()
+}
+
+/// The binary MS1/MS2 formats (cms1, cms2, bms1, bms2) store the creation date as a
+/// `ctime()` text, "Www Mmm dd hh:mm:ss yyyy", inside the binary header. Mask every such
+/// 24-byte run, found by its "hh:mm:ss yyyy" tail.
+fn mask_binary_ctime(mut bytes: Vec<u8>) -> Vec<u8> {
+    let digit = |b: u8| b.is_ascii_digit();
+    let mut i = 11;
+    while i + 13 <= bytes.len() {
+        let w = &bytes[i..i + 13];
+        if digit(w[0])
+            && digit(w[1])
+            && w[2] == b':'
+            && digit(w[3])
+            && digit(w[4])
+            && w[5] == b':'
+            && digit(w[6])
+            && digit(w[7])
+            && w[8] == b' '
+            && w[9..13].iter().all(|&b| digit(b))
+        {
+            bytes[i - 11..i + 13].fill(b'#');
+            i += 13;
+        } else {
+            i += 1;
+        }
+    }
+    bytes
 }
 
 #[test]
