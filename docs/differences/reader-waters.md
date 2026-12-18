@@ -79,6 +79,17 @@ beside each `.raw`, plus the parity oracle). Anything outside these conditions f
   grid by a line through sqrt(stored mass) of the first and last non-zero points (within 0.05 of an index,
   else fail closed). The closing frame point's m/z is computed on that line, so it matches within the 1e-5
   tolerance, not bit for bit. A run touching the first frame point is unverified and fails closed.
+- **Long-intensity records** (`_funcNNN.ind`, second per-bin array): bytes of 8-byte (u32 point within the
+  bin, i32 intensity difference) records stored between a scan's intensity and flag sections, for
+  differences that do not fit the i16 of the intensity section; the record's value replaces it. Like the
+  long-step records (first array), they count toward the scan's bytes in `_funcNNN.cdt`. Earlier builds
+  treated the array as unknown: on 250501_ZMM_KMI_sFtsk_2.raw (HDMSe, 1,842,200 drift-bin spectra) from function
+  1 scan 1086 on, the 61 scans holding records failed with "drift-index array whose meaning is unknown" and
+  the other 1,679 were read at a shifted offset ("position section does not decompress"): 348,000 spectra. Now every
+  scan tiles the `.cdt` exactly and all 1,842,200 drift-bin spectra read (one pass, 38 s); two oracle
+  slices (`index 255000-255199`, function 1 scan 1086 with the records; `index 1842000-1842199`, the
+  function's last scan) are tier A at the Waters 1e-5 tolerance, intensities exact. The fifth per-bin
+  array is still unknown and fails closed when non-zero.
 - **Drift-bin m/z are not bit-identical.** MassLynx computes a drift point's m/z from its time-of-flight
   index, not from the summed DAT point. On HDMSe_Short_noLM.raw the DAT-derived value differs from the
   oracle for 35% of indices (function 1: 26174 of 74626, function 2 likewise) by 1 or 2 single-precision

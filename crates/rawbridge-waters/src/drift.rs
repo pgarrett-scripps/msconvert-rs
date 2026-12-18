@@ -23,12 +23,15 @@ pub struct DriftScan {
     /// Per bin, the bytes of 8-byte long-step records stored between the first and second
     /// sections.
     pub long_steps: Vec<u32>,
+    /// Per bin, the bytes of 8-byte long-intensity records stored between the second and
+    /// third sections.
+    pub long_values: Vec<u32>,
     /// Per bin, the number of points.
     pub points: Vec<u32>,
     /// Retention time in seconds, as the block stores it in every bin.
     pub rt_s: Option<f32>,
-    /// The second or fifth per-bin array holds a non-zero value (zero in every corpus file;
-    /// their meaning is unknown).
+    /// The fifth per-bin array holds a non-zero value (zero in every corpus file; its meaning
+    /// is unknown).
     pub unknown_nonzero: bool,
 }
 
@@ -37,6 +40,7 @@ impl DriftScan {
     pub fn byte_len(&self) -> u64 {
         self.sections.iter().map(|&s| u64::from(s)).sum::<u64>()
             + self.long_steps.iter().map(|&s| u64::from(s)).sum::<u64>()
+            + self.long_values.iter().map(|&s| u64::from(s)).sum::<u64>()
     }
     /// Points over all bins.
     pub fn point_count(&self) -> u64 {
@@ -56,8 +60,8 @@ pub struct DriftIndex {
 }
 
 /// Parse `_funcNNN.ind`: the 36-byte header (bin count at 4), then per scan three u32
-/// section lengths and five arrays of one u32 per bin (long-step bytes, unknown, retention
-/// time as f32, points, unknown).
+/// section lengths and five arrays of one u32 per bin (long-step bytes, long-intensity bytes,
+/// retention time as f32, points, unknown).
 pub fn parse_drift_index(b: &[u8]) -> Option<DriftIndex> {
     let bins = le_u32(b, 4)? as usize;
     if bins == 0 || bins > MAX_DRIFT_BINS || b.len() < DRIFT_INDEX_HEADER {
@@ -75,13 +79,15 @@ pub fn parse_drift_index(b: &[u8]) -> Option<DriftIndex> {
                 .collect()
         };
         let long_steps = arr(0);
+        let long_values = arr(1);
         let points = arr(3);
-        let unknown_nonzero = arr(1).iter().chain(&arr(4)).any(|&v| v != 0);
+        let unknown_nonzero = arr(4).iter().any(|&v| v != 0);
         let rt_s = le_f32(blk, 12 + 4 * (2 * bins)).filter(|v| v.is_finite());
         let s = DriftScan {
             offset,
             sections,
             long_steps,
+            long_values,
             points,
             rt_s,
             unknown_nonzero,
@@ -196,7 +202,8 @@ pub struct DriftBin {
 /// Decode one scan's bins from its bytes in `_funcNNN.cdt` (`data` starts at
 /// [`DriftScan::offset`]): positions are u16 steps from the previous point of the bin (the
 /// first from 0), with 8-byte (u32 point, u32 step) records for steps that do not fit;
-/// intensities are i16 differences from the previous point of the bin.
+/// intensities are i16 differences from the previous point of the bin, with 8-byte (u32 point,
+/// i32 difference) records after the intensity section for differences that do not fit.
 pub fn decode_drift_scan(data: &[u8], scan: &DriftScan) -> Result<Vec<DriftBin>, String> {
     if scan.unknown_nonzero {
         return Err("a drift-index array whose meaning is unknown holds non-zero values".into());
@@ -204,6 +211,7 @@ pub fn decode_drift_scan(data: &[u8], scan: &DriftScan) -> Result<Vec<DriftBin>,
     let total = usize::try_from(scan.point_count()).map_err(|_| "too many points")?;
     let [l0, l1, l2] = scan.sections.map(|v| v as usize);
     let long: usize = scan.long_steps.iter().map(|&v| v as usize).sum();
+    let long_v: usize = scan.long_values.iter().map(|&v| v as usize).sum();
     let section = |from: usize, len: usize, what: &str| -> Result<&[u8], String> {
         from.checked_add(len)
             .and_then(|end| data.get(from..end))
@@ -212,7 +220,8 @@ pub fn decode_drift_scan(data: &[u8], scan: &DriftScan) -> Result<Vec<DriftBin>,
     let pos_packed = section(0, l0, "position")?;
     let long_records = section(l0, long, "long-step")?;
     let val_packed = section(l0 + long, l1, "intensity")?;
-    let flag_packed = section(l0 + long + l1, l2, "flag")?;
+    let value_records = section(l0 + long + l1, long_v, "long-intensity")?;
+    let flag_packed = section(l0 + long + l1 + long_v, l2, "flag")?;
     let unpack = |s: &[u8], width: usize, what: &str| -> Result<Vec<u8>, String> {
         let out = lzrw3_decompress(s, total.saturating_mul(width))
             .ok_or_else(|| format!("the {what} section does not decompress"))?;
@@ -231,7 +240,14 @@ pub fn decode_drift_scan(data: &[u8], scan: &DriftScan) -> Result<Vec<DriftBin>,
     let mut bins = Vec::with_capacity(scan.points.len());
     let mut i = 0usize;
     let mut xi = 0usize;
-    for (bin, (&count, &long_bytes)) in scan.points.iter().zip(&scan.long_steps).enumerate() {
+    let mut vi = 0usize;
+    for (bin, ((&count, &long_bytes), &value_bytes)) in scan
+        .points
+        .iter()
+        .zip(&scan.long_steps)
+        .zip(&scan.long_values)
+        .enumerate()
+    {
         let count = count as usize;
         let mut steps: Vec<u64> = (i..i + count)
             .map(|k| u64::from(u16::from_le_bytes([pos[2 * k], pos[2 * k + 1]])))
@@ -256,10 +272,27 @@ pub fn decode_drift_scan(data: &[u8], scan: &DriftScan) -> Result<Vec<DriftBin>,
             acc = acc.checked_add(s).ok_or("time-of-flight index overflows")?;
             tof.push(acc);
         }
+        let mut diffs: Vec<i64> = (i..i + count)
+            .map(|k| i64::from(i16::from_le_bytes([val[2 * k], val[2 * k + 1]])))
+            .collect();
+        if value_bytes % 8 != 0 {
+            return Err(format!(
+                "bin {bin}: long-intensity bytes {value_bytes} are not whole records"
+            ));
+        }
+        for _ in 0..value_bytes / 8 {
+            let at = le_u32(value_records, vi).ok_or("long-intensity records run out")? as usize;
+            let diff = le_u32(value_records, vi + 4).ok_or("long-intensity records run out")?;
+            vi += 8;
+            *diffs
+                .get_mut(at)
+                .ok_or_else(|| format!("bin {bin}: long intensity for point {at} of {count}"))? =
+                i64::from(diff as i32);
+        }
         let mut intensity = Vec::with_capacity(count);
         let mut v = 0i64;
-        for k in i..i + count {
-            v += i64::from(i16::from_le_bytes([val[2 * k], val[2 * k + 1]]));
+        for d in diffs {
+            v += d;
             intensity.push(v);
         }
         if intensity.iter().any(|&v| v < 0) {
@@ -273,6 +306,9 @@ pub fn decode_drift_scan(data: &[u8], scan: &DriftScan) -> Result<Vec<DriftBin>,
     }
     if xi != long_records.len() {
         return Err("long-step records left over".into());
+    }
+    if vi != value_records.len() {
+        return Err("long-intensity records left over".into());
     }
     Ok(bins)
 }
@@ -353,6 +389,7 @@ mod tests {
             offset: 0,
             sections: [a.len() as u32, b.len() as u32, c.len() as u32],
             long_steps: vec![0, 8],
+            long_values: vec![0, 0],
             points: vec![2, 3],
             rt_s: Some(3.21),
             unknown_nonzero: false,
@@ -367,6 +404,47 @@ mod tests {
     }
 
     #[test]
+    fn long_intensity_records_replace_the_i16_difference() {
+        // One bin [5, 6, 7] with intensities [100, 40100, 60]: the +40000 and -40040
+        // differences do not fit an i16 and come from records after the intensity section.
+        let pos: Vec<u8> = [5u16, 1, 1].iter().flat_map(|v| v.to_le_bytes()).collect();
+        let val: Vec<u8> = [100i16, 0, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let a = literals(&pos);
+        let b = literals(&val);
+        let c = literals(&[0u8; 3]);
+        let records: Vec<u8> = [(1u32, 40000i32), (2, -40040)]
+            .iter()
+            .flat_map(|&(at, d)| [at.to_le_bytes(), d.to_le_bytes()].concat())
+            .collect();
+        let mut data = a.clone();
+        data.extend(&b);
+        data.extend(&records);
+        data.extend(&c);
+        let mut scan = DriftScan {
+            offset: 0,
+            sections: [a.len() as u32, b.len() as u32, c.len() as u32],
+            long_steps: vec![0],
+            long_values: vec![16],
+            points: vec![3],
+            rt_s: None,
+            unknown_nonzero: false,
+        };
+        assert_eq!(scan.byte_len(), data.len() as u64);
+        let bins = decode_drift_scan(&data, &scan).unwrap();
+        assert_eq!(bins[0].tof, [5, 6, 7]);
+        assert_eq!(bins[0].intensity, [100, 40100, 60]);
+        // a record for a point the bin does not have, and a partial record, are errors
+        let mut bad = data.clone();
+        bad[a.len() + b.len()] = 3;
+        assert!(decode_drift_scan(&bad, &scan).is_err());
+        scan.long_values = vec![12];
+        assert!(decode_drift_scan(&data, &scan).is_err());
+    }
+
+    #[test]
     fn parses_the_index() {
         let bins = 2usize;
         let mut b = vec![0u8; DRIFT_INDEX_HEADER];
@@ -378,7 +456,7 @@ mod tests {
             for k in 0..5 {
                 for _ in 0..bins {
                     let v = match k {
-                        0 => 8u32,
+                        0 | 1 => 8u32,
                         2 => rt.to_bits(),
                         3 => 4,
                         _ => 0,
@@ -390,8 +468,11 @@ mod tests {
         let ix = parse_drift_index(&b).unwrap();
         assert_eq!(ix.bins, 2);
         assert_eq!(ix.scans.len(), 2);
-        assert_eq!(ix.scans[0].byte_len(), 35 + 16);
-        assert_eq!(ix.scans[1].offset, 51);
+        // three sections, two bins of long-step bytes and two of long-intensity bytes
+        assert_eq!(ix.scans[0].byte_len(), 35 + 16 + 16);
+        assert_eq!(ix.scans[1].offset, 67);
+        assert_eq!(ix.scans[0].long_values, [8, 8]);
+        assert!(!ix.scans[0].unknown_nonzero);
         assert_eq!(ix.scans[1].rt_s, Some(4.0));
         assert_eq!(ix.scans[0].point_count(), 8);
         assert!(parse_drift_index(&b[..20]).is_none());
