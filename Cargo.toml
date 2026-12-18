@@ -23,6 +23,7 @@ members = [
     "crates/reader-bruker-baf",
     "crates/diff",
     "crates/hdf5fmt",
+    "crates/mzpeak",
 ]
 resolver = "2"
 

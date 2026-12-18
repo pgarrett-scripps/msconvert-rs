@@ -101,7 +101,7 @@ fn match_option(spec: &OptSpec, name: &str, approx: bool) -> Match {
     let mut result = Match::None;
     if spec.long == name {
         return Match::Full;
-    } else if approx && spec.long.starts_with(name) {
+    } else if approx && !spec.extra && spec.long.starts_with(name) {
         result = Match::Approximate;
     }
     if let Some(c) = spec.short {

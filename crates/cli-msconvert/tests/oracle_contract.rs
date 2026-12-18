@@ -165,7 +165,10 @@ fn argv_contract_matches_oracle() {
         if cfg!(windows) && case.name == "short_equals" {
             continue;
         }
-        let got = run_binary(&scratch, &case.args);
+        let mut got = run_binary(&scratch, &case.args);
+        // the msconvert-rs extras lines (not in pwiz) are the only difference allowed in help
+        let extras = msc_cli::help::EXTRAS.replace('\n', msc_cli::CONSOLE_EOL);
+        got.stdout = got.stdout.replacen(&extras, "", 1);
         let exp_out = normalise_expected(&read(&case.name, "stdout"), &tmp);
         let exp_err = normalise_expected(&read(&case.name, "stderr"), &tmp);
         let exp_code: i32 = String::from_utf8_lossy(&read(&case.name, "code"))
@@ -217,7 +220,8 @@ fn argv_contract_matches_oracle() {
     );
 }
 
-/// `msconvert --help 2>&1` is byte-identical to the reference help text (line ends native).
+/// `msconvert --help 2>&1` is byte-identical to the reference help text (line ends native),
+/// once the msconvert-rs extras lines (`msc_cli::help::EXTRAS`, not in pwiz) are taken out.
 #[test]
 fn help_is_byte_identical_to_reference() {
     let scratch = Scratch::new("help");
@@ -233,6 +237,11 @@ fn help_is_byte_identical_to_reference() {
             .into_bytes();
     let mut combined = out.stderr.clone();
     combined.extend_from_slice(&out.stdout);
+    let extras = msc_cli::help::EXTRAS.replace('\n', msc_cli::CONSOLE_EOL);
+    let combined = String::from_utf8(combined)
+        .unwrap()
+        .replacen(&extras, "", 1)
+        .into_bytes();
     assert_eq!(out.status.code(), Some(0));
     assert!(
         combined == reference,

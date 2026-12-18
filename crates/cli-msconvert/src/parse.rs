@@ -291,7 +291,7 @@ pub fn parse_args_in(argv: &[OsString], base: &Path) -> Result<Config, CliOutcom
     } else if write_doc {
         help::DOC.to_string()
     } else if detailed_help {
-        help::DETAILED.to_string()
+        help::detailed()
     } else {
         help::BRIEF.to_string()
     };
@@ -388,6 +388,8 @@ pub fn parse_args_in(argv: &[OsString], base: &Path) -> Result<Config, CliOutcom
     let format_cms2 = b.flag("cms2");
     let format_mz5 = b.flag("mz5");
     let format_mzmlb = b.flag("mzMLb");
+    // msconvert-rs extra (experimental, not in pwiz)
+    let format_mzpeak = b.flag("mzPeak");
     // MS1 and CMS1 are not counted (msconvert.cpp:623).
     let count = [
         format_text,
@@ -398,6 +400,7 @@ pub fn parse_args_in(argv: &[OsString], base: &Path) -> Result<Config, CliOutcom
         format_cms2,
         format_mz5,
         format_mzmlb,
+        format_mzpeak,
     ]
     .iter()
     .filter(|f| **f)
@@ -420,6 +423,7 @@ pub fn parse_args_in(argv: &[OsString], base: &Path) -> Result<Config, CliOutcom
         (format_cms2, Format::Cms2),
         (format_mz5, Format::Mz5),
         (format_mzmlb, Format::MzMLb),
+        (format_mzpeak, Format::MzPeak),
     ] {
         if set {
             wc.format = format;
@@ -441,9 +445,11 @@ pub fn parse_args_in(argv: &[OsString], base: &Path) -> Result<Config, CliOutcom
             Format::Cms2 => ".cms2",
             Format::MzMLb => ".mzMLb",
             Format::Mz5 => ".mz5",
+            Format::MzPeak => ".mzpeak",
         }
         .to_string();
-        if wc.gzipped {
+        // mzPeak (an extra) is never gzipped, so it does not get pwiz's ".gz"
+        if wc.gzipped && wc.format != Format::MzPeak {
             config.extension.push_str(".gz");
         }
     }

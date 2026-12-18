@@ -81,7 +81,10 @@ pub fn output_filename(config: &Config, input_filename: &str, run_id: &str) -> S
         run_id = basename(input_filename).to_string();
     } else {
         let ext = extension(&run_id).to_lowercase();
-        if KNOWN_EXTENSIONS.contains(&ext.as_str()) {
+        // ".mzpeak" (an msconvert-rs extra) is stripped only when writing mzPeak, so pwiz's
+        // names are unchanged for every pwiz format
+        let mzpeak = ext == ".mzpeak" && config.write_config.format == msc_io::Format::MzPeak;
+        if KNOWN_EXTENSIONS.contains(&ext.as_str()) || mzpeak {
             run_id = basename(&run_id).to_string();
         }
     }

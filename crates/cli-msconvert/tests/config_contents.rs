@@ -404,3 +404,35 @@ fn non_utf8_fails_closed() {
         assert!(msg.contains("is not valid UTF-8"), "{msg}");
     }
 }
+
+fn parse_err(base: &Path, args: &[&str]) -> String {
+    let mut argv = vec![OsString::from("msconvert"), OsString::from("in.raw")];
+    argv.extend(args.iter().map(OsString::from));
+    match parse_args_in(&argv, base) {
+        Ok(_) => panic!("{args:?} parsed"),
+        Err(e) => format!("{}{}", e.stdout, e.stderr),
+    }
+}
+
+/// `--mzPeak` (an msconvert-rs extra): selects the format and `.mzpeak`, counts as a format
+/// flag, and matches only its exact name, so pwiz's abbreviation handling is unchanged.
+#[test]
+fn mzpeak_extra() {
+    let d = Dir::new("mzpeak");
+    let c = parse(&d.0, &["--mzPeak"]);
+    assert_eq!(c.write_config.format, msc_cli::Format::MzPeak);
+    assert_eq!(c.extension, ".mzpeak");
+    // the archive is never gzipped, so no ".gz"
+    assert_eq!(parse(&d.0, &["--mzPeak", "-g"]).extension, ".mzpeak");
+    assert!(parse_err(&d.0, &["--mzPeak", "--mzXML"]).contains("Multiple format flags specified."));
+    // not an abbreviation target: pwiz's messages are unchanged
+    assert!(parse_err(&d.0, &["--mzP"]).contains("unrecognised option '--mzP'"));
+    let amb = parse_err(&d.0, &["--mz"]);
+    assert!(amb.contains("is ambiguous"), "{amb}");
+    assert!(!amb.contains("mzPeak"), "{amb}");
+    // .mzpeak is stripped from --outfile only when writing mzPeak
+    let c = parse(&d.0, &["--mzPeak", "--outfile", "run.mzpeak"]);
+    assert!(msc_cli::output_filename(&c, "in.raw", "x").ends_with("/run.mzpeak"));
+    let c = parse(&d.0, &["--outfile", "run.mzpeak"]);
+    assert!(msc_cli::output_filename(&c, "in.raw", "x").ends_with("/run.mzpeak.mzML"));
+}

@@ -90,6 +90,8 @@ pub enum Format {
     Mz5,
     /// `--mzMLb`
     MzMLb,
+    /// `--mzPeak`: an msconvert-rs extra (not in pwiz), experimental.
+    MzPeak,
 }
 
 impl fmt::Display for Format {
@@ -105,6 +107,7 @@ impl fmt::Display for Format {
             Format::Cms2 => "CMS2",
             Format::Mz5 => "mz5",
             Format::MzMLb => "mzMLb",
+            Format::MzPeak => "mzPeak",
         })
     }
 }
