@@ -223,7 +223,8 @@ fn fill_in_metadata(
     sl.set_default_instrument_configuration(default_ic);
 
     msd.run.id = msd.id.clone();
-    // All but the oldest Agilent formats state their time zones (only zone-less times are verified)
+    // All but the oldest Agilent formats state their time zones: zone-less times are written with
+    // "Z", zoned ones converted to UTC (MassHunterData::open)
     msd.run.start_time_stamp = data.acquisition_time.clone();
     msd.run.spectrum_list_ptr = Some(Arc::new(sl));
     msd.run.chromatogram_list_ptr = Some(Arc::new(cl));
@@ -250,7 +251,11 @@ fn initialize_instrument_configuration_ptrs(
         ));
     }
     common.set_cv(cvid_model);
-    // (sample_info.xml "Sample Name" fails closed in MassHunterData::open)
+    if let Some(name) = &data.sample_name {
+        let mut sample = Sample::new(name.clone(), "");
+        sample.set_value(MS_sample_name, name.clone());
+        msd.sample_ptrs.push(Arc::new(sample));
+    }
     if !data.serial_number.is_empty() {
         common.set_value(MS_instrument_serial_number, data.serial_number.clone());
     }

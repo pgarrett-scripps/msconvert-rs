@@ -17,6 +17,8 @@ pub enum DeviceType {
     TimeOfFlight,
     /// Code 5, observed on the seven 6410 triple-quadrupole fixtures.
     TandemQuadrupole,
+    /// Code 6, observed on 3T3-L1_LD.d (G6549A Q-TOF, data-dependent MS/MS with profiles).
+    QuadrupoleTimeOfFlight,
 }
 
 impl DeviceType {
@@ -25,6 +27,7 @@ impl DeviceType {
         match code {
             4 => Some(DeviceType::TimeOfFlight),
             5 => Some(DeviceType::TandemQuadrupole),
+            6 => Some(DeviceType::QuadrupoleTimeOfFlight),
             _ => None,
         }
     }
@@ -147,6 +150,14 @@ pub fn create_instrument_configurations(
                 (MS_quadrupole, 4),
                 (MS_electron_multiplier, 5),
             ],
+            // observed on 3T3-L1_LD.d (G6549A)
+            DeviceType::QuadrupoleTimeOfFlight => &[
+                (MS_quadrupole, 2),
+                (MS_quadrupole, 3),
+                (MS_time_of_flight, 4),
+                (MS_multichannel_plate, 5),
+                (MS_photomultiplier, 6),
+            ],
         };
         for &(cvid, order) in parts {
             ic.component_list.push(Component::from_cvid(cvid, order)?);
@@ -175,7 +186,9 @@ pub fn translate_as_spectrum_type(scan_type: MSScanType) -> CVID {
 /// `translateAsActivationType`.
 pub fn translate_as_activation_type(device_type: DeviceType) -> CVID {
     match device_type {
-        DeviceType::TandemQuadrupole => MS_beam_type_collision_induced_dissociation,
+        DeviceType::TandemQuadrupole | DeviceType::QuadrupoleTimeOfFlight => {
+            MS_beam_type_collision_induced_dissociation
+        }
         // no collision cell, but this kind of activation is still possible
         DeviceType::TimeOfFlight => MS_in_source_collision_induced_dissociation,
     }
