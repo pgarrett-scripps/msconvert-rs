@@ -24,8 +24,11 @@ binary or vendor API source was consulted). The pwiz glue (`Reader_Bruker`, `Spe
   `Frames.MaxIntensity`. Every point of diaPASEF.d (100.008 ms), the timsTOF HT (100.008 ms) and SCP
   (179.96 ms, stored 1054 -> 586) cells matches. LZF frames (TimsCompressionType 1) of schema 1.x/2.x
   (Hela_QC_PASEF, 107.256 ms; ThyroglobMRM) are reported as stored. Only these combinations are accepted,
-  and the zstd rule only when every frame has the same positive AccumulationTime equal to its RampTime
-  (true of all three verified files); anything else fails closed with the reason.
+  and the zstd rule only when every frame has the same positive AccumulationTime; anything else fails
+  closed with the reason. RampTime is not part of the rule: on the timsTOF fleX file MassIVE iprm
+  250321_JB182_Pen12.d (AccumulationTime 201.872 ms, RampTime 200.024 ms in every frame) the first
+  5000 spectra match the oracle at tier A, which dividing by RampTime would not (0.9% on 27,836 points
+  of intensity >= 200).
 - **TSF profile spectra.** pwiz prefers profile data when `HasProfileSpectra=1` (all MS levels not being
   centroided). The SDK's profile is the nonzero digitizer samples, each zero sample next to one, and the first
   and last samples of the digitizer range (`DigitizerNumSamples`), in TOF order, m/z from the frame's TSF

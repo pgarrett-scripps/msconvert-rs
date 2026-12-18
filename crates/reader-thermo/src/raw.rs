@@ -29,6 +29,11 @@ pub enum ControllerType {
     /// Table type 4: pump controllers in the hcdot-phospho fixture, for which the oracle writes
     /// no spectra and no chromatograms.
     Type4,
+    /// Table type 5: Thermo `Device.Other` (RawFileReader numbering MS 0, MSAnalog 1, Analog 2,
+    /// UV 3, Pda 4, Other 5; pwiz's 64-bit `Controller_Other`). Seen last-but-one in the
+    /// PXD028735 Q Exactive HF-X and deephela Exploris 480 files ([2, 2, 5, 0]). pwiz's
+    /// ChromatogramList_Thermo has no case for `Controller_Other`, so it writes nothing for it.
+    Other,
 }
 
 /// One entry of the RAW controller table.
@@ -123,7 +128,15 @@ impl RawFile {
         }
         let instrument_data = read_inst_id(&mut f, own + RUN_HEADER_SIZE_V64)?;
         let controllers = read_controller_table(&mut f, &raw)?;
-        let mut model = parse_instrument_model_type(&instrument_data.model);
+        // pwiz RawFile.cpp (ed8dc8a): "HACK: disambiguate LTQ Velos/Orbitrap Velos, and
+        // LTQ/LTQ-FT" parses the InstID name in place of these two model strings. pwiz's second
+        // hack (an "LTQ Orbitrap" model with an empty name takes "Model" from the tune data, for
+        // some broken Exactive files) is not ported: this reader does not read tune data.
+        let model_string = match instrument_data.model.as_str() {
+            "LTQ Velos" | "LTQ" => instrument_data.name.as_str(),
+            m => m,
+        };
+        let mut model = parse_instrument_model_type(model_string);
         if model == InstrumentModelType::Unknown {
             model = parse_instrument_model_type(&instrument_data.name);
         }
@@ -442,12 +455,13 @@ fn read_controller_table(f: &mut BufReader<File>, raw: &RawFileReader) -> Result
     let u32_at = |p: usize| u32::from_le_bytes(head[p..p + 4].try_into().expect("4 bytes"));
     let u64_at = |p: usize| u64::from_le_bytes(head[p..p + 8].try_into().expect("8 bytes"));
     let mut found = None;
+    // Device types are RawFileReader `Device` values 0-5 (see [`ControllerType`]).
     let mut p = 8;
     while p + 16 * addrs.len() <= head.len() {
         if head[p..p + 8] == needle
             && (0..addrs.len()).all(|k| {
                 let e = p + 16 * k;
-                u64_at(e) == addrs[k] && u32_at(e - 4) == k as u32 && u32_at(e - 8) <= 4
+                u64_at(e) == addrs[k] && u32_at(e - 4) == k as u32 && u32_at(e - 8) <= 5
             })
         {
             found = Some(p);
@@ -464,9 +478,10 @@ fn read_controller_table(f: &mut BufReader<File>, raw: &RawFileReader) -> Result
             0 => ControllerType::Ms,
             2 => ControllerType::Type2,
             4 => ControllerType::Type4,
+            5 => ControllerType::Other,
             t => {
                 return Err(Error::Unsupported(format!(
-                    "[Reader_Thermo] controller {k} has device type {t}, which no verified fixture has (only 0, 2 and 4 are read)"
+                    "[Reader_Thermo] controller {k} has device type {t}, which no verified fixture has (only 0, 2, 4 and 5 are read)"
                 )));
             }
         };
