@@ -151,17 +151,18 @@ impl SpectrumListAgilent {
         result.set(MS_base_peak_m_z, rec.base_peak_mz, MS_m_z);
         result.set(
             MS_base_peak_intensity,
-            rec.base_peak_value as f32,
+            (rec.base_peak_value * row.chrom_scale) as f32,
             MS_number_of_detector_counts,
         );
         result.set(
             MS_total_ion_current,
-            rec.tic as f32,
+            (rec.tic * row.chrom_scale) as f32,
             MS_number_of_detector_counts,
         );
         scan.set(MS_scan_start_time, rec.scan_time_min, UO_minute);
 
-        let mz_of_interest = rec.mz_of_interest.unwrap_or(0.0);
+        // MSScan MzOfInterest, grouped for Q-TOF precursors (MassHunterData::open)
+        let mz_of_interest = row.precursor_mz;
         let is_neutral_loss = scan_type == MSScanType::NeutralLoss;
         if ms_level > 1 && mz_of_interest > 0.0 {
             let mut precursor = Precursor::default();
@@ -176,6 +177,16 @@ impl SpectrumListAgilent {
                 );
                 let mut selected_ion = SelectedIon::default();
                 selected_ion.set(MS_selected_ion_m_z, mz_of_interest, MS_m_z);
+                // data-dependent Q-TOF scans: the survey scan and the precursor charge
+                // (3T3-L1_LD.d; MassHunterData::open gates these fields to that case)
+                if device_type == DeviceType::QuadrupoleTimeOfFlight {
+                    if let Some(parent) = rec.parent_scan_id.filter(|&p| p > 0) {
+                        precursor.spectrum_id = format!("scanId={parent}");
+                    }
+                    if let Some(z) = rec.charge_state.filter(|&z| z > 0) {
+                        selected_ion.set_value(MS_charge_state, z);
+                    }
+                }
                 precursor.selected_ions.push(selected_ion);
             }
             precursor
@@ -221,9 +232,23 @@ impl SpectrumListAgilent {
                 let (x, y) = data.peaks(ie.row_number).map_err(read_err)?;
                 (x, y, false)
             }
+            // getPeakSpectrumByRow when centroiding, else getProfileSpectrumByRow
+            BlockKind::TofProfile if do_centroid => {
+                let (x, y) = data.tof_centroids(ie.row_number).map_err(read_err)?;
+                (x, y, false)
+            }
+            BlockKind::TofProfile => {
+                let (x, y) = data.tof_profile(ie.row_number).map_err(read_err)?;
+                (x, y, true)
+            }
         };
-        // getMeasuredMassRange(): the first and last x of the spectrum MHDAC returns
-        let (Some(&min_mz), Some(&max_mz)) = (x_array.first(), x_array.last()) else {
+        // getMeasuredMassRange(): the first and last x of the spectrum MHDAC returns; an empty
+        // Q-TOF peak spectrum has the range 0-0 (3T3-L1_LD.d)
+        let empty_peaks = row.block == BlockKind::TofProfile && !has_profile && x_array.is_empty();
+        let (Some(&min_mz), Some(&max_mz)) = (
+            x_array.first().or(empty_peaks.then_some(&0.0)),
+            x_array.last().or(empty_peaks.then_some(&0.0)),
+        ) else {
             return Err(runtime(format!(
                 "[SpectrumList_Agilent::spectrum] scan {}: empty spectrum is not verified",
                 rec.scan_id

@@ -97,7 +97,7 @@ impl ChromatogramListAgilent {
 
         for (k, s) in data.signals.iter().enumerate() {
             // DAD detector signals only (others fail closed in MassHunterData::open)
-            self.push(s.id.clone(), MS_absorption_chromatogram, Source::Signal(k));
+            self.push(s.id.clone(), s.kind, Source::Signal(k));
         }
     }
 
@@ -111,7 +111,7 @@ impl ChromatogramListAgilent {
                 continue;
             }
             t.push(row.rec.scan_time_min);
-            v.push(f64::from(row.rec.tic as f32));
+            v.push(f64::from((row.rec.tic * row.chrom_scale) as f32));
             l.push(i64::from(row.rec.ms_level));
         }
         (t, v, l)
@@ -225,12 +225,7 @@ impl ChromatogramList for ChromatogramListAgilent {
                 let s = &self.data.signals[k];
                 if get_binary_data {
                     let y: Vec<f64> = s.values.iter().map(|&v| f64::from(v)).collect();
-                    result.set_time_intensity_arrays(
-                        &s.times,
-                        &y,
-                        UO_minute,
-                        UO_absorbance_unit,
-                    )?;
+                    result.set_time_intensity_arrays(&s.times, &y, UO_minute, s.unit)?;
                 }
                 result.default_array_length = s.times.len();
             }
