@@ -373,7 +373,19 @@ pub fn sum_planes_by_reading<D: Dataset + ?Sized>(
             ));
         }
         let bps = p.pixel_type.bytes_per_sample();
-        let n = p.width as usize * p.height as usize;
+        let need = p.expected_len()?;
+        if p.data.len() < need {
+            return Err(Error::corrupt(
+                "core",
+                format!(
+                    "frame t={t} is truncated: {} of {need} bytes for its {}x{} geometry",
+                    p.data.len(),
+                    p.width,
+                    p.height
+                ),
+            ));
+        }
+        let n = need / bps;
         if acc.is_empty() {
             (width, height) = (p.width, p.height);
             acc = vec![0f32; n];
@@ -976,5 +988,68 @@ mod level_tests {
             let err = spectrum_by_level(&mut r, 0, 2, 3, 5, SpectrumView::Primary).unwrap_err();
             assert!(err.to_string().contains("has 3 MS2 spectra"), "{err}");
         }
+    }
+}
+
+#[cfg(test)]
+mod sum_tests {
+    use super::*;
+    use crate::model::{CheckReport, FileInfo, LsEntry};
+
+    /// A movie whose every frame is the given plane.
+    struct Frames(Plane);
+    impl Dataset for Frames {
+        fn info(&self) -> Result<FileInfo> {
+            Err(Error::Other("unused".into()))
+        }
+        fn vendor_metadata(&self) -> Result<serde_json::Value> {
+            Ok(serde_json::Value::Null)
+        }
+        fn provenance(&self) -> ProvenanceMap {
+            ProvenanceMap::new()
+        }
+        fn entries(&self) -> Result<Vec<LsEntry>> {
+            Ok(vec![])
+        }
+        fn read_plane(&mut self, _: u32, _: PlaneIndex) -> Result<Plane> {
+            Ok(self.0.clone())
+        }
+        fn check(&mut self) -> Result<CheckReport> {
+            Ok(CheckReport::new("fake", "fake"))
+        }
+    }
+
+    fn u16_plane(width: u32, height: u32, samples: &[u16]) -> Plane {
+        Plane {
+            width,
+            height,
+            pixel_type: crate::PixelType::Uint16,
+            samples_per_pixel: 1,
+            data: samples.iter().flat_map(|s| s.to_le_bytes()).collect(),
+        }
+    }
+
+    #[test]
+    fn whole_frames_are_summed() {
+        let mut ds = Frames(u16_plane(2, 1, &[3, 5]));
+        let p = sum_planes_by_reading(&mut ds, 0, 0, 0, &[0, 1]).unwrap();
+        let sums: Vec<f32> = p
+            .data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
+            .collect();
+        assert_eq!((p.width, p.height), (2, 1));
+        assert_eq!(sums, [6.0, 10.0]);
+    }
+
+    /// A 2x1 frame holding only its first sample is corrupt, not summed with a zero.
+    #[test]
+    fn a_truncated_frame_is_corrupt() {
+        let mut ds = Frames(u16_plane(2, 1, &[3]));
+        let err = sum_planes_by_reading(&mut ds, 0, 0, 0, &[0]).unwrap_err();
+        assert!(matches!(err, Error::Corrupt { .. }), "{err}");
+        assert!(err.to_string().contains("2 of 4 bytes"), "{err}");
     }
 }
