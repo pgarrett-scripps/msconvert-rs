@@ -33,6 +33,8 @@ pub enum Format {
     MzML,
     /// mzMLb (HDF5 with an `mzML` dataset).
     MzMLb,
+    /// mz5 (HDF5 with pwiz's mz5 datasets: `FileInformation`, `Run`, `SpectrumMetaData`...).
+    Mz5,
     /// Mascot Generic Format (`BEGIN IONS`).
     Mgf,
 }
@@ -48,7 +50,7 @@ impl Format {
             Format::SciexWiff | Format::SciexWiff2 => "sciex",
             Format::Shimadzu => "shimadzu",
             Format::MzML => "mzml",
-            Format::MzMLb => "mzmlb",
+            Format::MzMLb | Format::Mz5 => "mzmlb",
             Format::Mgf => "mgf",
         }
     }
@@ -62,7 +64,7 @@ impl Format {
             Format::Agilent => Some("agilent"),
             Format::SciexWiff | Format::SciexWiff2 => Some("sciex"),
             Format::Shimadzu => Some("shimadzu"),
-            Format::MzML | Format::MzMLb | Format::Mgf => None,
+            Format::MzML | Format::MzMLb | Format::Mz5 | Format::Mgf => None,
         }
     }
 }
@@ -81,6 +83,7 @@ impl fmt::Display for Format {
             Format::Shimadzu => "Shimadzu LCD",
             Format::MzML => "mzML",
             Format::MzMLb => "mzMLb",
+            Format::Mz5 => "mz5",
             Format::Mgf => "MGF",
         })
     }
@@ -112,9 +115,13 @@ pub(crate) fn normalise(path: &Path) -> PathBuf {
         .file_name()
         .map(|n| n.to_string_lossy().to_ascii_lowercase());
     match (name.as_deref(), path.parent()) {
+        // A bare `analysis.tdf` has an empty parent: the current directory, as `./analysis.tdf`.
         (Some("analysis.tdf" | "analysis.tsf" | "analysis.baf"), Some(parent))
-            if !parent.as_os_str().is_empty() =>
+            if parent.as_os_str().is_empty() =>
         {
+            PathBuf::from(".")
+        }
+        (Some("analysis.tdf" | "analysis.tsf" | "analysis.baf"), Some(parent)) => {
             parent.to_path_buf()
         }
         _ => path.to_path_buf(),
@@ -123,11 +130,13 @@ pub(crate) fn normalise(path: &Path) -> PathBuf {
 
 /// Detect the format of `path` from its content.
 ///
-/// Directories: `_FUNC*.DAT` is Waters; `AcqData/` is Agilent; `analysis.tdf`, `analysis.tsf`
-/// and `analysis.baf` are Bruker (also accepted as the file itself). Files: the Finnigan header is
-/// Thermo; an OLE compound file is SCIEX WIFF or Shimadzu LCD by its storages; the HDF5 signature
-/// is mzMLb; `<mzML`/`<indexedmzML` is mzML; `BEGIN IONS` is MGF. Only `.wiff2`, which has no
-/// fixed signature, is recognised by its extension.
+/// Directories: `_FUNC*.DAT` is Waters; `analysis.tdf`, `analysis.tsf` and `analysis.baf` are
+/// Bruker (also accepted as the file itself, bare or with a directory); otherwise `AcqData/`
+/// holding `MSPeak.bin` or `MSProfile.bin` is Agilent. Files: the Finnigan header is Thermo; an
+/// OLE compound file is SCIEX WIFF or Shimadzu LCD by its storages; an HDF5 file is mzMLb when it
+/// has an `mzML` dataset and mz5 when it has mz5's datasets; `<mzML`/`<indexedmzML` is mzML;
+/// `BEGIN IONS` is MGF. Only `.wiff2`, which has no fixed signature, is recognised by its
+/// extension.
 pub fn detect(path: impl AsRef<Path>) -> Result<Format> {
     let path = normalise(path.as_ref());
     let meta = std::fs::metadata(&path).map_err(|e| io_error(&path, e))?;
@@ -156,11 +165,7 @@ fn detect_dir(path: &Path) -> Result<Format> {
     }) {
         return Ok(Format::Waters);
     }
-    if let Some(acq) = names.iter().find(|n| n.eq_ignore_ascii_case("AcqData"))
-        && path.join(acq).is_dir()
-    {
-        return Ok(Format::Agilent);
-    }
+    // Bruker markers before AcqData/: a Bruker `.d` can carry an (empty) AcqData/ directory.
     if has("analysis.tdf") {
         return Ok(Format::BrukerTdf);
     }
@@ -170,10 +175,27 @@ fn detect_dir(path: &Path) -> Result<Format> {
     if has("analysis.baf") || has("fid") || has("Analysis.yep") || has("analysis.yep") {
         return Ok(Format::BrukerBaf);
     }
+    if let Some(acq) = names.iter().find(|n| n.eq_ignore_ascii_case("AcqData"))
+        && has_agilent_data(&path.join(acq))
+    {
+        return Ok(Format::Agilent);
+    }
     Err(unknown(
         path,
-        "a directory without _FUNC*.DAT (Waters), AcqData/ (Agilent) or analysis.tdf/.tsf/.baf (Bruker)",
+        "a directory without _FUNC*.DAT (Waters), analysis.tdf/.tsf/.baf (Bruker) or AcqData/ holding MSPeak.bin or MSProfile.bin (Agilent)",
     ))
+}
+
+/// Whether `acq` is a directory holding `MSPeak.bin` or `MSProfile.bin`, the files the Agilent
+/// reader needs.
+fn has_agilent_data(acq: &Path) -> bool {
+    std::fs::read_dir(acq).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            n.eq_ignore_ascii_case("MSPeak.bin") || n.eq_ignore_ascii_case("MSProfile.bin")
+        })
+    })
 }
 
 fn detect_file(path: &Path, head: &[u8]) -> Result<Format> {
@@ -184,7 +206,7 @@ fn detect_file(path: &Path, head: &[u8]) -> Result<Format> {
         return detect_cfb(path);
     }
     if head.starts_with(&HDF5_MAGIC) || head.get(512..520) == Some(&HDF5_MAGIC[..]) {
-        return Ok(Format::MzMLb);
+        return detect_hdf5(path, head);
     }
     if head.starts_with(&[0x1F, 0x8B]) {
         return Err(Error::Unsupported {
@@ -207,6 +229,45 @@ fn detect_file(path: &Path, head: &[u8]) -> Result<Format> {
         return Ok(Format::SciexWiff2);
     }
     Err(unknown(path, "no known signature in the first 64 KiB"))
+}
+
+const NOT_MZMLB_OR_MZ5: &str =
+    "an HDF5 file with neither an mzML dataset (mzMLb) nor mz5's FileInformation/Run datasets";
+
+/// An HDF5 file: mzMLb when it has an `mzML` dataset, mz5 when it has mz5's datasets. With the
+/// HDF5 library (feature `mzmlb`) the readers' own checks decide.
+#[cfg(feature = "mzmlb")]
+fn detect_hdf5(path: &Path, _head: &[u8]) -> Result<Format> {
+    use msc_io::Reader;
+    let Some(text) = path.to_str() else {
+        return Err(unknown(path, "an HDF5 file at a path that is not valid UTF-8"));
+    };
+    // The readers check the signature at offset 0; a user block moves it to 512, which the HDF5
+    // library handles itself.
+    if msc_hdf5fmt::ReaderMzMLb.identify(text, &HDF5_MAGIC).is_some() {
+        return Ok(Format::MzMLb);
+    }
+    if msc_hdf5fmt::ReaderMz5.identify(text, &HDF5_MAGIC).is_some() {
+        return Ok(Format::Mz5);
+    }
+    Err(unknown(path, NOT_MZMLB_OR_MZ5))
+}
+
+/// An HDF5 file, without the HDF5 library: the root group's link names, which HDF5 stores as
+/// plain bytes near the start of the file. `FileInformation` (mz5's first dataset) is mz5;
+/// otherwise `mzML` is mzMLb. Opening either then needs the `mzmlb` feature.
+#[cfg(not(feature = "mzmlb"))]
+fn detect_hdf5(path: &Path, head: &[u8]) -> Result<Format> {
+    let has = |name: &[u8]| head.windows(name.len()).any(|w| w == name);
+    // mz5 first: its datasets are never named mzML, while an mzMLb's XML never holds
+    // `FileInformation`.
+    if has(b"FileInformation") {
+        return Ok(Format::Mz5);
+    }
+    if has(b"mzML") {
+        return Ok(Format::MzMLb);
+    }
+    Err(unknown(path, NOT_MZMLB_OR_MZ5))
 }
 
 /// `01 A1` then `Finnigan` in UTF-16LE.
@@ -278,5 +339,130 @@ mod tests {
             PathBuf::from("/a/b.d")
         );
         assert_eq!(normalise(Path::new("/a/b.raw")), PathBuf::from("/a/b.raw"));
+    }
+
+    /// A fresh, empty scratch directory for one test.
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "rawbridge-detect-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn touch(path: &Path) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"").unwrap();
+    }
+
+    #[test]
+    fn bruker_marker_wins_over_acqdata() {
+        for (marker, want) in [
+            ("analysis.tdf", Format::BrukerTdf),
+            ("analysis.tsf", Format::BrukerTsf),
+            ("analysis.baf", Format::BrukerBaf),
+        ] {
+            let d = scratch_dir(&format!("bruker-acq-{marker}")).join("run.d");
+            std::fs::create_dir_all(d.join("AcqData")).unwrap();
+            touch(&d.join(marker));
+            assert_eq!(detect(&d).unwrap(), want, "empty AcqData/ + {marker}");
+            // Even a populated AcqData/ does not override a Bruker marker.
+            touch(&d.join("AcqData/MSPeak.bin"));
+            assert_eq!(detect(&d).unwrap(), want, "AcqData/MSPeak.bin + {marker}");
+        }
+    }
+
+    #[test]
+    fn agilent_needs_mspeak_or_msprofile() {
+        let d = scratch_dir("agilent").join("run.d");
+        std::fs::create_dir_all(d.join("AcqData")).unwrap();
+        assert!(
+            matches!(detect(&d), Err(Error::UnknownFormat { .. })),
+            "an empty AcqData/ is not Agilent"
+        );
+        touch(&d.join("AcqData/MSProfile.bin"));
+        assert_eq!(detect(&d).unwrap(), Format::Agilent);
+        std::fs::remove_file(d.join("AcqData/MSProfile.bin")).unwrap();
+        touch(&d.join("AcqData/mspeak.bin"));
+        assert_eq!(detect(&d).unwrap(), Format::Agilent);
+    }
+
+    #[test]
+    fn bare_bruker_file_is_the_current_dir() {
+        for name in ["analysis.tdf", "analysis.tsf", "Analysis.BAF"] {
+            assert_eq!(normalise(Path::new(name)), PathBuf::from("."), "{name}");
+            assert_eq!(
+                normalise(Path::new(name)),
+                normalise(&Path::new(".").join(name))
+            );
+        }
+    }
+
+    /// An HDF5 file with neither an mzML dataset nor mz5's datasets is not mzMLb.
+    #[test]
+    fn hdf5_without_mzml_dataset_is_not_mzmlb() {
+        let dir = scratch_dir("hdf5");
+        let mut bytes = HDF5_MAGIC.to_vec();
+        bytes.resize(4096, 0);
+        let p = dir.join("other.h5");
+        std::fs::write(&p, &bytes).unwrap();
+        assert!(
+            matches!(detect(&p), Err(Error::UnknownFormat { .. })),
+            "{:?}",
+            detect(&p)
+        );
+    }
+
+    /// Without the HDF5 library the root group's link names decide: `mzML` is mzMLb,
+    /// `FileInformation` is mz5.
+    #[cfg(not(feature = "mzmlb"))]
+    #[test]
+    fn hdf5_link_names_decide_without_the_library() {
+        let p = Path::new("x.h5");
+        let head = |name: &[u8]| {
+            let mut b = HDF5_MAGIC.to_vec();
+            b.resize(800, 0);
+            b.extend_from_slice(name);
+            b.resize(2048, 0);
+            b
+        };
+        assert_eq!(
+            detect_file(p, &head(b"mzML\0mzML_spectrumIndex\0")).unwrap(),
+            Format::MzMLb
+        );
+        assert_eq!(
+            detect_file(p, &head(b"FileInformation\0SpectrumMetaData\0")).unwrap(),
+            Format::Mz5
+        );
+    }
+
+    /// With the HDF5 library: real files written by msconvert-rs's writers.
+    #[cfg(feature = "mzmlb")]
+    #[test]
+    fn hdf5_datasets_decide_mzmlb_or_mz5() {
+        use msc_io::{NoProgress, WriteConfig};
+        let dir = scratch_dir("hdf5-real");
+        let mut msd = msc_model::MSData::new();
+        msc_model::examples::initialize_tiny(&mut msd);
+        let mz5 = dir.join("x.mz5");
+        msc_hdf5fmt::mz5::write_mz5(
+            &msd,
+            mz5.to_str().unwrap(),
+            &WriteConfig::default(),
+            &mut NoProgress,
+        )
+        .unwrap();
+        assert_eq!(detect(&mz5).unwrap(), Format::Mz5);
+        let mzmlb = dir.join("x.mzMLb");
+        msc_hdf5fmt::mzmlb::write_mzmlb(
+            &msd,
+            mzmlb.to_str().unwrap(),
+            &WriteConfig::default(),
+            &mut NoProgress,
+        )
+        .unwrap();
+        assert_eq!(detect(&mzmlb).unwrap(), Format::MzMLb);
     }
 }

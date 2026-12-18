@@ -121,6 +121,10 @@ pub struct SciexSettings {
     pub srm_as_spectra: bool,
     /// Drop zero-intensity points. Default `false`.
     pub ignore_zero_intensity_points: bool,
+    /// The sample to read, 0-based, from a WIFF holding several (msconvert's run index; its
+    /// `sample=N` native ids are 1-based). Default `0`. A run reads one sample; the read report
+    /// lists the others under `excluded` and `notes`.
+    pub sample: usize,
 }
 
 /// Agilent `.d`. Defaults are msconvert's.
@@ -170,7 +174,7 @@ impl Settings {
                 c.combine_ion_mobility_spectra = self.agilent.combine_ion_mobility_spectra;
             }
             Format::Shimadzu => c.srm_as_spectra = self.shimadzu.srm_as_spectra,
-            Format::Thermo | Format::MzML | Format::MzMLb | Format::Mgf => {}
+            Format::Thermo | Format::MzML | Format::MzMLb | Format::Mz5 | Format::Mgf => {}
         }
         c
     }

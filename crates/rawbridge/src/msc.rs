@@ -58,6 +58,8 @@ fn reader(format: Format) -> Option<Box<dyn msc_io::Reader>> {
         Format::Mgf => Some(Box::new(msc_mgf::MgfReader)),
         #[cfg(feature = "mzmlb")]
         Format::MzMLb => Some(Box::new(msc_hdf5fmt::ReaderMzMLb)),
+        #[cfg(feature = "mzmlb")]
+        Format::Mz5 => Some(Box::new(msc_hdf5fmt::ReaderMz5)),
         _ => None,
     }
 }
