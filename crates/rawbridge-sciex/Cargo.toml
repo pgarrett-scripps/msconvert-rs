@@ -23,6 +23,8 @@ tempfile = "3"
 [lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"
+# assert_is_empty (below) is newer than the 1.97.1 clippy the workspace also runs.
+unknown_lints = "allow"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
@@ -54,3 +56,7 @@ default_trait_access = "allow"
 manual_div_ceil = "allow"
 doc_markdown = "allow"
 assert_is_empty = "allow"
+# Pedantic lints that clippy 1.97.1 fires on upstream OpenReadout test code (later clippy no
+# longer does): exact float asserts on literals and Duration::from_secs(3600).
+float_cmp = "allow"
+duration_suboptimal_units = "allow"
