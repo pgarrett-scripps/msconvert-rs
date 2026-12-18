@@ -1,6 +1,9 @@
-# msconvert (Rust)
+# rawbridge
 
-A native Rust drop-in replacement for ProteoWizard `msconvert` 3.0.26121 (`ed8dc8a`). The `rawbridge` binary runs it as `rawbridge convert`, with pwiz's command line, help text, exit codes and output. A binary literally named `msconvert` (same code path, so existing scripts call it unchanged) is built with the off-by-default cargo feature `msconvert-bin`. No .NET runtime, vendor DLL, Wine or Docker is needed to convert.
+Pure-Rust readers for mass spectrometry vendor files (Thermo, Bruker, Waters, SCIEX, Agilent, Shimadzu) with one spectra API, and a native drop-in replacement for ProteoWizard `msconvert` 3.0.26121 (`ed8dc8a`).
+
+- **Library:** the `rawbridge` crate opens any supported file and returns spectra one at a time, in batch or in parallel: `rawbridge::open(path)?.spectra()`. See [crates/rawbridge/README.md](crates/rawbridge/README.md).
+- **Command line:** the `rawbridge` binary runs msconvert as `rawbridge convert`, with pwiz's command line, help text, exit codes and output. A binary literally named `msconvert` (same code path, so existing scripts call it unchanged) is built with the off-by-default cargo feature `msconvert-bin`. No .NET runtime, vendor DLL, Wine or Docker is needed to convert.
 
 Output is checked cell by cell against the pwiz oracle (`parity/`). Every known difference, and every mode that fails closed instead of writing unverified output, is listed in [docs/DIFFERENCES.md](docs/DIFFERENCES.md).
 
@@ -99,13 +102,15 @@ The statistics come from the spectra the writer pulls (a pass-through spectrum l
 | --- | --- |
 | mzML, mzXML, MGF, MS1/MS2, mz5, mzMLb (and gzip) | project readers |
 | mzPeak (extra, experimental: point layout without transforms) | `crates/mzpeak` |
-| Thermo RAW | sage-plus-raw 0.3.0 |
-| Bruker TDF/TSF (timsTOF) | sage-plus-tdf 0.3.0 |
-| Bruker BAF | openreadout-bruker-tims 0.4.0 |
-| Agilent MassHunter `.d` | openreadout-agilent-ms 0.4.0 |
-| Waters MassLynx `.raw` | openreadout-waters 0.4.0 |
-| SCIEX `.wiff` | openreadout-sciex 0.4.0 |
-| Shimadzu `.lcd` | cfb 0.16.0 |
+| Thermo RAW | `crates/rawbridge-thermo` |
+| Bruker TDF/TSF (timsTOF), miniTDF | `crates/rawbridge-bruker-tdf` |
+| Bruker BAF | `crates/rawbridge-bruker-baf` |
+| Agilent MassHunter `.d` | `crates/rawbridge-agilent` |
+| Waters MassLynx `.raw` | `crates/rawbridge-waters` |
+| SCIEX `.wiff` | `crates/rawbridge-sciex` |
+| Shimadzu `.lcd` | `crates/rawbridge-shimadzu` |
+
+The vendor readers were imported from sage-plus-raw, sage-plus-tdf and the OpenReadout-derived sage-plus forks; [docs/rawbridge/IMPORT.md](docs/rawbridge/IMPORT.md) records where each came from.
 
 Each vendor reader covers the acquisition modes verified against the oracle and fails with an error naming the mode otherwise. The per-reader lists are in [docs/DIFFERENCES.md](docs/DIFFERENCES.md#known-unsupported-fails-closed).
 
@@ -122,7 +127,7 @@ Project layout and work units: [docs/CLONE-PLAN.md](docs/CLONE-PLAN.md) and [doc
 
 ## Trademarks
 
-Thermo Fisher Scientific, Bruker, SCIEX, Agilent, Waters, Shimadzu and the names of their instruments and file formats are trademarks of their owners. They are used here only to say which files this software reads. msconvert-rs is not affiliated with or endorsed by any of these companies, or by the ProteoWizard project.
+Thermo Fisher Scientific, Bruker, SCIEX, Agilent, Waters, Shimadzu and the names of their instruments and file formats are trademarks of their owners. They are used here only to say which files this software reads. rawbridge is not affiliated with or endorsed by any of these companies, or by the ProteoWizard project.
 
 ## Licensing
 
