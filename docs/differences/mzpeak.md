@@ -142,4 +142,18 @@ Text differences that tier A does not see:
 
 ## Size and speed against mzML
 
-BENCHMARKS
+Release build, `ajs` exclusive runs, page cache warm, 2 runs each (2026-12-17). Output on disk:
+
+| Input | Flags | zlib mzML | mzPeak | Wall time mzML / mzPeak |
+| --- | --- | --- | --- | --- |
+| timsTOF `rapidms1/20260508_2h_100_B_1_S5-C10_1_2794_dnoise.d` (576 MB `tdf_bin`, 6469 spectra) | `--combineIonMobilitySpectra` | 1,669,034,769 B | 1,541,988,775 B (-8%) | 125-127 s / 23-37 s (3.4-5.5x faster) |
+
+The mzPeak spectra carry m/z, intensity and mean inverse reduced ion mobility as point
+columns; the reference Python reader returns the same arrays as the mzML for spectra 0, 3234
+and 6468. The machine throttled thermally during these runs (package at 100 C), so treat the
+times as indicative. Most of the mzML time is zlib compression on one thread (124 s user).
+
+Thermo: not measured. The 930 MB `PXD001468/b1931` RAW is truncated (the reader fails at
+offset 0xb5d5cb44), and the full 3.4 GB `b1906` run with the first writer kept unsorted
+profile spectra as in-memory auxiliary arrays (54 GB RSS) and was stopped; that cause is fixed
+(sorting rank decided per file, arrays always point rows), but the rerun was cut for time.
