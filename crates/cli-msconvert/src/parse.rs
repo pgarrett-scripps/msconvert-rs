@@ -220,6 +220,40 @@ fn read_filelist(path: &str, base: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Converts argv to strings; a non-UTF-8 argument is a user error naming it.
+/// Removes the `--threads N` / `--threads=N` extra (not a pwiz option) from `argv` before
+/// pwiz's own parsing, so it never reaches option matching, the configuration file or the
+/// "command-line parameters" written to the output. The last one given wins.
+fn take_threads(argv: &[OsString]) -> Result<(Vec<OsString>, Option<usize>), CliOutcome> {
+    let bad = |v: &str| {
+        CliOutcome::user_error(
+            &format!("[msconvert] --threads expects a positive integer, not \"{v}\""),
+            String::new(),
+        )
+    };
+    let parse = |v: &str| match v.trim().parse::<usize>() {
+        Ok(n) if n > 0 => Ok(n),
+        _ => Err(bad(v)),
+    };
+    let mut kept = Vec::with_capacity(argv.len());
+    let mut threads = None;
+    let mut it = argv.iter().enumerate();
+    while let Some((i, a)) = it.next() {
+        let s = a.to_str();
+        if i > 0 && s == Some("--threads") {
+            let v = it.next().map(|(_, v)| v.to_string_lossy().into_owned());
+            threads = Some(parse(v.as_deref().unwrap_or(""))?);
+        } else if let Some(v) = s
+            .filter(|_| i > 0)
+            .and_then(|s| s.strip_prefix("--threads="))
+        {
+            threads = Some(parse(v)?);
+        } else {
+            kept.push(a.clone());
+        }
+    }
+    Ok((kept, threads))
+}
+
 fn utf8_args(argv: &[OsString]) -> Result<Vec<String>, CliOutcome> {
     argv.iter()
         .enumerate()
@@ -253,9 +287,14 @@ pub fn parse_args(argv: &[OsString]) -> Result<Config, CliOutcome> {
 /// [`parse_args`] with relative input paths resolved against `base` instead of the current
 /// directory. File names in the returned [`Config`] are as given (not prefixed with `base`).
 pub fn parse_args_in(argv: &[OsString], base: &Path) -> Result<Config, CliOutcome> {
+    let (argv, threads) = take_threads(argv)?;
+    let argv = &argv[..];
     let args = utf8_args(argv)?;
     let argc = argv.len();
-    let mut config = Config::default();
+    let mut config = Config {
+        threads,
+        ..Config::default()
+    };
 
     let parsed =
         po::parse_command_line(&args).map_err(|e| CliOutcome::invalid(e, String::new()))?;

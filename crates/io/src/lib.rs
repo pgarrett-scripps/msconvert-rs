@@ -122,6 +122,9 @@ pub struct WriteConfig {
     pub gzipped: bool,
     /// Writer may use worker threads (affects speed only, never content or order).
     pub use_worker_threads: bool,
+    /// Worker threads the writer reads spectra ahead with (1: none). Speed only; never
+    /// content or order. Not a pwiz setting (`--threads` extra).
+    pub worker_threads: usize,
     /// `--mzMLbCompressionLevel`
     pub mzmlb_compression_level: i32,
     /// `--mzMLbChunkSize`
@@ -138,6 +141,7 @@ impl Default for WriteConfig {
             indexed: true,
             gzipped: false,
             use_worker_threads: true,
+            worker_threads: 1,
             mzmlb_compression_level: 4,
             mzmlb_chunk_size: 1_048_576,
             continue_on_error: false,

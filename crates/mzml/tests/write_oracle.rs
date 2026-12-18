@@ -546,6 +546,7 @@ fn parse(text: &str) -> R<(MSData, SerializerConfig)> {
             binary_encoder: refs.codec,
             indexed,
             continue_on_error: false,
+            threads: 1,
         },
     ))
 }

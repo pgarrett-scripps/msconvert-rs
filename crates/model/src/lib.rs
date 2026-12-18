@@ -96,6 +96,7 @@ pub mod msdata;
 pub mod params;
 pub mod references;
 pub mod spectrum_info;
+pub mod workers;
 
 pub use error::{Error, Result};
 pub use lexical::{LexicalCast, RealConvertPolicy, to_string_f32, to_string_f64};

@@ -39,6 +39,8 @@ pub struct SerializerConfig {
     pub indexed: bool,
     /// pwiz `continueOnError`: skip spectra/chromatograms whose retrieval fails.
     pub continue_on_error: bool,
+    /// Worker threads spectra are read ahead with (1: none); speed only.
+    pub threads: usize,
 }
 
 impl Default for SerializerConfig {
@@ -47,6 +49,7 @@ impl Default for SerializerConfig {
             binary_encoder: msc_numcodec::Config::default(),
             indexed: true,
             continue_on_error: false,
+            threads: 1,
         }
     }
 }
@@ -57,6 +60,7 @@ impl From<&WriteConfig> for SerializerConfig {
             binary_encoder: c.binary_encoder.clone(),
             indexed: c.indexed,
             continue_on_error: c.continue_on_error,
+            threads: c.worker_threads,
         }
     }
 }
@@ -183,6 +187,7 @@ pub fn write_mzml_with_log(
         progress,
         continue_on_error: config.continue_on_error,
         log,
+        threads: config.threads,
     };
     io::write_msdata(
         &mut w,

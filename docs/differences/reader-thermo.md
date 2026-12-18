@@ -70,9 +70,11 @@ Principle: anything not verified against an oracle fixture fails closed with a p
   unaffected.
 - **Fails closed** (precise error, no output) on:
   - TSQ/SRM flat-peak scan data, SRM/CRM/Q1/Q3 scan types, SRM chromatograms.
-  - Controller device types other than 0 (MS), 2 (pump pressure; qehf-dda, lumos-dda) and 4
-    (pumps without oracle chromatograms; hcdot-phospho). pwiz's ControllerType and Thermo's Device
-    numbering disagree on UV and PDA, so 1 and 3 are not guessed. More than one MS controller, or
+  - Controller device types other than 0 (MS), 2 (pump pressure; qehf-dda, lumos-dda), 4
+    (pumps without oracle chromatograms; hcdot-phospho) and 5 (RawFileReader `Device.Other`,
+    pwiz's 64-bit `Controller_Other`, for which ChromatogramList_Thermo writes nothing; the
+    PXD028735 Q Exactive HF-X and deephela Exploris 480 files, table `[2, 2, 5, 0]`). pwiz's
+    ControllerType and Thermo's Device numbering disagree on UV and PDA, so 1 and 3 are not guessed. More than one MS controller, or
     a run header chosen by sage-plus-raw that is not the single type-0 controller's.
   - Reaction words other than the verified 1 (CID), 9 (ETD) and 11 (HCD), including every even
     word (flag bit 0 unobserved); a word that disagrees with sage-plus-raw's
@@ -104,11 +106,16 @@ Principle: anything not verified against an oracle fixture fails closed with a p
   - Filter mass precision: u32 at run header + 7404.
   - InstID block (name, model, serial number, software version) at run header + 7576.
   - Reaction activation words 1, 9 and 11 (above).
+- **Instrument model: ported** from pwiz `nameToModelMapping` and `parseInstrumentModelType`
+  (`pwiz_aux/msrc/utility/vendor_api/thermo/RawFileTypes.h` at ed8dc8a, Apache-2.0, pwiz-authored;
+  no vendor format knowledge), entry for entry and in pwiz order, with RawFile.cpp's "LTQ Velos" /
+  "LTQ" disambiguation (those model strings parse the InstID name instead). Every table name and
+  the model strings seen in RAW files are unit-tested against pwiz's own function compiled
+  standalone. Not ported: RawFile.cpp's second hack (an "LTQ Orbitrap" model with an empty name
+  takes "Model" from the tune data), since tune data is not read. No match is pwiz's unknown
+  instrument ("Thermo Electron instrument model" plus an "instrument model" userParam; an error
+  with `unknownInstrumentIsError`).
 - **Reimplemented from observation, not ported** (vendor_api is not opened):
-  - Instrument model: the InstID model string (then name) must equal a PSI-MS term name or exact
-    synonym, or a listed alias ("Q Exactive HF Orbitrap"). Anything else is pwiz's unknown
-    instrument ("Thermo Electron instrument model" plus an "instrument model" userParam; an error
-    with `unknownInstrumentIsError`).
   - Filter strings: tokens for analyzer, polarity, data type, ionization, `d`, `cv=`, scan type,
     `msx`, MS order, precursors with activation and energy, and scan ranges. Tokens whose source
     is unknown (enhanced `E`, wideband `w`, ultra `u`, `lock`, and others) are never written, so a
