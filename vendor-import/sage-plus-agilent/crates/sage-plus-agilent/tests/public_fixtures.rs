@@ -11,7 +11,7 @@ use sage_plus_agilent::core::FormatReader;
 
 fn fixture(name: &str) -> PathBuf {
     let root = std::env::var_os("AGILENT_PUBLIC_CORPUS")
-        .expect("set AGILENT_PUBLIC_CORPUS to the Reader_Agilent_Test.data directory");
+        .expect("set AGILENT_PUBLIC_CORPUS to the Reader_Agilent_Test.data directory (absolute: tests run from the crate directory)");
     PathBuf::from(root).join(name)
 }
 
