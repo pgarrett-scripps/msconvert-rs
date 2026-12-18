@@ -5,7 +5,7 @@
 //! Agilent MassHunter `.d` reader (owner: S4-agilent).
 //!
 //! A port of pwiz `Reader_Agilent`, `SpectrumList_Agilent` and `ChromatogramList_Agilent` at
-//! ed8dc8a onto the open decoder openreadout-agilent-ms 0.4.0 (MIT OR Apache-2.0). pwiz answers
+//! ed8dc8a onto the open decoder sage-plus-agilent, a fork of openreadout-agilent-ms (MIT OR Apache-2.0). pwiz answers
 //! the vendor-API calls with Agilent's MassHunter Data Access library; [`data`] reconstructs those
 //! answers from the decoder and from black-box study of msconvert output, and fails closed on
 //! everything the oracle fixtures do not verify (docs/differences/reader-agilent.md). The

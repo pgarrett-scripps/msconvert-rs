@@ -62,7 +62,7 @@ pub fn fixed(value: f64, decimals: usize) -> String {
 
 /// Renders the filter string of a scan.
 pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
-    use sage_plus_raw::Analyzer as A;
+    use rawbridge_thermo::Analyzer as A;
     let p = &info.event.preamble;
     let mut out = String::with_capacity(96);
     out.push_str(match p.analyzer() {
@@ -82,8 +82,8 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
         }
     });
     out.push_str(match p.polarity() {
-        Some(sage_plus_raw::Polarity::Positive) => " +",
-        Some(sage_plus_raw::Polarity::Negative) => " -",
+        Some(rawbridge_thermo::Polarity::Positive) => " +",
+        Some(rawbridge_thermo::Polarity::Negative) => " -",
         None => "",
         Some(_) => {
             return Err(Error::Unsupported(format!(
@@ -94,7 +94,7 @@ pub fn render(info: &ScanInfo, precision: usize) -> Result<String> {
         }
     });
     out.push_str(if info.is_profile_scan() { " p" } else { " c" });
-    use sage_plus_raw::Ionization as I;
+    use rawbridge_thermo::Ionization as I;
     if let Some(ion) = p.ionization() {
         out.push(' ');
         out.push_str(match ion {

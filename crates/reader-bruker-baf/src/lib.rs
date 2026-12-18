@@ -6,7 +6,7 @@
 //!
 //! A port of pwiz `Reader_Bruker_BAF` (the BAF code path of `Reader_Bruker`,
 //! `SpectrumList_Bruker` and `ChromatogramList_Bruker`) at ed8dc8a onto the open BAF decoder in
-//! OpenReadout `openreadout-bruker-tims` 0.4.0 (MIT OR Apache-2.0). pwiz answers its vendor-API
+//! `sage-plus-baf`, a fork of OpenReadout `openreadout-bruker-tims` (MIT OR Apache-2.0). pwiz answers its vendor-API
 //! calls with Bruker's BAF2SQL; [`baf`] reconstructs those answers from the file and from
 //! black-box study of msconvert output.
 //!

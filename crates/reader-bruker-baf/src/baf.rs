@@ -1,6 +1,6 @@
 // What pwiz's vendor API (BAF2SQL through pwiz_aux CompassData) reports for a BAF acquisition,
-// reconstructed on the open BAF decoder OpenReadout `openreadout-bruker-tims` 0.4.0
-// (https://github.com/openreadout/openreadout, MIT OR Apache-2.0; module `baf`, layout in its
+// reconstructed on the open BAF decoder `sage-plus-baf` (a fork of OpenReadout
+// `openreadout-bruker-tims`, MIT OR Apache-2.0; module `baf`, layout in its
 // docs/formats/bruker-baf.md). No vendor binary or vendor API source was consulted; every rule
 // below that is not a direct decoder value was observed on the pwiz corpus fixture
 // CsI_Pos_0_G1_000003.d against msconvert 3.0.26121 output (docs/differences/reader-bruker-baf.md).
@@ -9,15 +9,14 @@
 //! fixture verified.
 
 use msc_io::{Error, Result};
-use openreadout_bruker_tims::baf::calibration::{Calibration, parse_payload};
-use openreadout_bruker_tims::baf::dataset::BafDataset;
-use openreadout_bruker_tims::baf::records::{
-    AcquisitionHeader, TAG_ACQUISITION, TAG_PROFILE, TAG_SPECTRUM, TAG_STRINGS, TAG_SUMMARY,
-    TAG_TRAILER, TAG_WRITER, cstr, parse_acquisition, parse_pointers, parse_summary, parse_trailer,
+use rawbridge_bruker_baf::baf::calibration::{Calibration, parse_payload};
+use rawbridge_bruker_baf::baf::dataset::BafDataset;
+use rawbridge_bruker_baf::baf::records::{
+    AcquisitionHeader, TAG_ACQUISITION, TAG_PROFILE, TAG_SPECTRUM, TAG_SUMMARY, TAG_TRAILER,
+    TAG_WRITER, cstr, parse_acquisition, parse_pointers, parse_summary, parse_trailer,
 };
-use openreadout_bruker_tims::baf::spectrum::{parse_spectrum, variable};
-use openreadout_core::reader::Dataset;
-use openreadout_core::source::Input;
+use rawbridge_bruker_baf::baf::spectrum::{parse_spectrum, variable};
+use rawbridge_bruker_baf::common::source::Input;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -41,10 +40,8 @@ fn malformed(what: impl std::fmt::Display) -> Error {
     Error::Malformed(format!("[Reader_Bruker] Bruker BAF: {what}"))
 }
 
-fn decoder(e: openreadout_core::Error) -> Error {
-    malformed(format!(
-        "the BAF decoder (openreadout-bruker-tims 0.4.0) failed: {e}"
-    ))
+fn decoder(e: rawbridge_bruker_baf::Error) -> Error {
+    malformed(format!("the BAF decoder (sage-plus-baf) failed: {e}"))
 }
 
 /// One spectrum as the vendor API reports it (everything pwiz asks `MSSpectrum` for).
@@ -113,51 +110,6 @@ fn record_head(file: &mut File, path: &Path, at: u64, file_len: u64) -> Result<(
 fn read_record(file: &mut File, path: &Path, at: u64, file_len: u64) -> Result<(u32, Vec<u8>)> {
     let (len, tag) = record_head(file, path, at, file_len)?;
     Ok((tag, read_at(file, path, at, len)?))
-}
-
-/// The header's string table, every slot kept. Consumer-side parsing: openreadout 0.4.0
-/// `parse_strings` stops at the first empty string (offset 0), which drops the acquisition
-/// software and its version when the operator string is empty (fixture CsI_Pos_0_G1_000003.d;
-/// reported upstream). Layout as openreadout documents it: u32 length, u32 tag, u32 header
-/// size, then u32 offsets (relative to the sub-record) of strings 2..n, string 1 at the header
-/// size. Here an offset of 0 is an empty string and the table ends at the first offset outside
-/// the sub-record.
-pub(crate) fn header_strings(acquisition: &[u8]) -> Vec<String> {
-    let needle = TAG_STRINGS.to_le_bytes();
-    let Some(tag_at) = acquisition
-        .windows(4)
-        .enumerate()
-        .skip(52)
-        .find(|(_, w)| *w == needle)
-        .map(|(i, _)| i)
-    else {
-        return Vec::new();
-    };
-    let start = tag_at - 4;
-    let Some(len) = le_u32(acquisition, start).map(|v| v as usize) else {
-        return Vec::new();
-    };
-    let Some(sub) = acquisition.get(start..start + len) else {
-        return Vec::new();
-    };
-    let Some(hdr) = le_u32(sub, 8).map(|v| v as usize) else {
-        return Vec::new();
-    };
-    let mut out = vec![cstr(sub, hdr, sub.len())];
-    let mut p = 12;
-    while p + 4 <= hdr.min(sub.len()) {
-        let off = le_u32(sub, p).unwrap_or(0) as usize;
-        if off >= sub.len() {
-            break;
-        }
-        out.push(if off == 0 {
-            String::new()
-        } else {
-            cstr(sub, off, sub.len())
-        });
-        p += 4;
-    }
-    out
 }
 
 /// `encode_xml_datetime(getAnalysisDateTime())`: the vendor API reports the local acquisition
@@ -277,7 +229,7 @@ impl BafData {
         }
         let acquisition = acquisition.ok_or_else(|| malformed("no acquisition header record"))?;
         let header: AcquisitionHeader = parse_acquisition(&acquisition).map_err(decoder)?;
-        let strings = header_strings(&acquisition);
+        let strings = header.strings.clone();
         let string = |k: usize| strings.get(k).cloned().unwrap_or_default();
         let instrument = string(1);
 
@@ -337,7 +289,15 @@ impl BafData {
             .map(|e| (e.id, e))
             .collect();
 
-        let (mw_low, mw_high) = (header.variable_id("MW_low"), header.variable_id("MW_high"));
+        // The decoder's scan window (MW_low/MW_high as stored for FT-ICR acquisitions).
+        let mut dataset = BafDataset::open(&Input::local(dir)).map_err(decoder)?;
+        let mut windows: BTreeMap<u64, Option<[f64; 2]>> = BTreeMap::new();
+        dataset
+            .visit_scan_headers(0, 0, &mut |h| {
+                windows.insert(h.scan_number, h.scan_window_mz);
+                true
+            })
+            .map_err(decoder)?;
         let mut spectra = Vec::with_capacity(spectra_at.len());
         for (n, (&id, &off)) in spectra_at.iter().enumerate() {
             // pwiz numbers spectra 1..N (`scan=` ids); the vendor API's numbering of files
@@ -414,9 +374,7 @@ impl BafData {
                     "spectrum {id} has no summary-table entry: its TIC and base peak intensity are unknown"
                 ))
             })?;
-            let low = variable(&s.variables, &header.variables, mw_low);
-            let high = variable(&s.variables, &header.variables, mw_high);
-            let (Some(low), Some(high)) = (low, high) else {
+            let Some(Some([low, high])) = windows.get(&u64::from(id)).copied() else {
                 return Err(unsupported(format!(
                     "spectrum {id} lacks MW_low/MW_high: the scan window is unknown"
                 )));
@@ -433,7 +391,6 @@ impl BafData {
             });
         }
 
-        let dataset = BafDataset::open(&Input::local(dir)).map_err(decoder)?;
         Ok(BafData {
             spectra,
             acquisition_software: string(3),
@@ -516,24 +473,5 @@ mod tests {
         assert!(scan_bound("MW_low", 346.25).is_err());
         assert!(scan_bound("MW_low", 346.5).is_err());
         assert!(scan_bound("MW_low", 0.0).is_err());
-    }
-
-    #[test]
-    fn string_table_keeps_slots_after_an_empty_string() {
-        // acquisition record prefix (52 bytes), then a string table: len, tag, hdr 24,
-        // offsets [string2 at 24+2, 0 (empty), string4], string 1 at 24.
-        let mut sub = Vec::new();
-        let body = b"a\0bb\0ccc\0";
-        let hdr = 24u32;
-        sub.extend_from_slice(&(hdr + body.len() as u32).to_le_bytes());
-        sub.extend_from_slice(&TAG_STRINGS.to_le_bytes());
-        sub.extend_from_slice(&hdr.to_le_bytes());
-        sub.extend_from_slice(&(hdr + 2).to_le_bytes());
-        sub.extend_from_slice(&0u32.to_le_bytes());
-        sub.extend_from_slice(&(hdr + 5).to_le_bytes());
-        sub.extend_from_slice(body);
-        let mut rec = vec![0u8; 56];
-        rec.extend_from_slice(&sub);
-        assert_eq!(header_strings(&rec), vec!["a", "bb", "", "ccc"]);
     }
 }

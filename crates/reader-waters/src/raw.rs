@@ -1,9 +1,7 @@
 // The answers pwiz gets from the MassLynx raw data API (pwiz `RawData`, `Info`, `Reader`,
 // `ChromatogramReader`), reconstructed from the Waters `.raw` directory files. The file layouts
-// come from openreadout-waters 0.4.0 (https://github.com/openreadout/openreadout, MIT OR
-// Apache-2.0); `decode_points` adapts its `WatersRawDataset::spectrum_at` / `raw_pairs`
-// (crates/openreadout-waters/src/dataset.rs at 45d84ad9, Copyright (c) 2026 The OpenReadout
-// Authors, used under Apache-2.0). Everything else here is reconstructed from black-box study
+// come from sage-plus-waters, a fork of OpenReadout openreadout-waters (MIT OR Apache-2.0), whose
+// `WatersRawDataset::raw_points` gives each scan's stored points. Everything else here is reconstructed from black-box study
 // of the pwiz corpus files and msconvert 3.0.26121 output; every rule names the fixture it was
 // verified on in docs/differences/reader-waters.md. Rules outside the verified conditions fail
 // closed with `msc_io::Error::Unsupported`.
@@ -11,11 +9,11 @@
 //! The MassLynx data the Waters reader needs, read from the `.raw` directory.
 
 use msc_io::{Error, Result};
-use openreadout_waters::drift::decode_drift_scan;
-use openreadout_waters::layout::{CHRO_HEADER, FLAG_WIDE_CALIBRATED, STAT_SET_MASS};
-use openreadout_waters::{
-    Calibration, WatersFunction, WatersRawDataset, decode_packed16, decode_value6, decode_value8,
-    decode_value12, parse_extern, parse_header_txt,
+use rawbridge_waters::drift::decode_drift_scan;
+use rawbridge_waters::layout::{CHRO_HEADER, FLAG_WIDE_CALIBRATED, STAT_SET_MASS, parse_chroms};
+use rawbridge_waters::{
+    Calibration, WatersFunction, WatersRawDataset, decode_packed16, decode_value6, parse_extern,
+    parse_header_txt,
 };
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -383,40 +381,30 @@ impl RawData {
     }
 
     /// The stored points of one scan as (stored mass, calibrated m/z, intensity), in double
-    /// precision.
+    /// precision, sorted by m/z, without the first point the vendor library drops from
+    /// SDK-written scans.
     fn decode_points(&self, function: i32, scan: usize) -> Result<Vec<(f64, f64, f64)>> {
-        let f = self.wf(function)?;
-        let s = f.scans.get(scan).ok_or_else(|| {
+        let fun = self.function(function)?;
+        let f = &self.ds.functions()[fun.wf];
+        if !matches!(f.bytes_per_value, Some(6 | 8 | 12)) {
+            return Err(unsupported(format!(
+                "[Reader_Waters] function {}: {:?}-byte values are not (mass, intensity) pairs",
+                f.number, f.bytes_per_value
+            )));
+        }
+        let raw = self.ds.raw_points(fun.wf, scan).map_err(|e| {
             malformed(format!(
-                "[Reader_Waters] function {} has no scan {}",
+                "[Reader_Waters] function {} scan {}: {e}",
                 function + 1,
                 scan + 1
             ))
         })?;
-        let bpv = f.bytes_per_value.unwrap_or(0);
-        let decode: fn(&[u8]) -> Option<(f64, f64)> = match bpv {
-            12 => decode_value12,
-            8 => decode_value8,
-            6 => decode_value6,
-            _ => {
-                return Err(unsupported(format!(
-                    "[Reader_Waters] function {}: {bpv}-byte values are not (mass, intensity) pairs",
-                    f.number
-                )));
-            }
-        };
-        let dat = find_file(&self.dir, &format!("_FUNC{:03}.DAT", f.number)).ok_or_else(|| {
-            malformed(format!(
-                "[Reader_Waters] _FUNC{:03}.DAT is missing",
-                f.number
-            ))
-        })?;
-        let bytes = read_range(&dat, s.offset, bpv * u64::from(s.count))?;
-        let cal = Self::calibration(f);
-        let mut pts: Vec<(f64, f64, f64)> = bytes
-            .chunks_exact(bpv as usize)
-            .filter_map(decode)
-            .map(|(m, i)| (m, cal.map_or(m, |c| c.apply(m)), i))
+        let mut pts: Vec<(f64, f64, f64)> = raw
+            .mass
+            .into_iter()
+            .zip(raw.mz)
+            .zip(raw.intensity)
+            .map(|((m, z), i)| (m, z, i))
             .collect();
         if !pts.windows(2).all(|w| w[0].1 <= w[1].1) {
             pts.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -783,7 +771,6 @@ impl RawData {
             .map(std::fs::read)
             .transpose()?
             .map(|b| parse_chroms(&b))
-            .transpose()?
             .unwrap_or_default();
         if descriptions.len() != files.len()
             || files
@@ -897,45 +884,6 @@ impl SonarCalibration {
         let (b0, b1) = (self.start_bins[column], self.end_bins[column]);
         self.start_mz + (bin - b0) * (self.end_mz - self.start_mz) / (b1 - b0)
     }
-}
-
-/// (description, unit, conversion) of one `_CHROMS.INF` record.
-type ChromsRecord = (Option<String>, Option<String>, Option<String>);
-
-/// `_CHROMS.INF`: (description, unit) per channel. Adapted from openreadout-waters'
-/// `layout::parse_chroms`, which takes the record count from the u16 at byte 2; that word is
-/// 1 in QC_LCMS2-2_23_268-1-1.raw, whose 85-byte records tile the file four times after the
-/// 128-byte header. Here the count is the number of records that tile the file.
-fn parse_chroms(b: &[u8]) -> Result<Vec<ChromsRecord>> {
-    let u16_at = |at: usize| {
-        b.get(at..at + 2)
-            .map(|x| u16::from_le_bytes([x[0], x[1]]) as usize)
-    };
-    let (Some(hlen), Some(rlen)) = (u16_at(0), u16_at(4)) else {
-        return Err(unsupported("[Reader_Waters] _CHROMS.INF is too short"));
-    };
-    if rlen < 5 || b.len() < hlen || !(b.len() - hlen).is_multiple_of(rlen) {
-        return Err(unsupported(format!(
-            "[Reader_Waters] _CHROMS.INF records ({rlen} bytes after a {hlen}-byte header) do not tile the file"
-        )));
-    }
-    let latin1 = |x: &[u8]| x.iter().map(|&c| c as char).collect::<String>();
-    Ok(b[hlen..]
-        .chunks_exact(rlen)
-        .map(|rec| {
-            let mut parts = rec[4..].split(|&c| c == 0).filter(|p| !p.is_empty());
-            let desc = parts.next().map(latin1);
-            let conv = parts.next().map(latin1);
-            let unit = conv
-                .as_deref()
-                .filter(|c| c.starts_with("$CC$"))
-                .and_then(|c| c.rsplit(',').next())
-                .map(str::trim)
-                .filter(|u| !u.is_empty())
-                .map(str::to_string);
-            (desc, unit, conv)
-        })
-        .collect())
 }
 
 /// One analog channel.

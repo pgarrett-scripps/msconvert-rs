@@ -1,24 +1,25 @@
 // The MassHunter Data Access (MHDAC) calls that pwiz's Agilent reader makes through
 // pwiz_aux/msrc/utility/vendor_api/Agilent (`MassHunterData`), answered from the open decoder
-// openreadout-agilent-ms 0.4.0 (https://github.com/openreadout/openreadout, MIT OR Apache-2.0).
+// sage-plus-agilent, a fork of OpenReadout openreadout-agilent-ms (MIT OR Apache-2.0).
 // Neither MHDAC nor pwiz's vendor_api wrapper was consulted: what MHDAC reports beyond the decoder's
 // values was reconstructed from oracle output (ProteoWizard msconvert 3.0.26121 at ed8dc8a) of the
 // pwiz Agilent test data, and every rule is gated to the conditions verified there. The provenance of
 // each rule is in docs/differences/reader-agilent.md. The quadrupole profile m/z grid
 // (`quad_profile`) follows `AgilentDataset::quad_profile` of openreadout-agilent-ms 0.4.0
-// (src/dataset.rs, MIT OR Apache-2.0, Copyright the OpenReadout contributors).
+// (src/dataset.rs, MIT OR Apache-2.0, Copyright the OpenReadout contributors); sage-plus-agilent
+// keeps that method private, so the grid stays here.
 
 //! `MassHunterData`: the vendor-API view of a MassHunter `.d` directory.
 
 use crate::detail::*;
 use msc_io::{Error, Result};
-use openreadout_agilent_ms::AgilentDataset;
-use openreadout_agilent_ms::dataset::{devices, tag_text};
-use openreadout_agilent_ms::layout::{
+use rawbridge_agilent::AgilentDataset;
+use rawbridge_core::reader::{Dataset, SpectrumView};
+use rawbridge_agilent::dataset::{devices, tag_text};
+use rawbridge_agilent::layout::{
     DadRecord, FORMAT_PEAK, FORMAT_PROFILE, FORMAT_QUAD_PEAK, ScanRecord, SignalDef, dad_values,
     decode_quad_profile, parse_dad_index, scan_file_header, signal_block, signal_directory,
 };
-use openreadout_core::reader::{Dataset, SpectrumView};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -244,7 +245,7 @@ impl MassHunterData {
 
         // sample_info.xml "Sample Name" (pwiz writes a Sample; unverified)
         if let Some(info) = read_text(&acq, "sample_info.xml") {
-            let fields = openreadout_agilent_ms::dataset::sample_fields(&info);
+            let fields = rawbridge_agilent::dataset::sample_fields(&info);
             if fields
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case("Sample Name") && !v.trim().is_empty())
@@ -271,7 +272,7 @@ impl MassHunterData {
             dad: None,
         };
         data.transitions = data.mrm_transitions()?;
-        data.signals = signals(&acq, &devs)?;
+        data.signals = signals(&acq)?;
         data.dad = dad_spectra(&acq)?;
         Ok(data)
     }
@@ -619,7 +620,7 @@ fn start_time_stamp(acquired: &str) -> Result<String> {
 }
 
 /// The device signals pwiz writes as chromatograms (`getSignals` + `translateAsChromatogramType`).
-fn signals(acq: &Path, _devs: &[openreadout_agilent_ms::Device]) -> Result<Vec<Signal>> {
+fn signals(acq: &Path) -> Result<Vec<Signal>> {
     let mut cds: Vec<PathBuf> = std::fs::read_dir(acq)?
         .flatten()
         .map(|e| e.path())

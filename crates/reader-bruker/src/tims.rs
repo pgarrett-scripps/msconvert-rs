@@ -9,7 +9,7 @@
 //! `docs/differences/reader-bruker.md`.
 
 use msc_io::{Error, Result};
-use sage_plus_tdf::{
+use rawbridge_bruker_tdf::{
     DecodeBuffers, Frame, FrameInfo, MetadataDatabase, MetadataRow, MobilityModel, MzModel,
     SqlValue, TdfReader, TsfFrameInfo, TsfReader,
 };
@@ -17,9 +17,9 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-pub(crate) fn tdf_err(e: sage_plus_tdf::Error) -> Error {
+pub(crate) fn tdf_err(e: rawbridge_bruker_tdf::Error) -> Error {
     match e.kind() {
-        sage_plus_tdf::ErrorKind::Unsupported => {
+        rawbridge_bruker_tdf::ErrorKind::Unsupported => {
             Error::Unsupported(format!("[Reader_Bruker] unsupported TDF/TSF content: {e}"))
         }
         _ => Error::Malformed(format!("[Reader_Bruker] {e}")),
@@ -30,7 +30,7 @@ pub(crate) fn tdf_err(e: sage_plus_tdf::Error) -> Error {
 /// output: TDF 1.0 (ThyroglobMRM), 2.0 (Hela_QC_PASEF), 3.1 (diaPASEF), 3.7 (timsTOF SCP),
 /// 3.8 (timsTOF HT, Ultra 2); TSF 3.3. A major version above 3, or none, fails closed.
 pub(crate) fn schema_version(
-    global: &sage_plus_tdf::GlobalMetadata,
+    global: &rawbridge_bruker_tdf::GlobalMetadata,
     kind: &str,
 ) -> Result<(u64, u64)> {
     let major = global.integer("SchemaVersionMajor").map_err(|_| {
@@ -236,7 +236,7 @@ pub(crate) enum Backend {
 pub(crate) struct CompassData {
     pub backend: Backend,
     pub combine: bool,
-    pub global: sage_plus_tdf::GlobalMetadata,
+    pub global: rawbridge_bruker_tdf::GlobalMetadata,
 }
 
 fn row_f64(row: &MetadataRow, name: &str) -> Option<f64> {
@@ -319,7 +319,7 @@ impl Tdf {
         }
 
         // ddaPASEF
-        let precursors: HashMap<u64, sage_plus_tdf::Precursor> = reader
+        let precursors: HashMap<u64, rawbridge_bruker_tdf::Precursor> = reader
             .precursors()
             .map_err(tdf_err)?
             .into_iter()
@@ -1089,7 +1089,7 @@ mod tests {
     #[test]
     fn schema_versions() {
         let meta = |major: &str| {
-            sage_plus_tdf::GlobalMetadata::new(vec![
+            rawbridge_bruker_tdf::GlobalMetadata::new(vec![
                 ("SchemaVersionMajor".into(), SqlValue::Text(major.into())),
                 ("SchemaVersionMinor".into(), SqlValue::Text("8".into())),
             ])
@@ -1100,7 +1100,7 @@ mod tests {
             schema_version(&meta("4"), "TDF"),
             Err(Error::Unsupported(_))
         ));
-        let empty = sage_plus_tdf::GlobalMetadata::new(vec![]).unwrap();
+        let empty = rawbridge_bruker_tdf::GlobalMetadata::new(vec![]).unwrap();
         assert!(matches!(
             schema_version(&empty, "TSF"),
             Err(Error::Unsupported(_))

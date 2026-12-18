@@ -10,8 +10,7 @@ msc-cv = { path = "../cv" }
 msc-model = { path = "../model" }
 msc-filters = { path = "../filters" }
 msc-io = { path = "../io" }
-# OLE2 compound-file container of .lcd files (MIT, https://github.com/mdsteele/rust-cfb).
-cfb = "=0.16.0"
+rawbridge-shimadzu = { path = "../rawbridge-shimadzu" }
 
 [dev-dependencies]
 msc-mzml = { path = "../mzml" }

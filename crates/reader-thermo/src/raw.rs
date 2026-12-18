@@ -10,9 +10,9 @@ use crate::detail::{
     is_ft_icr_family, is_lcq_family, parse_instrument_model_type,
 };
 use msc_io::{Error, Result};
-use sage_plus_raw::scan_event::ScanEvent;
-use sage_plus_raw::scan_index::ScanIndexEntry;
-use sage_plus_raw::{OpenOptions, RawFileReader, ScanParams};
+use rawbridge_thermo::scan_event::ScanEvent;
+use rawbridge_thermo::scan_index::ScanIndexEntry;
+use rawbridge_thermo::{OpenOptions, RawFileReader, ScanParams};
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -87,7 +87,7 @@ fn malformed(msg: impl Into<String>) -> Error {
     Error::Malformed(msg.into())
 }
 
-fn raw_error(context: &str, e: sage_plus_raw::Error) -> Error {
+fn raw_error(context: &str, e: rawbridge_thermo::Error) -> Error {
     Error::Malformed(format!("[Reader_Thermo] {context}: {e}"))
 }
 
@@ -251,7 +251,7 @@ impl RawFile {
     pub fn trailer(&self, scan: u32) -> Result<Option<ScanParams<'_>>> {
         match self.raw.scan_params(scan) {
             Ok(p) => Ok(Some(p)),
-            Err(sage_plus_raw::Error::InvalidScanNumber(_)) => Ok(None),
+            Err(rawbridge_thermo::Error::InvalidScanNumber(_)) => Ok(None),
             Err(e) => Err(raw_error(&format!("scan {scan} trailer"), e)),
         }
     }
@@ -267,7 +267,7 @@ impl RawFile {
 
     /// The analyzer of a scan as pwiz's vendor API reports it.
     pub fn mass_analyzer(&self, event: &ScanEvent) -> MassAnalyzerType {
-        use sage_plus_raw::Analyzer as A;
+        use rawbridge_thermo::Analyzer as A;
         match event.preamble.analyzer() {
             Some(A::ITMS) if is_lcq_family(self.model) => MassAnalyzerType::QuadrupoleIonTrap,
             Some(A::ITMS) => MassAnalyzerType::LinearIonTrap,
@@ -294,8 +294,8 @@ impl RawFile {
         let idx = self.idx(scan)? as u32;
         let event = self.event(scan)?;
         let profile_scan = match event.preamble.scan_mode() {
-            Some(sage_plus_raw::ScanMode::Profile) => true,
-            Some(sage_plus_raw::ScanMode::Centroid) => false,
+            Some(rawbridge_thermo::ScanMode::Profile) => true,
+            Some(rawbridge_thermo::ScanMode::Centroid) => false,
             None => {
                 return Err(Error::Unsupported(format!(
                     "[Reader_Thermo] scan {scan}: unreadable profile/centroid byte in the scan event"
@@ -337,7 +337,7 @@ impl RawFile {
                     }
                 }
             }
-            let a = sage_plus_raw::try_extract_spectrum_arrays(&self.raw, src, idx, false)
+            let a = rawbridge_thermo::try_extract_spectrum_arrays(&self.raw, src, idx, false)
                 .map_err(|e| raw_error(&format!("scan {scan}"), e))?;
             if a.dropped_peaks != 0 {
                 return Err(malformed(format!(
@@ -515,7 +515,7 @@ fn read_controller_table(f: &mut BufReader<File>, raw: &RawFileReader) -> Result
 /// - A zero bin takes the fudge of the next chunk at or after it, or of the last chunk past
 ///   the end.
 pub fn pad_profile(
-    profile: &sage_plus_raw::scan_data::Profile,
+    profile: &rawbridge_thermo::scan_data::Profile,
     coefficients: &[f64],
     scan: u32,
 ) -> Result<(Vec<f64>, Vec<f64>)> {
@@ -527,7 +527,7 @@ pub fn pad_profile(
     // sage-plus-raw's bin placement: one step up on the m/z axis of an ion-trap profile.
     let shift: i64 = if coefficients.is_empty() { 1 } else { 0 };
     let position = |q: i64, ci: usize| {
-        sage_plus_raw::scan_data::freq_to_mz(
+        rawbridge_thermo::scan_data::freq_to_mz(
             profile.first_value + q as f64 * profile.step,
             coefficients,
         ) + chunks[ci].fudge.unwrap_or(0.0) as f64
@@ -584,7 +584,7 @@ pub fn pad_profile(
 
 /// MS order from a scan event (pwiz `MSOrder`; only MS1..MS8 are readable).
 pub fn ms_order(event: &ScanEvent, scan: u32) -> Result<i32> {
-    use sage_plus_raw::MsPower as P;
+    use rawbridge_thermo::MsPower as P;
     Ok(match event.preamble.ms_power() {
         Some(P::Ms1) => 1,
         Some(P::Ms2) => 2,
@@ -604,7 +604,7 @@ pub fn ms_order(event: &ScanEvent, scan: u32) -> Result<i32> {
 
 /// Scan type from a scan event (pwiz `ScanType`).
 pub fn scan_type(event: &ScanEvent, scan: u32) -> Result<ScanType> {
-    use sage_plus_raw::ScanType as S;
+    use rawbridge_thermo::ScanType as S;
     Ok(match event.preamble.scan_type() {
         Some(S::Full) => ScanType::Full,
         Some(S::Zoom) => ScanType::Zoom,
@@ -702,7 +702,7 @@ pub struct ScanInfo<'a> {
 /// energy and the HCD reaction's as supplemental collision energy. ETciD (word 1 second) takes
 /// the same pwiz path. Any other shape is not a supplemental activation.
 pub fn supplemental_reaction(
-    reactions: &[sage_plus_raw::scan_event::Reaction],
+    reactions: &[rawbridge_thermo::scan_event::Reaction],
     ms_order: i32,
     electron_transfer: bool,
 ) -> Option<(u32, f64)> {
@@ -732,11 +732,11 @@ pub fn supplemental_reaction(
 /// supplemental reaction carrying the precursor m/z (as observed) it reports ETD, so both
 /// are accepted for EThcD. ETciD has no sage-plus-raw variant and must read ETD.
 pub fn qualified_activation_agrees(
-    mine: sage_plus_raw::Activation,
+    mine: rawbridge_thermo::Activation,
     supplemental: u32,
-    q: sage_plus_raw::Activation,
+    q: rawbridge_thermo::Activation,
 ) -> bool {
-    use sage_plus_raw::Activation as A;
+    use rawbridge_thermo::Activation as A;
     if supplemental == activation::HCD {
         mine == A::ETD && matches!(q, A::ETD | A::EThcD)
     } else if supplemental == activation::CID {
@@ -845,11 +845,11 @@ impl<'a> ScanInfo<'a> {
             let (activation_type, activation_token) = reaction_activation(r.unknown_long1, scan)?;
             // cross-check with sage-plus-raw's own activation evidence
             let mine = if activation_type == activation::ETD {
-                sage_plus_raw::Activation::ETD
+                rawbridge_thermo::Activation::ETD
             } else if activation_type == activation::HCD {
-                sage_plus_raw::Activation::HCD
+                rawbridge_thermo::Activation::HCD
             } else {
-                sage_plus_raw::Activation::CID
+                rawbridge_thermo::Activation::CID
             };
             if let Some(q) = self.event.qualified_activation(self.raw.raw.version)
                 && !qualified_activation_agrees(mine, self.supplemental_activation_type, q)
@@ -859,7 +859,7 @@ impl<'a> ScanInfo<'a> {
                     r.unknown_long1
                 )));
             }
-            if self.event.preamble.is_electron_transfer() && mine != sage_plus_raw::Activation::ETD
+            if self.event.preamble.is_electron_transfer() && mine != rawbridge_thermo::Activation::ETD
             {
                 return Err(Error::Unsupported(format!(
                     "[Reader_Thermo] scan {scan}: electron-transfer flag set but reaction word {} is not ETD",
@@ -924,7 +924,7 @@ impl<'a> ScanInfo<'a> {
 
     /// pwiz `trailerExtraValue(label)`: the value as text, empty when absent.
     pub fn trailer_string(&self, label: &str) -> Result<String> {
-        use sage_plus_raw::generic_data::GenericValue as V;
+        use rawbridge_thermo::generic_data::GenericValue as V;
         let Some(t) = &self.trailer else {
             return Ok(String::new());
         };
@@ -951,7 +951,7 @@ impl<'a> ScanInfo<'a> {
 
     /// pwiz `trailerExtraValueDouble(label)`: `None` where pwiz throws (absent or not numeric).
     pub fn trailer_double(&self, label: &str) -> Option<f64> {
-        use sage_plus_raw::generic_data::GenericValue as V;
+        use rawbridge_thermo::generic_data::GenericValue as V;
         let v = self.trailer.as_ref()?.0.get(label)?;
         match v {
             V::String(s) => s.trim().parse().ok(),
@@ -973,7 +973,7 @@ impl<'a> ScanInfo<'a> {
 
     /// pwiz `isProfileScan`.
     pub fn is_profile_scan(&self) -> bool {
-        self.event.preamble.scan_mode() == Some(sage_plus_raw::ScanMode::Profile)
+        self.event.preamble.scan_mode() == Some(rawbridge_thermo::ScanMode::Profile)
     }
 
     /// pwiz `isDependent` (preamble byte 10, observed 1 for every "d" filter token).
@@ -984,8 +984,8 @@ impl<'a> ScanInfo<'a> {
     /// pwiz `polarityType`.
     pub fn polarity_type(&self) -> PolarityType {
         match self.event.preamble.polarity() {
-            Some(sage_plus_raw::Polarity::Positive) => PolarityType::Positive,
-            Some(sage_plus_raw::Polarity::Negative) => PolarityType::Negative,
+            Some(rawbridge_thermo::Polarity::Positive) => PolarityType::Positive,
+            Some(rawbridge_thermo::Polarity::Negative) => PolarityType::Negative,
             // Unnamed codes are refused by `check_named_codes`.
             None | Some(_) => PolarityType::Unknown,
         }
@@ -993,7 +993,7 @@ impl<'a> ScanInfo<'a> {
 
     /// pwiz `ionizationType`.
     pub fn ionization_type(&self) -> IonizationType {
-        use sage_plus_raw::Ionization as I;
+        use rawbridge_thermo::Ionization as I;
         match self.event.preamble.ionization() {
             Some(I::EI) => IonizationType::EI,
             Some(I::CI) => IonizationType::CI,
@@ -1079,7 +1079,7 @@ impl<'a> ScanInfo<'a> {
         self.trailer.as_ref().is_some_and(|t| {
             matches!(
                 t.0.get("FAIMS Voltage On:"),
-                Some(sage_plus_raw::generic_data::GenericValue::Bool(true))
+                Some(rawbridge_thermo::generic_data::GenericValue::Bool(true))
             )
         })
     }
@@ -1122,7 +1122,7 @@ impl<'a> ScanInfo<'a> {
 /// variant sage-plus-raw names after 0.3.0 (its enums are `#[non_exhaustive]`): such a code
 /// has no verified mapping to pwiz's vendor API values, so it is never guessed.
 pub(crate) fn check_named_codes(event: &ScanEvent, scan: u32) -> Result<()> {
-    use sage_plus_raw::{Analyzer as A, Ionization as I, Polarity as P, ScanMode as M};
+    use rawbridge_thermo::{Analyzer as A, Ionization as I, Polarity as P, ScanMode as M};
     let p = &event.preamble;
     let byte = |i: usize| p.bytes.get(i).copied().unwrap_or(0);
     let unnamed = |what: &str, i: usize| {
@@ -1165,8 +1165,8 @@ pub(crate) fn check_named_codes(event: &ScanEvent, scan: u32) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sage_plus_raw::Activation as A;
-    use sage_plus_raw::scan_event::Reaction;
+    use rawbridge_thermo::Activation as A;
+    use rawbridge_thermo::scan_event::Reaction;
 
     fn reaction(mz: f64, energy: f64, word: u32) -> Reaction {
         Reaction {

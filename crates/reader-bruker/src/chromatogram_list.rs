@@ -8,7 +8,7 @@
 use crate::tims::{Backend, CompassData, tdf_err};
 use msc_io::ReaderConfig;
 use msc_model::*;
-use sage_plus_tdf::{MetadataDatabase, SqlValue};
+use rawbridge_bruker_tdf::{MetadataDatabase, SqlValue};
 use std::path::Path;
 use std::sync::Arc;
 

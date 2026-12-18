@@ -336,11 +336,11 @@ fn vendor_spectrum(list: &SpectrumListBruker, index: usize) -> Result<VendorSpec
 
 /// `Frames.Polarity`: `+`/`-` set the scan polarity; anything else (NULL, no column, other
 /// text, all `Polarity::Unknown` since sage-plus-tdf 0.3.0) writes none, as pwiz does.
-fn polarity(p: sage_plus_tdf::Polarity) -> Option<bool> {
+fn polarity(p: rawbridge_bruker_tdf::Polarity) -> Option<bool> {
     match p {
-        sage_plus_tdf::Polarity::Positive => Some(true),
-        sage_plus_tdf::Polarity::Negative => Some(false),
-        sage_plus_tdf::Polarity::Unknown => None,
+        rawbridge_bruker_tdf::Polarity::Positive => Some(true),
+        rawbridge_bruker_tdf::Polarity::Negative => Some(false),
+        rawbridge_bruker_tdf::Polarity::Unknown => None,
     }
 }
 

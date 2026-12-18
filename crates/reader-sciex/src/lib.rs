@@ -4,7 +4,7 @@
 //! SCIEX WIFF reader (owner: S4-sciex).
 //!
 //! A port of pwiz `Reader_ABI`, `SpectrumList_ABI` and `ChromatogramList_ABI` at ed8dc8a onto
-//! the open OpenReadout decoder (`openreadout-sciex`, MIT OR Apache-2.0). pwiz answers its
+//! the open decoder `sage-plus-sciex` (a fork of OpenReadout `openreadout-sciex`, MIT OR Apache-2.0). pwiz answers its
 //! vendor-API calls with the SCIEX WIFF SDK; [`wiff`] reconstructs those answers from the file's
 //! streams and from black-box comparison with msconvert output, for the acquisitions verified
 //! against oracle fixtures only: unscheduled, single-period, single-experiment, positive MRM
@@ -131,30 +131,6 @@ fn check_config(config: &ReaderConfig) -> Result<()> {
         ));
     }
     Ok(())
-}
-
-/// `encode_xml_datetime` of the acquisition's local clock, written with "Z" as the oracle does
-/// (both fixtures: SampleTable 0x46F04A2A -> 2007-09-18T21:59:06Z).
-fn start_time_stamp(secs: u32) -> String {
-    let secs = i64::from(secs);
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    // civil_from_days (Howard Hinnant)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!(
-        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
-        rem / 3600,
-        (rem % 3600) / 60,
-        rem % 60
-    )
 }
 
 /// SHA-1 of a source file whose pwiz name differs in case from the file on a case-sensitive
@@ -289,7 +265,7 @@ fn fill_in_metadata(
     sl.set_default_instrument_configuration(Some(ic));
 
     msd.run.id = msd.id.clone();
-    msd.run.start_time_stamp = start_time_stamp(sample.start_time);
+    msd.run.start_time_stamp = sample.start_time_stamp.clone();
     msd.run.spectrum_list_ptr = Some(Arc::new(sl));
     msd.run.chromatogram_list_ptr = Some(Arc::new(cl));
     Ok(())
@@ -317,13 +293,6 @@ mod tests {
             .read("x.wiff2", &[], 0, &ReaderConfig::default())
             .unwrap_err();
         assert!(matches!(e, Error::Unsupported(_)), "{e}");
-    }
-
-    #[test]
-    fn start_time_stamps() {
-        assert_eq!(start_time_stamp(0x46F0_4A2A), "2007-09-18T21:59:06Z");
-        assert_eq!(start_time_stamp(0x5C9E_072B), "2019-03-29T11:53:15Z");
-        assert_eq!(start_time_stamp(0), "1970-01-01T00:00:00Z");
     }
 
     #[test]

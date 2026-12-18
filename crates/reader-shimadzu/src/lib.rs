@@ -27,7 +27,18 @@
 
 pub mod chromatogram_list;
 pub mod detail;
-pub mod lcd;
+/// The `.lcd` decoder, now the rawbridge-shimadzu crate (it moved there from this file).
+pub mod lcd {
+    pub use rawbridge_shimadzu::lcd::*;
+
+    /// Map a decoder error onto the msconvert reader error of the same kind.
+    pub(crate) fn io_err(e: rawbridge_shimadzu::Error) -> msc_io::Error {
+        match e {
+            rawbridge_shimadzu::Error::Unsupported(m) => msc_io::Error::Unsupported(m),
+            rawbridge_shimadzu::Error::Malformed(m) => msc_io::Error::Malformed(m),
+        }
+    }
+}
 pub mod spectrum_list;
 
 mod vendor_centroiding;
@@ -86,7 +97,7 @@ impl Reader for ReaderShimadzu {
 /// pwiz `Reader_Shimadzu::read`.
 pub fn read_lcd(filename: &str, config: &ReaderConfig) -> IoResult<MSData> {
     // instantiate RawFile, share ownership with SpectrumList_Shimadzu
-    let data_reader = Arc::new(LcdFile::open(Path::new(filename))?);
+    let data_reader = Arc::new(LcdFile::open(Path::new(filename)).map_err(lcd::io_err)?);
 
     // workaround for Shimadzu 8060RX SRM chromatogram bug: pwiz reopens the file with
     // srmAsSpectra. 8060RX files are triple-quadrupole data, which LcdFile::open refuses.

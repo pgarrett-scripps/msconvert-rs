@@ -1,7 +1,7 @@
 // Consumer-side reconstruction of the pwiz `WiffFile` vendor-API answers on top of the open
-// OpenReadout `openreadout-sciex` 0.4.0 decoder (https://github.com/openreadout/openreadout,
-// MIT OR Apache-2.0, used as a crates.io dependency). The stream layouts come from that crate's
-// `layout` module and `openreadout-core`'s compound-file reader; how pwiz's vendor API turns them
+// `sage-plus-sciex` decoder (a fork of OpenReadout `openreadout-sciex`, MIT OR Apache-2.0). The
+// stream layouts come from that crate's `layout` module and its compound-file reader; the MRM
+// transitions (with each one's dwell time) and every sample's start come from its dataset; how pwiz's vendor API turns them
 // into targets, chromatograms and spectra is reconstructed from black-box comparison with
 // msconvert 3.0.26121 output. Every rule below cites the fixture it was observed on; see
 // docs/differences/reader-sciex.md. No vendor library was used, linked or consulted.
@@ -12,14 +12,16 @@
 
 use crate::detail::InstrumentModel;
 use msc_io::{Error, Result};
-use openreadout_core::bytes::{le_u16, le_u32};
-use openreadout_core::cfb::Cfb;
-use openreadout_sciex::layout::{
+use rawbridge_sciex::SciexDataset;
+use rawbridge_sciex::layout::{
     IndexRecord, MassRange, SAMPLE_BLOCK_HEADER, SAMPLE_BLOCK_MAGIC, SCAN_FILE_HEADER,
     SCAN_TYPE_MRM, STREAM_PREAMBLE, expand_zero_runs, index_trailing, parse_device_channels,
-    parse_device_data, parse_experiment_header, parse_index, parse_mass_ranges, sample_strings,
-    utf16_runs,
+    parse_device_data, parse_experiment_header, parse_index, sample_strings, utf16_runs,
 };
+use rawbridge_core::bytes::{le_u16, le_u32};
+use rawbridge_core::cfb::Cfb;
+use rawbridge_core::reader::Dataset;
+use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -36,7 +38,7 @@ fn malformed(what: impl Into<String>) -> Error {
     Error::Malformed(format!("[Reader_ABI] {}", what.into()))
 }
 
-fn decoder_err(e: openreadout_core::Error) -> Error {
+fn decoder_err(e: rawbridge_core::Error) -> Error {
     Error::Malformed(format!("[Reader_ABI] {e}"))
 }
 
@@ -87,8 +89,8 @@ pub(crate) struct Sample {
     pub number: u32,
     pub name: String,
     pub index: Vec<IndexRecord>,
-    /// Acquisition start: local clock as seconds since 1970 (SampleTable).
-    pub start_time: u32,
+    /// Acquisition start as pwiz writes it: the local clock marked `Z`.
+    pub start_time_stamp: String,
     pub adc: Vec<AdcTrace>,
     scan_base: u64,
     rows: OnceLock<std::result::Result<Vec<Vec<f32>>, String>>,
@@ -264,18 +266,14 @@ impl WiffFile {
             ));
         }
         let expected = header.range_count as usize;
-        let (layout, ranges) = match read_stream(
-            &cfb,
-            &mut f,
-            path,
-            &format!("{dir}/MassRangeEx/MassRangeEx"),
-        ) {
-            Some(b) => (Layout::MassRangeEx, parse_mass_ranges(&b, expected)),
-            None => match read_stream(&cfb, &mut f, path, &format!("{dir}/MassRange/MassRange")) {
-                Some(b) => (Layout::MassRange, parse_mass_ranges(&b, expected)),
-                None => return Err(malformed("experiment 1 has no MassRange stream")),
-            },
+        let layout = if has_entry(&cfb, &format!("{dir}/MassRangeEx/MassRangeEx")) {
+            Layout::MassRangeEx
+        } else if has_entry(&cfb, &format!("{dir}/MassRange/MassRange")) {
+            Layout::MassRange
+        } else {
+            return Err(malformed("experiment 1 has no MassRange stream"));
         };
+        let (ranges, starts) = decoder_view(path)?;
         if ranges.len() != expected || expected == 0 {
             return Err(malformed(format!(
                 "experiment 1: {} of {expected} transitions parsed",
@@ -297,8 +295,12 @@ impl WiffFile {
                 "no SampleSubtree/Sample1 storage: not a WIFF data file",
             ));
         }
-        let table = read_stream(&cfb, &mut f, path, "SampleSubtree/SampleTable")
-            .ok_or_else(|| malformed("no SampleTable"))?;
+        if starts.len() != sample_count {
+            return Err(malformed(format!(
+                "the decoder reports {} samples, the file holds {sample_count}",
+                starts.len()
+            )));
+        }
         let mut samples = Vec::with_capacity(sample_count);
         let mut instrument: Option<(String, String)> = None;
         for n in 1..=sample_count as u32 {
@@ -352,13 +354,13 @@ impl WiffFile {
                 }
                 Some(_) => {}
             }
-            let start_time = sample_table_time(&table, n, sample_count)?;
+            let start_time_stamp = start_time_stamp(starts[n as usize - 1].as_deref(), n)?;
             let adc = read_adc(&cfb, &mut f, path, &sdir)?;
             samples.push(Sample {
                 number: n,
                 name,
                 index,
-                start_time,
+                start_time_stamp,
                 adc,
                 scan_base: 0,
                 rows: OnceLock::new(),
@@ -463,10 +465,12 @@ impl WiffFile {
     }
 }
 
-/// The pwiz `Target` of one method record. The record's fourth value is reported as the start
-/// and end time with dwell time -1 in the `MassRange` layout (pwiz-sciex-enolase-srm: "start=100
-/// end=100", MS_dwell_time -0.001) and as the dwell time in ms with no start or end in the
-/// unscheduled `MassRangeEx` layout (pwiz-sciex-pressuretrace-srm: MS_dwell_time 0.02).
+/// The pwiz `Target` of one method record. The decoder reads the record's fourth value as the
+/// dwell time (ms) in both layouts of an unscheduled MRM experiment (its `dwell_ms` parameter).
+/// pwiz reports it as the dwell time in the `MassRangeEx` layout (pwiz-sciex-pressuretrace-srm:
+/// MS_dwell_time 0.02), but in the `MassRange` layout as the target's start and end time with
+/// dwell time -1 (pwiz-sciex-enolase-srm: "start=100 end=100", MS_dwell_time -0.001), which the
+/// cycle time shows is a pwiz mislabel; it is reproduced here.
 fn target(layout: Layout, r: &MassRange) -> Result<Target> {
     let ce = r.parameter("CE").ok_or_else(|| {
         unsupported(format!(
@@ -474,9 +478,14 @@ fn target(layout: Layout, r: &MassRange) -> Result<Target> {
             r.first_mz, r.second_mz
         ))
     })?;
-    let v4 = f64::from(r.expected_rt_min);
+    let v4 = r.parameter("dwell_ms").map(f64::from).ok_or_else(|| {
+        unsupported(format!(
+            "transition {}/{} has no dwell time (a scheduled transition?)",
+            r.first_mz, r.second_mz
+        ))
+    })?;
     if !v4.is_finite() {
-        return Err(malformed("non-finite transition time or dwell value"));
+        return Err(malformed("non-finite transition dwell value"));
     }
     let q1 = decimal(r.first_mz);
     let q3 = decimal(r.second_mz);
@@ -510,26 +519,69 @@ fn target(layout: Layout, r: &MassRange) -> Result<Target> {
     })
 }
 
-/// The acquisition start of sample `n` from `SampleTable`: after the preamble and a u16 sample
-/// count at 0x2A, 30-byte records from 0x30, each a u16 sample number and the start (u32, local
-/// clock as seconds since 1970) at +0x0E. Observed on both fixtures (all ten samples of
-/// pwiz-sciex-enolase-srm).
-fn sample_table_time(table: &[u8], n: u32, count: usize) -> Result<u32> {
-    const FIRST: usize = 0x30;
-    const RECORD: usize = 30;
-    if le_u16(table, 0x2A).map(usize::from) != Some(count) {
-        return Err(unsupported(format!(
-            "SampleTable lists {:?} samples, the file holds {count}",
-            le_u16(table, 0x2A)
-        )));
+/// The decoder's transitions of experiment 1 and each sample's start (`SciexDataset` keeps
+/// them private; its `vendor_metadata` reports them).
+fn decoder_view(path: &Path) -> Result<(Vec<MassRange>, Vec<Option<String>>)> {
+    let ds = SciexDataset::open(path).map_err(decoder_err)?;
+    let meta = ds.vendor_metadata().map_err(decoder_err)?;
+    let ranges = meta["experiments"]
+        .get(0)
+        .and_then(|e| e["mass_ranges"].as_array())
+        .and_then(|a| a.iter().map(mass_range).collect::<Option<Vec<_>>>())
+        .ok_or_else(|| malformed("the decoder reports no readable transitions for experiment 1"))?;
+    let starts = meta["samples"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|s| s["started_at"].as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok((ranges, starts))
+}
+
+fn mass_range(v: &Value) -> Option<MassRange> {
+    let f = |k: &str| v[k].as_f64().map(|x| x as f32);
+    Some(MassRange {
+        first_mz: f("first_mz")?,
+        second_mz: f("second_mz")?,
+        expected_rt_min: f("expected_rt_min").unwrap_or(f32::NAN),
+        name: v["name"].as_str()?.to_string(),
+        parameters: v["parameters"]
+            .as_object()?
+            .iter()
+            .map(|(k, x)| Some((k.clone(), x.as_f64()? as f32)))
+            .collect::<Option<_>>()?,
+    })
+}
+
+/// `encode_xml_datetime` of sample `n`'s acquisition start: pwiz writes the local clock with
+/// "Z" (both fixtures: 2007-09-18T21:59:06Z). The decoder reports the local clock with the
+/// computer's UTC offset when it can infer one (`2007-09-18T21:59:06.000-07:00`); the offset
+/// is dropped.
+fn start_time_stamp(started_at: Option<&str>, n: u32) -> Result<String> {
+    let s = started_at
+        .ok_or_else(|| unsupported(format!("sample {n}: the decoder reports no start time")))?;
+    let clock = s.get(..19).filter(|c| {
+        let b = c.as_bytes();
+        b.iter().enumerate().all(|(i, &ch)| match i {
+            4 | 7 => ch == b'-',
+            10 => ch == b'T',
+            13 | 16 => ch == b':',
+            _ => ch.is_ascii_digit(),
+        })
+    });
+    // SampleTable holds whole seconds, so the decoder's fraction is always `.000`.
+    let rest = s.get(19..).unwrap_or("");
+    let rest = rest.strip_prefix(".000").unwrap_or(rest);
+    let zone_ok = rest.is_empty()
+        || (rest.len() == 6
+            && matches!(rest.as_bytes()[0], b'+' | b'-')
+            && rest.as_bytes()[3] == b':');
+    match clock {
+        Some(c) if zone_ok => Ok(format!("{c}Z")),
+        _ => Err(malformed(format!("sample {n}: start time {s:?}"))),
     }
-    let at = FIRST + (n as usize - 1) * RECORD;
-    if le_u16(table, at) != u16::try_from(n).ok() {
-        return Err(unsupported(format!(
-            "SampleTable record {n} does not name sample {n}"
-        )));
-    }
-    le_u32(table, at + 0x0E).ok_or_else(|| malformed(format!("SampleTable record {n} is cut off")))
 }
 
 /// LC device channels of a sample (`Devices/Device_K/{Channel,DevData}`), in device then channel
@@ -623,9 +675,9 @@ mod tests {
         let r = MassRange {
             first_mz: 643.86,
             second_mz: 561.37,
-            expected_rt_min: 100.0,
+            expected_rt_min: f32::NAN,
             name: String::new(),
-            parameters: vec![("CE".into(), 30.0)],
+            parameters: vec![("CE".into(), 30.0), ("dwell_ms".into(), 100.0)],
         };
         let t = target(Layout::MassRange, &r).unwrap();
         assert_eq!(t.compound_id, "643.9 / 561.4");
@@ -634,5 +686,24 @@ mod tests {
             (100.0, 100.0, -1.0)
         );
         assert!(target(Layout::MassRangeEx, &r).is_err());
+    }
+
+    #[test]
+    fn start_time_stamp_drops_the_offset() {
+        assert_eq!(
+            start_time_stamp(Some("2007-09-18T21:59:06.000-07:00"), 1).unwrap(),
+            "2007-09-18T21:59:06Z"
+        );
+        assert_eq!(
+            start_time_stamp(Some("2007-09-18T21:59:06-07:00"), 1).unwrap(),
+            "2007-09-18T21:59:06Z"
+        );
+        assert!(start_time_stamp(Some("2007-09-18T21:59:06.500-07:00"), 1).is_err());
+        assert_eq!(
+            start_time_stamp(Some("2019-03-29T11:53:15"), 1).unwrap(),
+            "2019-03-29T11:53:15Z"
+        );
+        assert!(start_time_stamp(None, 1).is_err());
+        assert!(start_time_stamp(Some("2019-03-29"), 1).is_err());
     }
 }

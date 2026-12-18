@@ -59,7 +59,9 @@ impl ChromatogramListShimadzu {
     /// pwiz `createIndex`.
     fn create_index(&mut self) -> msc_io::Result<()> {
         // support file-level TIC for all file types
-        self.rawfile.tic(self.global_chromatograms_are_ms1_only)?;
+        self.rawfile
+            .tic(self.global_chromatograms_are_ms1_only)
+            .map_err(crate::lcd::io_err)?;
         let index = self.index.len();
         self.id_map.insert("TIC".into(), index);
         self.index.push(IndexEntry {
