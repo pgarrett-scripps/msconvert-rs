@@ -1940,6 +1940,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "rawbridge"
+version = "0.1.0"
+dependencies = [
+ "cfb",
+ "msc-hdf5fmt",
+ "msc-io",
+ "msc-mgf",
+ "msc-model",
+ "msc-mzml",
+ "msc-reader-agilent",
+ "msc-reader-bruker",
+ "msc-reader-bruker-baf",
+ "msc-reader-sciex",
+ "msc-reader-shimadzu",
+ "msc-reader-thermo",
+ "msc-reader-waters",
+ "rawbridge-bruker",
+ "rawbridge-thermo",
+ "rayon",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "rawbridge-agilent"
 version = "0.1.0"
 dependencies = [

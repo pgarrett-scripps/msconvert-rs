@@ -35,9 +35,16 @@ members = [
     "crates/rawbridge-sciex",
     "crates/rawbridge-agilent",
     "crates/rawbridge-shimadzu",
+    # The umbrella spectra API (docs/rawbridge/PHASE3.md).
+    "crates/rawbridge",
 ]
 # Standalone cargo-fuzz projects inside reader crates.
-exclude = ["crates/rawbridge-thermo/fuzz", "crates/rawbridge-bruker-tdf/fuzz"]
+exclude = [
+    "crates/rawbridge-thermo/fuzz",
+    "crates/rawbridge-bruker-tdf/fuzz",
+    # Checks rawbridge against the crates.io readers sage-plus pins; keeps them out of the lockfile.
+    "crates/rawbridge/compare-sage-plus",
+]
 resolver = "2"
 
 [workspace.package]

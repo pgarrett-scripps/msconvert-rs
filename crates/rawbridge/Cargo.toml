@@ -1,0 +1,71 @@
+[package]
+name = "rawbridge"
+description = "rawbridge: open every mass-spec instrument file without vendor software, licences or Windows. One spectra API over the rawbridge readers."
+publish = false
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Lean default: the formats a search engine reads today. Thermo and timsTOF frames come straight
+# from the reader crates; everything else goes through msconvert-rs's parity-tested adapters.
+default = ["thermo", "bruker", "mzml", "mgf"]
+# Thermo .raw, read directly through rawbridge-thermo (no msconvert model).
+thermo = ["dep:rawbridge-thermo"]
+# Bruker timsTOF frames (TDF/TSF) through rawbridge-bruker-tdf only: the frame-level API, no
+# spectra view. Lean.
+bruker-frames = ["dep:rawbridge-bruker"]
+# Bruker .d: the frame-level API plus the spectra view (TDF, TSF, BAF) via the msconvert adapters.
+bruker = ["bruker-frames", "msc", "dep:msc-reader-bruker", "dep:msc-reader-bruker-baf"]
+waters = ["msc", "dep:msc-reader-waters"]
+sciex = ["msc", "dep:msc-reader-sciex"]
+agilent = ["msc", "dep:msc-reader-agilent"]
+shimadzu = ["msc", "dep:msc-reader-shimadzu"]
+mzml = ["msc", "dep:msc-mzml"]
+mgf = ["msc", "dep:msc-mgf"]
+# mzMLb links the HDF5 C library (built from source); opt in.
+mzmlb = ["msc", "dep:msc-hdf5fmt"]
+# Every format.
+all-formats = ["thermo", "bruker", "waters", "sciex", "agilent", "shimadzu", "mzml", "mgf", "mzmlb"]
+# Run::par_spectra.
+rayon = ["dep:rayon"]
+# Internal: the msconvert-rs SpectrumList layer (msc-io, msc-model). Enabled by the features above.
+msc = ["dep:msc-io", "dep:msc-model"]
+
+[dependencies]
+serde = { workspace = true }
+thiserror = "2"
+# OLE compound-file directory, to tell SCIEX WIFF from Shimadzu LCD by content.
+cfb = "0.16"
+rayon = { version = "1.10", optional = true }
+rawbridge-thermo = { path = "../rawbridge-thermo", optional = true }
+rawbridge-bruker = { path = "../rawbridge-bruker", optional = true, default-features = false, features = ["tdf"] }
+msc-io = { path = "../io", optional = true }
+msc-model = { path = "../model", optional = true }
+msc-reader-bruker = { path = "../reader-bruker", optional = true }
+msc-reader-bruker-baf = { path = "../reader-bruker-baf", optional = true }
+msc-reader-waters = { path = "../reader-waters", optional = true }
+msc-reader-sciex = { path = "../reader-sciex", optional = true }
+msc-reader-agilent = { path = "../reader-agilent", optional = true }
+msc-reader-shimadzu = { path = "../reader-shimadzu", optional = true }
+msc-mzml = { path = "../mzml", optional = true }
+msc-mgf = { path = "../mgf", optional = true }
+msc-hdf5fmt = { path = "../hdf5fmt", optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+# The msconvert conversion the equality tests compare against.
+msc-io = { path = "../io" }
+msc-model = { path = "../model" }
+msc-reader-thermo = { path = "../reader-thermo" }
+rayon = "1.10"
+
+[[example]]
+name = "par"
+required-features = ["rayon"]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

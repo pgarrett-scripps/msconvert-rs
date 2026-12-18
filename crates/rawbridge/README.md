@@ -1,0 +1,164 @@
+# rawbridge
+
+Open every mass-spec instrument file without vendor software, licences or Windows.
+
+`rawbridge` is the spectra API over the rawbridge reader crates: one call opens a Thermo, Bruker,
+Waters, SCIEX, Agilent or Shimadzu acquisition, or an mzML, mzMLb or MGF file, and hands back
+spectra a search engine can use. Its first consumer is sage-plus.
+
+rawbridge is not affiliated with or endorsed by Thermo Fisher Scientific, Bruker, Waters, SCIEX,
+Agilent or Shimadzu. Product names are trademarks of their owners and are used only to say which
+files are read.
+
+## API
+
+```rust
+pub fn open(path: impl AsRef<Path>) -> Result<Run>;
+pub fn open_with(path: impl AsRef<Path>, settings: &Settings) -> Result<Run>;
+pub fn detect(path: impl AsRef<Path>) -> Result<Format>;
+
+impl Run {                                        // Run: Send + Sync
+    pub fn format(&self) -> Format;
+    pub fn path(&self) -> &Path;
+    pub fn len(&self) -> usize;
+    pub fn is_empty(&self) -> bool;
+    pub fn get(&self, index: usize) -> Result<Spectrum>;
+    pub fn get_metadata(&self, index: usize) -> Result<Spectrum>;   // no peaks decoded
+    pub fn spectra(&self) -> impl Iterator<Item = Result<Spectrum>> + '_;
+    #[cfg(feature = "rayon")]
+    pub fn par_spectra(&self) -> impl IndexedParallelIterator<Item = Result<Spectrum>> + '_;
+    pub fn settings_used(&self) -> &Settings;
+    pub fn read_report(&self) -> ReadReport;
+    #[cfg(feature = "bruker-frames")]
+    pub fn tdf(&self) -> Result<&bruker::TdfReader>;                 // timsTOF frames
+}
+
+#[cfg(feature = "bruker-frames")]
+pub mod bruker { pub use rawbridge_bruker::tdf::*; pub fn open_tdf(path) -> Result<TdfReader>; }
+```
+
+Every call takes `&self`: share one `Run` across threads (`Arc<Run>` or scoped threads, or
+`par_spectra`). Nothing loads a whole file; `spectra()` holds one spectrum at a time.
+
+`Spectrum` (all public fields):
+
+| Field | Type | Notes |
+|---|---|---|
+| `index`, `native_id` | `usize`, `String` | native id as msconvert writes it |
+| `ms_level` | `u8` | |
+| `rt` | `f64` | retention time in **seconds** (`rt_minutes()` for minutes) |
+| `polarity` | `Polarity` | `Positive`, `Negative`, `Unknown` |
+| `centroided` | `bool` | false for profile data |
+| `mz`, `intensity` | `Vec<f64>`, `Vec<f32>` | |
+| `ion_mobility` | `Option<IonMobilityArray>` | per-peak values with their unit: 1/K0 in V·s/cm², or drift time in ms |
+| `scan_ion_mobility` | `Option<IonMobility>` | the scan's own mobility (one IMS scan) |
+| `faims_cv`, `injection_time_ms`, `tic`, `base_peak_mz`, `base_peak_intensity` | `Option<f64>` | FAIMS CV in volts, injection time in ms |
+| `scan_window`, `filter_string` | `Option<(f64, f64)>`, `Option<String>` | Thermo filter string when present |
+| `precursors` | `Vec<Precursor>` | selected m/z, isolation target and lower/upper offsets, charge, intensity, ion mobility, activation (`Vec<Dissociation>`), collision energy (NCE flag), precursor scan id |
+| `metadata_only` | `bool` | peaks deliberately not decoded (`get_metadata`, Thermo `decode_ms1 = false`) |
+
+Errors are one `thiserror` enum, `Error`, that fails closed and names the path: `Io`,
+`UnknownFormat`, `FeatureDisabled` (names the cargo feature to enable), `Unsupported`, `Reader`,
+`Spectrum`, `IndexOutOfRange`. A spectrum that fails to decode is an `Err` item; the stream goes on.
+
+`ReadReport` (serde): spectra in the run, read, metadata-only, by MS level, failed with each
+failure kind and count, dropped peaks, MSn without a precursor m/z, and notes on how the file was
+read.
+
+## Format detection
+
+From content, not the extension:
+
+| Content | Format |
+|---|---|
+| file starting `01 A1` + `Finnigan` (UTF-16) | Thermo `.raw` |
+| directory with `_FUNC*.DAT` | Waters `.raw` |
+| directory with `AcqData/` | Agilent `.d` |
+| directory with `analysis.tdf` / `analysis.tsf` / `analysis.baf` (or the file itself) | Bruker TDF / TSF / BAF |
+| OLE compound file with `SampleSubtree`/`SampleTable` | SCIEX `.wiff` |
+| OLE compound file with `GUMM_Information` or `* Raw Data` storages | Shimadzu `.lcd` |
+| HDF5 signature | mzMLb |
+| `<mzML` / `<indexedmzML` in the first 64 KiB | mzML |
+| a `BEGIN IONS` line | MGF |
+| `.wiff2` extension (no fixed signature) | SCIEX WIFF2 (recognised, refused as unsupported, as msconvert-rs does) |
+
+## Features
+
+| Feature | Default | Reads | Pulls in |
+|---|---|---|---|
+| `thermo` | yes | Thermo `.raw`, directly | rawbridge-thermo |
+| `bruker` | yes | Bruker `.d` spectra (TDF, TSF, BAF) + timsTOF frames | `bruker-frames` + msconvert-rs Bruker adapters |
+| `bruker-frames` | via `bruker` | timsTOF frames only (`Run::tdf`, `bruker::open_tdf`) | rawbridge-bruker (TDF) |
+| `mzml` | yes | mzML | msconvert-rs mzML reader |
+| `mgf` | yes | MGF | msconvert-rs MGF reader |
+| `waters`, `sciex`, `agilent`, `shimadzu` | no | that vendor | msconvert-rs adapter + rawbridge-<vendor> |
+| `mzmlb` | no | mzMLb | HDF5 C library, built from source |
+| `rayon` | no | `Run::par_spectra` | rayon |
+| `all-formats` | no | everything above | |
+
+`default-features = false, features = ["thermo", "bruker-frames"]` is the leanest build: the two
+reader crates and nothing from msconvert-rs. Any adapter-backed feature brings msconvert-rs's
+in-memory model (`msc-model`, `msc-cv`, the PSI-MS term table); no writer, filter chain or CLI is
+linked except mzML/MGF reader crates that share a crate with their writer.
+
+## Settings
+
+One serde struct per vendor, in `Settings` (`#[serde(default, deny_unknown_fields)]`, so a config
+names only what it changes). `Run::settings_used()` returns the whole struct as applied; only the
+detected vendor's section matters (`Format::vendor()`).
+
+| Section | Field | Default | Why this default |
+|---|---|---|---|
+| `thermo` | `centroid` | `true` | sage-plus reads with `include_profile = false`: profile scans give the instrument's stored centroids. `false` returns profile points, as msconvert writes without `peakPicking vendor`. |
+| `thermo` | `decode_ms1` | `true` | sage-plus sets it from `requires_ms1`; `false` returns MS1 as metadata only (dated, no peaks), as sage-plus does for MS2-only searches. |
+| `bruker` | `combine_ion_mobility_spectra` | `true` | spectra view only: one spectrum per frame / PASEF precursor with a 1/K0 array (msconvert `--combineIonMobilitySpectra`). Frames are never affected. |
+| `bruker` | `pass_entire_dia_pasef_frame` | `false` | msconvert's default. |
+| `waters` | `combine_ion_mobility_spectra`, `ignore_calibration_scans` | `false`, `false` | msconvert's defaults. |
+| `sciex` | `sim_as_spectra`, `srm_as_spectra`, `ignore_zero_intensity_points` | `false` ×3 | msconvert's defaults. |
+| `agilent` | `sim_as_spectra`, `srm_as_spectra`, `combine_ion_mobility_spectra` | `false` ×3 | msconvert's defaults. |
+| `shimadzu` | `srm_as_spectra` | `false` | msconvert's default. |
+
+Thermo returns the reader's precursor as is: `selected_mz` is the selected (monoisotopic) m/z,
+else the isolation target. sage-plus's plausibility filter (50 to 20,000 m/z) and its MS3
+reporter-ion rule stay in sage-plus.
+
+## Layering
+
+- **Thermo**: directly on rawbridge-thermo, the reader sage-plus-raw became. This is sage-plus's
+  hot path, and reading the same records sage-plus reads today makes the switch an identity: the
+  `compare-sage-plus` check finds no difference. File structure is parsed once; each thread
+  borrows its own file handle from a pool, so reads run in parallel without a lock around
+  decoding.
+- **timsTOF**: frames directly from rawbridge-bruker-tdf (`Run::tdf`, `rawbridge::bruker`), the
+  reader sage-plus-tdf became, re-exported whole. sage-plus keeps its own `BrukerProcessingConfig`
+  processing (DDA-PASEF MS2 merged per precursor, diaPASEF window splitting, MS1 centroiding,
+  calibrated vs linear 1/K0, dnoise) on top of these frames: that processing is search-engine
+  policy, it is not what msconvert does, and moving it would change sage-plus's output for no
+  gain. The simple spectra view of a `.d` (`Run::get`) is msconvert's: per frame / per precursor
+  with `combine_ion_mobility_spectra`, else per TIMS scan.
+- **Everything else** (Waters, SCIEX, Agilent, Shimadzu, Bruker BAF/TSF, mzML, mzMLb, MGF, and
+  the Bruker spectra view): msconvert-rs's `SpectrumList` adapters, which are parity-tested against
+  ProteoWizard (tier A on the vendor corpus). The adapter builds each spectrum on request through
+  `&self`; rawbridge only reads the PSI-MS terms off it. The per-vendor conversion logic exists
+  once, in the adapter, so the API's values are msconvert's by construction. Rebuilding those
+  conversions on the bare reader crates would duplicate thousands of lines of pwiz-derived logic
+  (multi-precursor chains, SIM/SRM handling, lock-mass, drift bins) for no gain in correctness.
+
+## Tests
+
+- `tests/equality.rs`: for one or more fixtures per vendor, msconvert-rs converts the file to mzML
+  and every spectrum rawbridge reads from the vendor file must equal the one it reads from that
+  mzML: native id, MS level, RT, m/z, intensity and precursors, at tier A's relative tolerance
+  (1e-6). Also MGF round trip, detection by content, typed errors, the read report, parallel ==
+  sequential, and timsTOF frame access. Fixtures: the pwiz vendor-reader test data under
+  `~/.cache/msconvert-rs`; a missing fixture is skipped with a message.
+- `compare-sage-plus/` (standalone crate, outside the workspace): reads Thermo files and timsTOF
+  `.d` directories with both rawbridge and the crates.io readers sage-plus pins
+  (sage-plus-raw 0.3.0, sage-plus-tdf 0.3.0) and compares every field sage-plus uses, bit for bit.
+
+## Examples
+
+```sh
+cargo run -p rawbridge --example stream -- sample.raw
+cargo run -p rawbridge --features rayon --example par -- sample.d
+```
