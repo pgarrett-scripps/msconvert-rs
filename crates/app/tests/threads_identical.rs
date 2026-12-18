@@ -27,37 +27,33 @@ enum Out {
     Hdf5(PathBuf),
 }
 
-/// Runs msconvert on `input` with `args` and `--threads threads`; returns the scratch directory
-/// (deleted on drop) and every output, sorted by name.
-fn convert(
-    input: &Path,
-    args: &[&str],
-    threads: usize,
-    tag: &str,
-) -> (Scratch, Vec<(String, Out)>) {
-    let scratch = Scratch(std::env::temp_dir().join(format!(
-        "msc-threads-{}-{tag}-{threads}",
-        std::process::id()
-    )));
-    let _ = std::fs::remove_dir_all(&scratch.0);
-    std::fs::create_dir_all(scratch.0.join("in")).unwrap();
-    std::fs::create_dir_all(scratch.0.join("out")).unwrap();
+/// Runs msconvert on `input` with `args` and `--threads threads` in `dir` (the same directory
+/// for every thread count, since the output records the input location), then moves the output
+/// to `dir/out-<threads>`. Returns every output, sorted by name.
+fn convert(dir: &Path, input: &Path, args: &[&str], threads: usize) -> Vec<(String, Out)> {
+    std::fs::create_dir_all(dir.join("in")).unwrap();
+    let _ = std::fs::remove_dir_all(dir.join("out"));
+    std::fs::create_dir_all(dir.join("out")).unwrap();
     let name = input.file_name().unwrap();
-    std::fs::copy(input, scratch.0.join("in").join(name)).unwrap();
+    std::fs::copy(input, dir.join("in").join(name)).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_msconvert"))
         .arg(format!("in/{}", name.to_string_lossy()))
         .args(["-o", "out"])
         .args(args)
         .args(["--threads", &threads.to_string()])
-        .current_dir(&scratch.0)
+        .current_dir(dir)
         .output()
         .unwrap();
     assert!(
         output.status.success(),
-        "{tag} --threads {threads}: {}",
+        "{} {args:?} --threads {threads}: {}",
+        input.display(),
         String::from_utf8_lossy(&output.stderr)
     );
-    let mut files: Vec<(String, Out)> = std::fs::read_dir(scratch.0.join("out"))
+    let kept = dir.join(format!("out-{threads}"));
+    let _ = std::fs::remove_dir_all(&kept);
+    std::fs::rename(dir.join("out"), &kept).unwrap();
+    let mut files: Vec<(String, Out)> = std::fs::read_dir(&kept)
         .unwrap()
         .map(|e| {
             let e = e.unwrap();
@@ -71,7 +67,39 @@ fn convert(
         })
         .collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    (scratch, files)
+    files
+}
+
+/// `msconvert` of an HDF5 output back to mzML, from `<scratch>/h5/<name>` so that both
+/// sides record the same source location.
+fn roundtrip(p: &Path) -> Vec<u8> {
+    let dir = p.parent().unwrap().parent().unwrap();
+    let name = p.file_name().unwrap().to_string_lossy().into_owned();
+    let _ = std::fs::remove_dir_all(dir.join("h5"));
+    let _ = std::fs::remove_dir_all(dir.join("rt"));
+    std::fs::create_dir_all(dir.join("h5")).unwrap();
+    std::fs::copy(p, dir.join("h5").join(&name)).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_msconvert"))
+        .arg(format!("h5/{name}"))
+        .args(["-o", "rt", "--threads", "1"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "reading back {}: {}",
+        p.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let out = std::fs::read_dir(dir.join("rt"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let bytes = std::fs::read(out.path()).unwrap();
+    let _ = std::fs::remove_dir_all(dir.join("h5"));
+    let _ = std::fs::remove_dir_all(dir.join("rt"));
+    bytes
 }
 
 /// Whether two outputs match: bytes equal, or HDF5 files equal under msc-diff strict.
@@ -85,13 +113,9 @@ fn same(a: &Out, b: &Out) -> bool {
                 (Ok(a), Ok(b)) => !diff_msdata(&a, &b, &DiffConfig::strict())
                     .unwrap()
                     .is_different(),
-                // this build reads no HDF5 (no libhdf5 at run time): the write succeeded,
-                // nothing more to compare
-                (Err(e), Err(_)) => {
-                    eprintln!("skipping HDF5 compare of {}: {e}", x.display());
-                    true
-                }
-                _ => false,
+                // msc-diff reads no HDF5 here; HDF5 bytes are not stable run to run, so
+                // compare msconvert's own mzML conversion of each, made from one path
+                _ => roundtrip(x) == roundtrip(y),
             }
         }
         _ => false,
@@ -160,11 +184,13 @@ fn threads_do_not_change_output() {
     for (n, (input, args)) in runs.iter().enumerate() {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let path = data.join("inputs").join(input);
-        let tag = format!("{n}");
-        let (_s1, one) = convert(&path, &args, 1, &tag);
+        let scratch =
+            Scratch(std::env::temp_dir().join(format!("msc-threads-{}-{n}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&scratch.0);
+        let one = convert(&scratch.0, &path, &args, 1);
         assert!(!one.is_empty(), "{input} {args:?}: no output");
         for threads in [2, 8] {
-            let (_sn, many) = convert(&path, &args, threads, &tag);
+            let many = convert(&scratch.0, &path, &args, threads);
             let names = |v: &[(String, Out)]| v.iter().map(|f| f.0.clone()).collect::<Vec<_>>();
             if names(&many) != names(&one) || one.iter().zip(&many).any(|(x, y)| !same(&x.1, &y.1))
             {
