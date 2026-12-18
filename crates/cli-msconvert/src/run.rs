@@ -28,6 +28,8 @@ pub struct Console {
     out: Box<dyn Write + Send>,
     err: Box<dyn Write + Send>,
     status_to_stderr: bool,
+    /// Copy of everything written to stderr (`--report` warnings; not in pwiz).
+    err_tap: Option<SharedBuffer>,
 }
 
 impl Console {
@@ -37,6 +39,7 @@ impl Console {
             out: Box::new(io::stdout()),
             err: Box::new(io::stderr()),
             status_to_stderr,
+            err_tap: None,
         }
     }
 
@@ -49,6 +52,7 @@ impl Console {
             out,
             err,
             status_to_stderr,
+            err_tap: None,
         }
     }
 
@@ -74,9 +78,22 @@ impl Console {
         let _ = w.flush();
     }
 
+    /// Copies everything later written to stderr into `tap` as well (`None` stops copying).
+    /// Used by the `--report` extra; the console output itself is unchanged.
+    pub fn set_stderr_tap(&mut self, tap: Option<SharedBuffer>) {
+        self.err_tap = tap;
+    }
+
+    fn tap(&mut self, text: &str) {
+        if let Some(t) = &mut self.err_tap {
+            let _ = t.write_all(text.as_bytes());
+        }
+    }
+
     /// `*os_ << text`
     pub fn status(&mut self, text: &str) {
         if self.status_to_stderr {
+            self.tap(text);
             Self::write_text(&mut *self.err, text);
         } else {
             Self::write_text(&mut *self.out, text);
@@ -90,6 +107,7 @@ impl Console {
 
     /// `cerr << text`
     pub fn stderr(&mut self, text: &str) {
+        self.tap(text);
         Self::write_text(&mut *self.err, text);
     }
 
