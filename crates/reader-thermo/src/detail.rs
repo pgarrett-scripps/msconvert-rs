@@ -519,8 +519,7 @@ mod tests {
                 .map(|ic| {
                     ic.component_list
                         .iter()
-                        .filter(|c| c.type_ == ComponentType::Analyzer)
-                        .last()
+                        .rfind(|c| c.type_ == ComponentType::Analyzer)
                         .and_then(|c| c.params.cv_params.first())
                         .map_or(CVID_Unknown, |p| p.cvid)
                 })
