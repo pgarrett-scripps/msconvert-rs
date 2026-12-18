@@ -1,6 +1,7 @@
 // Ported from ProteoWizard pwiz/data/vendor_readers/ABI/SpectrumList_ABI.cpp at ed8dc8a
-// (Apache-2.0). See NOTICE. Only the MRM path (`srmAsSpectra`) of the verified acquisitions is
-// reachable: crate::wiff refuses every other experiment type when the file is opened.
+// (Apache-2.0). See NOTICE. Only the MRM path (`srmAsSpectra`) and the SWATH TOF path of the
+// verified acquisitions are reachable: crate::wiff refuses every other experiment type when the
+// file is opened.
 
 //! `SpectrumList_ABI`.
 
@@ -12,8 +13,10 @@ use std::sync::Arc;
 
 struct IndexEntry {
     identity: SpectrumIdentity,
-    /// 0-based index record (cycle - 1).
+    /// 0-based index record (cycle - 1 for MRM).
     record: usize,
+    /// SWATH: the decoder's spectrum index of the record.
+    decoder_index: u64,
 }
 
 /// pwiz `SpectrumList_ABI`.
@@ -64,6 +67,10 @@ impl SpectrumListABI {
     /// `srmAsSpectra`: one per cycle whose base peak (the largest transition value) is above
     /// zero and which has a non-zero value, ordered by time (a stable multimap).
     fn create_index(&mut self) -> msc_io::Result<()> {
+        if self.wiff.swath.is_some() {
+            self.create_swath_index();
+            return Ok(());
+        }
         if !self.config.srm_as_spectra {
             return Ok(());
         }
@@ -94,9 +101,148 @@ impl SpectrumListABI {
                     source_file_position: -1,
                 },
                 record,
+                decoder_index: 0,
             });
         }
         Ok(())
+    }
+
+    /// `createIndex` of a SWATH file: one spectrum per index record that holds data, ordered by
+    /// time (a stable multimap), as the oracle lists them (T24_WT_1_cj.wiff: records without
+    /// data, whose TIC is 0, are not listed).
+    fn create_swath_index(&mut self) {
+        let wiff = self.wiff.clone();
+        let Some(swath) = &wiff.swath else {
+            return;
+        };
+        let n_exp = swath.experiments.len();
+        let sample = &wiff.samples[self.sample];
+        let mut by_time: Vec<(f64, usize, u64)> = Vec::new();
+        let mut rank = 0u64;
+        for (i, r) in sample.index.iter().enumerate() {
+            if r.byte_len == 0 {
+                continue;
+            }
+            by_time.push((r.time_ms / 60000.0, i, rank));
+            rank += 1;
+        }
+        by_time.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (k, (_, record, decoder_index)) in by_time.into_iter().enumerate() {
+            let id = format!(
+                "sample={} period=1 cycle={} experiment={}",
+                sample.number,
+                record / n_exp + 1,
+                swath.experiments[record % n_exp].number
+            );
+            self.index.push(IndexEntry {
+                identity: SpectrumIdentity {
+                    index: k,
+                    id,
+                    spot_id: String::new(),
+                    source_file_position: -1,
+                },
+                record,
+                decoder_index,
+            });
+        }
+    }
+
+    /// A SWATH spectrum: TOF MS (MS1) or a TOF product-ion window (MS2), in profile.
+    fn build_swath(
+        &self,
+        index: usize,
+        detail_level: DetailLevel,
+        ms_levels_to_centroid: &dyn Fn(i32) -> bool,
+    ) -> msc_io::Result<Spectrum> {
+        let ie = self.index.get(index).ok_or_else(|| {
+            msc_io::Error::Malformed(format!("[SpectrumList_ABI::spectrum()] Bad index: {index}"))
+        })?;
+        let swath = self.wiff.swath.as_ref().expect("a SWATH file");
+        let exp = &swath.experiments[ie.record % swath.experiments.len()];
+        let sample = self.sample();
+        let rec = &sample.index[ie.record];
+
+        let mut result = Spectrum::default();
+        result.identity.index = index;
+        result.identity.id = ie.identity.id.clone();
+        result.scan_list.set_cv(MS_no_combination);
+        let mut scan = Scan::default();
+        let scan_time = rec.time_ms / 60000.0;
+        if scan_time > 0.0 {
+            scan.set(MS_scan_start_time, scan_time, UO_minute);
+        }
+        scan.set(MS_preset_scan_configuration, exp.number, CVID_Unknown);
+        scan.instrument_configuration_ptr = self.default_ic.clone();
+
+        let ms_level = exp.ms_level;
+        result.set(MS_ms_level, ms_level, CVID_Unknown);
+        let experiment_type = if ms_level == 1 {
+            ExperimentType::MS
+        } else {
+            ExperimentType::Product
+        };
+        result.set_cv(translate_as_spectrum_type(experiment_type));
+        result.set_cv(translate_polarity(Polarity::Positive));
+        if ms_levels_to_centroid(ms_level) {
+            return Err(msc_io::Error::Unsupported(
+                "[SpectrumList_ABI] vendor centroiding of SWATH TOF spectra is not verified".into(),
+            ));
+        }
+        result.set_cv(MS_profile_spectrum);
+        scan.scan_windows.push(ScanWindow::new(
+            exp.scan_window.0,
+            exp.scan_window.1,
+            MS_m_z,
+        ));
+
+        if let (Some((lo, hi)), Some(ce)) = (exp.isolation, exp.collision_energy) {
+            let target = (lo + hi) / 2.0;
+            let mut precursor = Precursor::default();
+            precursor
+                .isolation_window
+                .set(MS_isolation_window_target_m_z, target, MS_m_z);
+            precursor
+                .isolation_window
+                .set(MS_isolation_window_lower_offset, target - lo, MS_m_z);
+            precursor
+                .isolation_window
+                .set(MS_isolation_window_upper_offset, hi - target, MS_m_z);
+            let mut ion = SelectedIon::default();
+            ion.set(MS_selected_ion_m_z, target, MS_m_z);
+            precursor.selected_ions.push(ion);
+            precursor
+                .activation
+                .set_cv(MS_beam_type_collision_induced_dissociation);
+            precursor
+                .activation
+                .set(MS_collision_energy, ce, UO_electronvolt);
+            result.precursors.push(precursor);
+        }
+        result.scan_list.scans.push(scan);
+        if detail_level == DetailLevel::InstantMetadata {
+            return Ok(result);
+        }
+        let tof = swath.scan(self.sample, ie.decoder_index, ie.record)?;
+        // getBasePeakY / getBasePeakX / getTIC: the index record's values (the base peak's m/z
+        // calibrated from its stored TDC bin).
+        if rec.base_peak_intensity > 0.0
+            && let Some(bp_mz) = tof.base_peak_mz
+        {
+            result.set(
+                MS_base_peak_intensity,
+                rec.base_peak_intensity,
+                MS_number_of_detector_counts,
+            );
+            result.set(MS_base_peak_m_z, bp_mz, MS_m_z);
+        }
+        result.set(MS_total_ion_current, rec.tic, MS_number_of_detector_counts);
+        if detail_level == DetailLevel::FullData {
+            result
+                .set_mz_intensity_arrays(&tof.mz, &tof.intensity, MS_number_of_detector_counts)
+                .map_err(msc_io::Error::Model)?;
+        }
+        result.default_array_length = tof.mz.len();
+        Ok(result)
     }
 
     /// pwiz `spectrum(index, DetailLevel, msLevelsToCentroid)`, the vendor-centroiding entry
@@ -119,6 +265,9 @@ impl SpectrumListABI {
         detail_level: DetailLevel,
         ms_levels_to_centroid: &dyn Fn(i32) -> bool,
     ) -> msc_io::Result<Spectrum> {
+        if self.wiff.swath.is_some() {
+            return self.build_swath(index, detail_level, ms_levels_to_centroid);
+        }
         let ie = self.index.get(index).ok_or_else(|| {
             msc_io::Error::Malformed(format!("[SpectrumList_ABI::spectrum()] Bad index: {index}"))
         })?;

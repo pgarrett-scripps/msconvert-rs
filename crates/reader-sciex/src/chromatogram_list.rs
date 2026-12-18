@@ -126,6 +126,35 @@ impl ChromatogramListABI {
     /// globalChromatogramsAreMs1Only (pwiz reference PressureTrace1-...-globalChromatogramsAreMs1Only).
     fn global(&self, bpc: bool) -> msc_io::Result<(Vec<f64>, Vec<f64>, Vec<i64>)> {
         let s = self.sample();
+        if let Some(swath) = &self.wiff.swath {
+            if self.config.global_chromatograms_are_ms1_only {
+                return Err(msc_io::Error::Unsupported(
+                    "[ChromatogramList_ABI] globalChromatogramsAreMs1Only on SWATH data is not verified".into(),
+                ));
+            }
+            // Every index record, with or without data (T24_WT_1_cj.wiff: 92598 points); the
+            // BPC is the record's stored base peak intensity.
+            let n_exp = swath.experiments.len();
+            let mut order: Vec<usize> = (0..s.index.len()).collect();
+            order.sort_by(|&a, &b| s.index[a].time_ms.total_cmp(&s.index[b].time_ms));
+            return Ok((
+                order
+                    .iter()
+                    .map(|&i| s.index[i].time_ms / 60000.0)
+                    .collect(),
+                order
+                    .iter()
+                    .map(|&i| {
+                        let r = &s.index[i];
+                        if bpc { r.base_peak_intensity } else { r.tic }
+                    })
+                    .collect(),
+                order
+                    .iter()
+                    .map(|&i| i64::from(swath.experiments[i % n_exp].ms_level))
+                    .collect(),
+            ));
+        }
         if self.config.global_chromatograms_are_ms1_only {
             // The only experiment is MRM.
             return Ok((Vec::new(), Vec::new(), Vec::new()));

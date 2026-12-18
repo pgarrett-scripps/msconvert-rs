@@ -8,8 +8,10 @@
 //! vendor-API calls with the SCIEX WIFF SDK; [`wiff`] reconstructs those answers from the file's
 //! streams and from black-box comparison with msconvert output, for the acquisitions verified
 //! against oracle fixtures only: unscheduled, single-period, single-experiment, positive MRM
-//! from Analyst QTRAP instruments, with LC pressure and flow traces. Everything else (TOF, ion
-//! trap and quadrupole scans, SIM, scheduled MRM, `.wiff2`) fails closed with the mode named.
+//! from Analyst QTRAP instruments, with LC pressure and flow traces; and positive SWATH
+//! (one TOF MS experiment then TOF product-ion windows, ZenoTOF 7600, SCIEX OS), in profile.
+//! Everything else (data-dependent TOF, ion trap and quadrupole scans, SIM, scheduled MRM,
+//! vendor centroiding of TOF data, `.wiff2`) fails closed with the mode named.
 //! See docs/differences/reader-sciex.md.
 
 mod chromatogram_list;
@@ -93,6 +95,9 @@ impl Reader for ReaderABI {
     ) -> Result<MSData> {
         check_config(config)?;
         let wiff = Arc::new(WiffFile::open(Path::new(path))?);
+        if wiff.swath.is_some() {
+            check_swath_config(config)?;
+        }
         if run_index >= wiff.samples.len() {
             return Err(Error::Malformed(format!(
                 "[Reader_ABI::read()] sample index {} out of range ({} samples)",
@@ -133,6 +138,21 @@ fn check_config(config: &ReaderConfig) -> Result<()> {
     Ok(())
 }
 
+/// Reader::Config settings whose effect on SWATH spectra is unverified fail closed.
+fn check_swath_config(config: &ReaderConfig) -> Result<()> {
+    if config.ignore_zero_intensity_points {
+        return Err(Error::Unsupported(
+            "[Reader_ABI] ignoreZeroIntensityPoints on SWATH TOF spectra is not supported: the vendor's zero filtering of profile TOF spectra is unverified".into(),
+        ));
+    }
+    if config.accept_zero_length_spectra {
+        return Err(Error::Unsupported(
+            "[Reader_ABI] acceptZeroLengthSpectra on SWATH TOF data is not supported: the spectra pwiz lists for scans without data are unverified".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// SHA-1 of a source file whose pwiz name differs in case from the file on a case-sensitive
 /// file system (`X_AQ.wiff.scan` vs `X_aq.wiff.scan`). msconvert hashes source files by
 /// location + name, which finds the file on Windows; here the reader supplies the hash.
@@ -165,10 +185,15 @@ fn fill_in_metadata(
     let sample = &wiff.samples[sample_index];
     let sample_name = sample.name.clone();
 
-    // The only experiment is MRM.
-    msd.file_description
-        .file_content
-        .set_cv(MS_SRM_chromatogram);
+    // The experiments' spectrum types: MRM alone, or SWATH's TOF MS then TOF product ion.
+    if wiff.swath.is_some() {
+        msd.file_description.file_content.set_cv(MS_MS1_spectrum);
+        msd.file_description.file_content.set_cv(MS_MSn_spectrum);
+    } else {
+        msd.file_description
+            .file_content
+            .set_cv(MS_SRM_chromatogram);
+    }
 
     let p = PathBuf::from(wiffpath);
     let file_name = p
