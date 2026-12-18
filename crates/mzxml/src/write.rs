@@ -46,6 +46,8 @@ pub struct SerializerConfig {
     pub indexed: bool,
     /// pwiz `continueOnError`: skip spectra whose retrieval fails.
     pub continue_on_error: bool,
+    /// Worker threads spectra are read ahead with (1: none); speed only.
+    pub threads: usize,
 }
 
 impl Default for SerializerConfig {
@@ -54,6 +56,7 @@ impl Default for SerializerConfig {
             binary_encoder: msc_numcodec::Config::default(),
             indexed: true,
             continue_on_error: false,
+            threads: 1,
         }
     }
 }
@@ -64,6 +67,7 @@ impl From<&WriteConfig> for SerializerConfig {
             binary_encoder: c.binary_encoder.clone(),
             indexed: c.indexed,
             continue_on_error: c.continue_on_error,
+            threads: c.worker_threads,
         }
     }
 }
@@ -166,6 +170,7 @@ pub fn write_mzxml_with_log(
         progress,
         &instrument_index,
         config.continue_on_error,
+        config.threads,
         log,
     )?;
     w.end_element()?; // msRun
@@ -766,6 +771,7 @@ fn write_scans(
     progress: &mut dyn Progress,
     instrument_index: &InstrumentIndex,
     continue_on_error: bool,
+    threads: usize,
     log: &mut dyn FnMut(&str),
 ) -> Result<()> {
     let Some(sl) = &msd.run.spectrum_list_ptr else {
@@ -775,58 +781,65 @@ fn write_scans(
     let default_native_id_format = id::get_default_native_id_format(msd);
     let size = sl.size();
 
-    for i in 0..size {
-        // send progress updates, handling cancel
-        if !progress.update(i, size, "") {
-            break;
-        }
+    msc_model::workers::with_spectra(
+        sl.as_ref(),
+        threads,
+        |s| s,
+        |get| -> Result<()> {
+            for i in 0..size {
+                // send progress updates, handling cancel
+                if !progress.update(i, size, "") {
+                    break;
+                }
 
-        let spectrum = match sl.spectrum(i, true) {
-            Ok(s) => s,
-            Err(e) if continue_on_error => {
-                let sid = sl
-                    .spectrum_identity(i)
-                    .map(|s| s.id.clone())
-                    .unwrap_or_default();
-                log(&format!("Skipping spectrum {i} \"{sid}\": {e}"));
-                continue;
+                let spectrum = match get(i) {
+                    Ok(s) => s,
+                    Err(e) if continue_on_error => {
+                        let sid = sl
+                            .spectrum_identity(i)
+                            .map(|s| s.id.clone())
+                            .unwrap_or_default();
+                        log(&format!("Skipping spectrum {i} \"{sid}\": {e}"));
+                        continue;
+                    }
+                    Err(e) => return Err(e.into()),
+                };
+
+                // Thermo spectra not from "controllerType=0 controllerNumber=1" are ignored
+                if default_native_id_format == MS_Thermo_nativeID_format
+                    && !spectrum
+                        .identity
+                        .id
+                        .starts_with("controllerType=0 controllerNumber=1")
+                {
+                    continue;
+                }
+
+                // scans from a source file other than the default are ignored; multiple parentFile
+                // elements in mzXML represent the processing history of a single source file.
+                // pwiz compares pointers.
+                if let Some(sf) = &spectrum.source_file_ptr {
+                    let is_default = msd
+                        .run
+                        .default_source_file_ptr
+                        .as_ref()
+                        .is_some_and(|d| Arc::ptr_eq(d, sf));
+                    if !is_default {
+                        continue;
+                    }
+                }
+
+                index.push(write_scan(
+                    w,
+                    default_native_id_format,
+                    &spectrum,
+                    bde,
+                    instrument_index,
+                )?);
             }
-            Err(e) => return Err(e.into()),
-        };
-
-        // Thermo spectra not from "controllerType=0 controllerNumber=1" are ignored
-        if default_native_id_format == MS_Thermo_nativeID_format
-            && !spectrum
-                .identity
-                .id
-                .starts_with("controllerType=0 controllerNumber=1")
-        {
-            continue;
-        }
-
-        // scans from a source file other than the default are ignored; multiple parentFile
-        // elements in mzXML represent the processing history of a single source file.
-        // pwiz compares pointers.
-        if let Some(sf) = &spectrum.source_file_ptr {
-            let is_default = msd
-                .run
-                .default_source_file_ptr
-                .as_ref()
-                .is_some_and(|d| Arc::ptr_eq(d, sf));
-            if !is_default {
-                continue;
-            }
-        }
-
-        index.push(write_scan(
-            w,
-            default_native_id_format,
-            &spectrum,
-            bde,
-            instrument_index,
-        )?);
-    }
-    Ok(())
+            Ok(())
+        },
+    )
 }
 
 fn write_index(w: &mut XmlWriter, index: &[IndexEntry]) -> Result<()> {

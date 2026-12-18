@@ -143,6 +143,66 @@ fn wrapper_benefits(msd: &MSData) -> Option<bool> {
     list.wrapper().map(|_| list.benefits_from_worker_threads())
 }
 
+/// Spectrum filters whose `spectrum(i)` depends only on `i`, so worker threads may read the
+/// chain ahead in any order without changing a byte of output. Any other filter (neighbour
+/// spectra, caches, global state: precursorRecalculation, mzRefiner, lockmassRefiner,
+/// precursorRefine, sortByScanTime, scanSumming, demultiplex, turbocharger, diaUmpire) keeps
+/// the run on the sequential path.
+pub const READ_AHEAD_FILTERS: &[&str] = &[
+    "index",
+    "id",
+    "msLevel",
+    "chargeState",
+    "peakPicking",
+    "scanNumber",
+    "scanEvent",
+    "scanTime",
+    "stripIT",
+    "metadataFixer",
+    "titleMaker",
+    "threshold",
+    "mzWindow",
+    "mzPrecursors",
+    "isolationWindows",
+    "isolationWidth",
+    "defaultArrayLength",
+    "zeroSamples",
+    "mzPresent",
+    "thermoScanFilter",
+    "mzShift",
+    "MS2Denoise",
+    "MS2Deisotope",
+    "ETDFilter",
+    "chargeStatePredictor",
+    "activation",
+    "collisionEnergy",
+    "analyzer",
+    "analyzerType",
+    "polarity",
+];
+
+/// Whether every spectrum filter is in [`READ_AHEAD_FILTERS`].
+pub fn filters_allow_read_ahead(filters: &[String]) -> bool {
+    filters.iter().all(|f| {
+        let name = f.split_whitespace().next().unwrap_or("");
+        READ_AHEAD_FILTERS.contains(&name)
+    })
+}
+
+/// Worker threads the writer reads spectra ahead with (an extra, not in pwiz): 1 under an
+/// explicit `--singleThreaded` or a filter outside [`READ_AHEAD_FILTERS`], else `--threads`,
+/// else `$AJS_CPU`, else the available cores. pwiz's own per-wrapper heuristic
+/// (`benefitsFromWorkerThreads`) and its Bruker/Shimadzu exclusions are about speed and
+/// vendor-library thread safety, neither of which applies here; the output is the same either way.
+pub fn worker_thread_count(config: &Config) -> usize {
+    if config.single_threaded == Some(true) || !filters_allow_read_ahead(&config.filters) {
+        return 1;
+    }
+    config
+        .threads
+        .unwrap_or_else(msc_model::workers::default_thread_count)
+}
+
 /// pwiz `SpectrumWorkerThreads::Impl` constructor, which every spectrum writer except `--text`
 /// (mzML, mzMLb, mzXML, MGF, MS1/MS2/CMS1/CMS2, mz5) builds before its spectrum loop, whether
 /// or not worker threads are used: it reads `spectrum(0, false)` and, if that throws, prints
@@ -255,6 +315,7 @@ impl Converter {
     ) -> msc_io::Result<()> {
         let mut wc = config.write_config.clone();
         wc.use_worker_threads = use_worker_threads;
+        wc.worker_threads = worker_thread_count(config);
         worker_threads_ctor_probe(msd, &wc, console)?;
         let verbose = config.verbose && progress_period.is_some();
         let period = progress_period.unwrap_or(Period::Iterations(1));
