@@ -1,9 +1,9 @@
 // Ported from ProteoWizard pwiz/data/vendor_readers/Thermo/Reader_Thermo_Detail.cpp and
 // Reader_Thermo_Detail.hpp at ed8dc8a (Apache-2.0). See NOTICE.
 //
-// The instrument model name parsing (`parse_instrument_model_type`) is NOT ported: pwiz keeps it in
-// pwiz_aux/msrc/utility/vendor_api, which this project does not open. It is reimplemented here from
-// PSI-MS term names and from model strings observed in RAW files and oracle output.
+// The instrument model name parsing (`parse_instrument_model_type`, `NAME_TO_MODEL`) is ported from
+// pwiz_aux/msrc/utility/vendor_api/thermo/RawFileTypes.h at ed8dc8a (Apache-2.0):
+// `nameToModelMapping` and `parseInstrumentModelType`, entry for entry and in the same order.
 
 //! Vendor enum to CV translation tables and instrument configuration templates.
 
@@ -355,42 +355,159 @@ pub fn translate_as_instrument_model(t: InstrumentModelType) -> CVID {
     }
 }
 
-/// InstID model strings observed in fixtures that are not a PSI-MS term name or synonym.
-const MODEL_ALIASES: &[(InstrumentModelType, &str)] =
-    &[(M::Q_Exactive_HF, "Q Exactive HF Orbitrap")];
+/// pwiz `MatchType` (RawFileTypes.h): how a [`NAME_TO_MODEL`] entry is compared with the
+/// upper-cased model string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MatchType {
+    Exact,
+    Contains,
+    ContainsNoSpaces,
+    ExactNoSpaces,
+}
+use MatchType::*;
 
-/// Instrument model from an InstID model string (pwiz vendor_api `parseInstrumentModelType`,
-/// reimplemented; consumer-side, not ported).
-///
-/// The string must equal the PSI-MS term name or an exact synonym of exactly one model type,
-/// or a string listed in [`MODEL_ALIASES`]. Types sharing a term (TSQ Vantage variants, Orbitrap
-/// GC) are not matched by name. Anything else is `Unknown`, which gives pwiz's unknown-instrument
-/// behaviour ("Thermo Electron instrument model", an "instrument model" userParam, and an error
-/// with `unknownInstrumentIsError`).
+/// pwiz `nameToModelMapping` (RawFileTypes.h at ed8dc8a), in pwiz order: the first match wins, so
+/// the order is part of the mapping (e.g. "Q EXACTIVE HF-X" before "Q EXACTIVE HF" before
+/// "Q EXACTIVE"). "predicted" entries are pwiz's own annotation.
+#[rustfmt::skip]
+const NAME_TO_MODEL: &[(&str, InstrumentModelType, MatchType)] = &[
+    ("MAT253", M::MAT253, ExactNoSpaces),
+    ("MAT900XP", M::MAT900XP, ExactNoSpaces),
+    ("MAT900XPTRAP", M::MAT900XP_Trap, ExactNoSpaces),
+    ("MAT95XP", M::MAT95XP, ExactNoSpaces),
+    ("MAT95XPTRAP", M::MAT95XP_Trap, ExactNoSpaces),
+    ("SSQ7000", M::SSQ_7000, ExactNoSpaces),
+    ("TSQ7000", M::TSQ_7000, ExactNoSpaces),
+    ("TSQ8000EVO", M::TSQ_8000_Evo, ExactNoSpaces),
+    ("TSQ9000", M::TSQ_9000, ExactNoSpaces),
+    ("TSQ", M::TSQ, Exact),
+    ("ELEMENT2", M::Element_2, ExactNoSpaces),
+    ("DELTA PLUSADVANTAGE", M::Delta_Plus_Advantage, Exact),
+    ("DELTAPLUSXP", M::Delta_Plus_XP, Exact),
+    ("DELTA PLUS IRMS", M::DeltaPlus_IRMS, Exact), // predicted
+    ("LCQ ADVANTAGE", M::LCQ_Advantage, Exact),
+    ("LCQ CLASSIC", M::LCQ_Classic, Exact),
+    ("LCQ DECA", M::LCQ_Deca, Exact),
+    ("LCQ DECA XP", M::LCQ_Deca_XP_Plus, Exact),
+    ("LCQ DECA XP PLUS", M::LCQ_Deca_XP_Plus, Exact),
+    ("NEPTUNE", M::Neptune, Exact),
+    ("DSQ", M::DSQ, Exact),
+    ("POLARISQ", M::PolarisQ, Exact),
+    ("SURVEYOR MSQ", M::Surveyor_MSQ, Exact),
+    ("MSQ PLUS", M::Surveyor_MSQ, Exact),
+    ("TEMPUS TOF", M::Tempus_TOF, Exact),
+    ("TRACE DSQ", M::Trace_DSQ, Exact),
+    ("TRITON", M::Triton, Exact),
+    ("LTQ", M::LTQ, Exact),
+    ("LTQ XL", M::LTQ_XL, Exact),
+    ("LTQ FT", M::LTQ_FT, Exact),
+    ("LTQ-FT", M::LTQ_FT, Exact),
+    ("LTQ FT ULTRA", M::LTQ_FT_Ultra, Exact),
+    ("LTQ ORBITRAP", M::LTQ_Orbitrap, Exact),
+    ("LTQ ORBITRAP CLASSIC", M::LTQ_Orbitrap_Classic, Exact), // predicted
+    ("LTQ ORBITRAP DISCOVERY", M::LTQ_Orbitrap_Discovery, Exact),
+    ("LTQ ORBITRAP XL", M::LTQ_Orbitrap_XL, Exact),
+    ("ORBITRAP VELOS PRO", M::LTQ_Orbitrap_Velos_Pro, Contains),
+    ("LTQ ORBITRAP VELOS/ETD", M::LTQ_Orbitrap_Velos_ETD, Exact),
+    ("ORBITRAP VELOS", M::LTQ_Orbitrap_Velos, Contains),
+    ("ORBITRAP ELITE", M::LTQ_Orbitrap_Elite, Contains),
+    ("VELOS PLUS", M::LTQ_Velos_Plus, Contains),
+    ("VELOS PRO", M::Velos_Pro, Contains),
+    ("LTQ VELOS", M::LTQ_Velos, Exact),
+    ("LTQ VELOS ETD", M::LTQ_Velos_ETD, Exact),
+    ("LXQ", M::LXQ, Exact),
+    ("LCQ FLEET", M::LCQ_Fleet, Exact),
+    ("ITQ 700", M::ITQ_700, Exact),
+    ("ITQ 900", M::ITQ_900, Exact),
+    ("ITQ 1100", M::ITQ_1100, Exact),
+    ("ITQ", M::ITQ, Contains), // predicted
+    ("GC QUANTUM", M::GC_Quantum, Exact),
+    ("LTQ XL ETD", M::LTQ_XL_ETD, Exact),
+    ("LTQ ORBITRAP XL ETD", M::LTQ_Orbitrap_XL_ETD, Exact),
+    ("DFS", M::DFS, Exact),
+    ("DSQ II", M::DSQ_II, Exact),
+    ("ISQ SERIES", M::ISQ, Exact),
+    ("ISQEC", M::ISQ, ContainsNoSpaces),
+    ("ISQEM", M::ISQ, ContainsNoSpaces),
+    ("ISQ 7000", M::ISQ_7000, Exact), // predicted
+    ("ISQ LT", M::ISQ_LT, Exact), // predicted
+    ("MALDI LTQ XL", M::MALDI_LTQ_XL, Exact),
+    ("MALDI LTQ ORBITRAP", M::MALDI_LTQ_Orbitrap, Exact),
+    ("TSQ QUANTUM", M::TSQ_Quantum, Exact),
+    ("TSQ QUANTUM ACCESS MAX", M::TSQ_Quantum_Access_MAX, Contains), // predicted
+    ("TSQ QUANTUM ACCESS", M::TSQ_Quantum_Access, Contains),
+    ("TSQ QUANTUM ULTRA", M::TSQ_Quantum_Ultra, Exact),
+    ("TSQ QUANTUM ULTRA AM", M::TSQ_Quantum_Ultra_AM, Exact),
+    ("TSQ VANTAGE STANDARD", M::TSQ_Vantage_Standard, Exact),
+    ("TSQ VANTAGE EMR", M::TSQ_Vantage_EMR, Exact),
+    ("TSQ VANTAGE AM", M::TSQ_Vantage_AM, Exact),
+    ("TSQ QUANTIVA", M::TSQ_Quantiva, Exact),
+    ("TSQ ENDURA", M::TSQ_Endura, Exact),
+    ("TSQ ALTIS", M::TSQ_Altis, Exact),
+    ("TSQ ALTIS PLUS", M::TSQ_Altis_Plus, Exact),
+    ("TSQ QUANTIS", M::TSQ_Quantis, Exact),
+    ("TSQ CERTIS", M::TSQ_Certis, Exact), // predicted
+    ("TSQ QUANTUM XLS", M::TSQ_Quantum_XLS, Exact), // predicted
+    ("TSQ 8000", M::TSQ_8000, Exact), // predicted
+    ("ELEMENT XR", M::Element_XR, Exact),
+    ("ELEMENT GD", M::Element_GD, Exact),
+    ("GC ISOLINK", M::GC_IsoLink, Exact),
+    ("ORBITRAP ID-X", M::Orbitrap_ID_X, Exact),
+    ("ORBITRAP IQ-X", M::Orbitrap_IQ_X, Exact), // predicted
+    ("Q EXACTIVE GC ORBITRAP", M::Q_Exactive_GC_Orbitrap, Contains),
+    ("Q EXACTIVE PLUS", M::Q_Exactive_Plus, Contains),
+    ("Q EXACTIVE HF-X", M::Q_Exactive_HF_X, Contains),
+    ("Q EXACTIVE HF", M::Q_Exactive_HF, Contains),
+    ("Q EXACTIVE UHMR", M::Q_Exactive_UHMR, Contains),
+    ("Q EXACTIVE FOCUS", M::Q_Exactive_Focus, Contains), // predicted
+    ("Q EXACTIVE", M::Q_Exactive, Contains),
+    ("EXACTIVE PLUS", M::Exactive_Plus, Contains),
+    ("EXACTIVE", M::Exactive, Contains),
+    ("ORBITRAP EXPLORIS 120", M::Orbitrap_Exploris_120, Exact),
+    ("ORBITRAP EXPLORIS 240", M::Orbitrap_Exploris_240, Exact),
+    ("ORBITRAPEXPLORISGC240", M::Orbitrap_Exploris_GC_240, ExactNoSpaces), // predicted
+    ("ORBITRAPEXPLORIS240GC", M::Orbitrap_Exploris_GC_240, ExactNoSpaces), // predicted
+    ("ORBITRAPEXPLORISGC", M::Orbitrap_Exploris_GC, ContainsNoSpaces), // predicted
+    ("ORBITRAP EXPLORIS 480", M::Orbitrap_Exploris_480, Exact),
+    ("ORBITRAP EXCEDION PRO", M::Orbitrap_Excedion_Pro, Contains),
+    ("ORBITRAP EXCEDION", M::Orbitrap_Excedion_Pro, Contains),
+    ("ORBITRAP GC", M::Orbitrap_GC, Contains),
+    ("ECLIPSE", M::Orbitrap_Eclipse, Contains),
+    ("ASTRAL ZOOM", M::Orbitrap_Astral_Zoom, Contains), // predicted
+    ("ASTRAL", M::Orbitrap_Astral, Contains),
+    ("MALDI LTQ ORBITRAP XL", M::MALDI_LTQ_Orbitrap_XL, Exact),
+    ("MALDI LTQ ORBITRAP DISCOVERY", M::MALDI_LTQ_Orbitrap_Discovery, Exact),
+    ("VOYAGER", M::ThermoQuest_Voyager, Contains), // predicted
+    ("FUSION ETD", M::Orbitrap_Fusion_ETD, Contains),
+    ("FUSION LUMOS", M::Orbitrap_Fusion_Lumos, Contains),
+    ("FUSION", M::Orbitrap_Fusion, Contains),
+    ("ASCEND", M::Orbitrap_Ascend, Contains),
+    ("SURVEYOR PDA", M::Surveyor_PDA, Exact),
+    ("ACCELA PDA", M::Accela_PDA, Exact),
+    ("STELLAR", M::Stellar, Contains),
+];
+
+/// pwiz `parseInstrumentModelType` (RawFileTypes.h at ed8dc8a): upper-case the InstID string,
+/// also form it with every space removed, and return the type of the first [`NAME_TO_MODEL`]
+/// entry that matches. No match is `Unknown`, which gives pwiz's unknown-instrument behaviour
+/// ("Thermo Electron instrument model", an "instrument model" userParam, and an error with
+/// `unknownInstrumentIsError`).
 pub fn parse_instrument_model_type(model: &str) -> InstrumentModelType {
-    if model.is_empty() {
-        return M::Unknown;
-    }
-    if let Some((t, _)) = MODEL_ALIASES.iter().find(|(_, s)| *s == model) {
-        return *t;
-    }
-    let shared = |t: InstrumentModelType| {
-        matches!(
-            t,
-            M::TSQ_Vantage_Standard | M::TSQ_Vantage_EMR | M::TSQ_Vantage_AM | M::Orbitrap_GC
-        )
-    };
-    let mut found = None;
-    for &t in ALL_MODELS.iter().filter(|&&t| !shared(t)) {
-        let info = cv_term_info(translate_as_instrument_model(t));
-        if info.name == model || info.exact_synonyms.contains(&model) {
-            if found.is_some_and(|f| f != t) {
-                return M::Unknown;
-            }
-            found = Some(t);
+    // boost to_upper_copy with the default (C) locale upper-cases ASCII only.
+    let upper = model.to_ascii_uppercase();
+    let no_spaces = upper.replace(' ', "");
+    for &(name, t, how) in NAME_TO_MODEL {
+        let hit = match how {
+            Exact => upper == name,
+            ExactNoSpaces => no_spaces == name,
+            Contains => upper.contains(name),
+            ContainsNoSpaces => no_spaces.contains(name),
+        };
+        if hit {
+            return t;
         }
     }
-    found.unwrap_or(M::Unknown)
+    M::Unknown
 }
 
 /// Families the instrument configuration templates and analyzer translation distinguish.
@@ -800,23 +917,195 @@ mod tests {
         }
     }
 
+    /// Expected types come from pwiz's own `parseInstrumentModelType` (RawFileTypes.h at ed8dc8a,
+    /// compiled standalone) run over every `nameToModelMapping` name plus model strings seen in RAW
+    /// files and case variants. Shadowed entries map the way pwiz maps them.
     #[test]
-    fn model_strings_seen_in_raw_files() {
-        for (s, m) in [
-            ("Q Exactive HF Orbitrap", M::Q_Exactive_HF),
-            ("Q Exactive Plus Orbitrap", M::Unknown),
-            ("Orbitrap Velos Pro", M::LTQ_Orbitrap_Velos_Pro),
-            ("LTQ Velos", M::LTQ_Velos),
-            ("Stellar", M::Stellar),
-            ("Orbitrap Fusion Lumos", M::Orbitrap_Fusion_Lumos),
-            ("Orbitrap Fusion", M::Orbitrap_Fusion),
-            ("Orbitrap Exploris 480", M::Orbitrap_Exploris_480),
-            ("Orbitrap Astral", M::Orbitrap_Astral),
-            ("", M::Unknown),
-            ("Dionex.PumpNCS3500RS", M::Unknown),
-            ("orbitrap fusion", M::Unknown),
-        ] {
-            assert_eq!(parse_instrument_model_type(s), m, "{s}");
+    fn model_strings_match_pwiz() {
+        #[rustfmt::skip]
+        let cases: &[(&str, InstrumentModelType)] = &[
+        ("MAT253", M::MAT253),
+        ("MAT900XP", M::MAT900XP),
+        ("MAT900XPTRAP", M::MAT900XP_Trap),
+        ("MAT95XP", M::MAT95XP),
+        ("MAT95XPTRAP", M::MAT95XP_Trap),
+        ("SSQ7000", M::SSQ_7000),
+        ("TSQ7000", M::TSQ_7000),
+        ("TSQ8000EVO", M::TSQ_8000_Evo),
+        ("TSQ9000", M::TSQ_9000),
+        ("TSQ", M::TSQ),
+        ("ELEMENT2", M::Element_2),
+        ("DELTA PLUSADVANTAGE", M::Delta_Plus_Advantage),
+        ("DELTAPLUSXP", M::Delta_Plus_XP),
+        ("DELTA PLUS IRMS", M::DeltaPlus_IRMS),
+        ("LCQ ADVANTAGE", M::LCQ_Advantage),
+        ("LCQ CLASSIC", M::LCQ_Classic),
+        ("LCQ DECA", M::LCQ_Deca),
+        ("LCQ DECA XP", M::LCQ_Deca_XP_Plus),
+        ("LCQ DECA XP PLUS", M::LCQ_Deca_XP_Plus),
+        ("NEPTUNE", M::Neptune),
+        ("DSQ", M::DSQ),
+        ("POLARISQ", M::PolarisQ),
+        ("SURVEYOR MSQ", M::Surveyor_MSQ),
+        ("MSQ PLUS", M::Surveyor_MSQ),
+        ("TEMPUS TOF", M::Tempus_TOF),
+        ("TRACE DSQ", M::Trace_DSQ),
+        ("TRITON", M::Triton),
+        ("LTQ", M::LTQ),
+        ("LTQ XL", M::LTQ_XL),
+        ("LTQ FT", M::LTQ_FT),
+        ("LTQ-FT", M::LTQ_FT),
+        ("LTQ FT ULTRA", M::LTQ_FT_Ultra),
+        ("LTQ ORBITRAP", M::LTQ_Orbitrap),
+        ("LTQ ORBITRAP CLASSIC", M::LTQ_Orbitrap_Classic),
+        ("LTQ ORBITRAP DISCOVERY", M::LTQ_Orbitrap_Discovery),
+        ("LTQ ORBITRAP XL", M::LTQ_Orbitrap_XL),
+        ("ORBITRAP VELOS PRO", M::LTQ_Orbitrap_Velos_Pro),
+        ("LTQ ORBITRAP VELOS/ETD", M::LTQ_Orbitrap_Velos_ETD),
+        ("ORBITRAP VELOS", M::LTQ_Orbitrap_Velos),
+        ("ORBITRAP ELITE", M::LTQ_Orbitrap_Elite),
+        ("VELOS PLUS", M::LTQ_Velos_Plus),
+        ("VELOS PRO", M::Velos_Pro),
+        ("LTQ VELOS", M::LTQ_Velos),
+        ("LTQ VELOS ETD", M::LTQ_Velos_ETD),
+        ("LXQ", M::LXQ),
+        ("LCQ FLEET", M::LCQ_Fleet),
+        ("ITQ 700", M::ITQ_700),
+        ("ITQ 900", M::ITQ_900),
+        ("ITQ 1100", M::ITQ_1100),
+        ("ITQ", M::ITQ),
+        ("GC QUANTUM", M::GC_Quantum),
+        ("LTQ XL ETD", M::LTQ_XL_ETD),
+        ("LTQ ORBITRAP XL ETD", M::LTQ_Orbitrap_XL_ETD),
+        ("DFS", M::DFS),
+        ("DSQ II", M::DSQ_II),
+        ("ISQ SERIES", M::ISQ),
+        ("ISQEC", M::ISQ),
+        ("ISQEM", M::ISQ),
+        ("ISQ 7000", M::ISQ_7000),
+        ("ISQ LT", M::ISQ_LT),
+        ("MALDI LTQ XL", M::MALDI_LTQ_XL),
+        ("MALDI LTQ ORBITRAP", M::MALDI_LTQ_Orbitrap),
+        ("TSQ QUANTUM", M::TSQ_Quantum),
+        ("TSQ QUANTUM ACCESS MAX", M::TSQ_Quantum_Access_MAX),
+        ("TSQ QUANTUM ACCESS", M::TSQ_Quantum_Access),
+        ("TSQ QUANTUM ULTRA", M::TSQ_Quantum_Ultra),
+        ("TSQ QUANTUM ULTRA AM", M::TSQ_Quantum_Ultra_AM),
+        ("TSQ VANTAGE STANDARD", M::TSQ_Vantage_Standard),
+        ("TSQ VANTAGE EMR", M::TSQ_Vantage_EMR),
+        ("TSQ VANTAGE AM", M::TSQ_Vantage_AM),
+        ("TSQ QUANTIVA", M::TSQ_Quantiva),
+        ("TSQ ENDURA", M::TSQ_Endura),
+        ("TSQ ALTIS", M::TSQ_Altis),
+        ("TSQ ALTIS PLUS", M::TSQ_Altis_Plus),
+        ("TSQ QUANTIS", M::TSQ_Quantis),
+        ("TSQ CERTIS", M::TSQ_Certis),
+        ("TSQ QUANTUM XLS", M::TSQ_Quantum_XLS),
+        ("TSQ 8000", M::TSQ_8000),
+        ("ELEMENT XR", M::Element_XR),
+        ("ELEMENT GD", M::Element_GD),
+        ("GC ISOLINK", M::GC_IsoLink),
+        ("ORBITRAP ID-X", M::Orbitrap_ID_X),
+        ("ORBITRAP IQ-X", M::Orbitrap_IQ_X),
+        ("Q EXACTIVE GC ORBITRAP", M::Q_Exactive_GC_Orbitrap),
+        ("Q EXACTIVE PLUS", M::Q_Exactive_Plus),
+        ("Q EXACTIVE HF-X", M::Q_Exactive_HF_X),
+        ("Q EXACTIVE HF", M::Q_Exactive_HF),
+        ("Q EXACTIVE UHMR", M::Q_Exactive_UHMR),
+        ("Q EXACTIVE FOCUS", M::Q_Exactive_Focus),
+        ("Q EXACTIVE", M::Q_Exactive),
+        ("EXACTIVE PLUS", M::Exactive_Plus),
+        ("EXACTIVE", M::Exactive),
+        ("ORBITRAP EXPLORIS 120", M::Orbitrap_Exploris_120),
+        ("ORBITRAP EXPLORIS 240", M::Orbitrap_Exploris_240),
+        ("ORBITRAPEXPLORISGC240", M::Orbitrap_Exploris_GC_240),
+        ("ORBITRAPEXPLORIS240GC", M::Orbitrap_Exploris_GC_240),
+        ("ORBITRAPEXPLORISGC", M::Orbitrap_Exploris_GC),
+        ("ORBITRAP EXPLORIS 480", M::Orbitrap_Exploris_480),
+        ("ORBITRAP EXCEDION PRO", M::Orbitrap_Excedion_Pro),
+        ("ORBITRAP EXCEDION", M::Orbitrap_Excedion_Pro),
+        ("ORBITRAP GC", M::Orbitrap_GC),
+        ("ECLIPSE", M::Orbitrap_Eclipse),
+        ("ASTRAL ZOOM", M::Orbitrap_Astral_Zoom),
+        ("ASTRAL", M::Orbitrap_Astral),
+        ("MALDI LTQ ORBITRAP XL", M::MALDI_LTQ_Orbitrap_XL),
+        ("MALDI LTQ ORBITRAP DISCOVERY", M::MALDI_LTQ_Orbitrap_Discovery),
+        ("VOYAGER", M::ThermoQuest_Voyager),
+        ("FUSION ETD", M::Orbitrap_Fusion_ETD),
+        ("FUSION LUMOS", M::Orbitrap_Fusion_Lumos),
+        ("FUSION", M::Orbitrap_Fusion),
+        ("ASCEND", M::Orbitrap_Ascend),
+        ("SURVEYOR PDA", M::Surveyor_PDA),
+        ("ACCELA PDA", M::Accela_PDA),
+        ("STELLAR", M::Stellar),
+        ("Q Exactive Orbitrap", M::Q_Exactive),
+        ("Q Exactive Plus Orbitrap", M::Q_Exactive_Plus),
+        ("Q Exactive HF Orbitrap", M::Q_Exactive_HF),
+        ("Q Exactive HF-X Orbitrap", M::Q_Exactive_HF_X),
+        ("Q Exactive UHMR Orbitrap", M::Q_Exactive_UHMR),
+        ("Q Exactive Focus Orbitrap", M::Q_Exactive_Focus),
+        ("Q Exactive GC Orbitrap", M::Q_Exactive_GC_Orbitrap),
+        ("Exactive Plus Orbitrap", M::Exactive_Plus),
+        ("Exactive", M::Exactive),
+        ("Orbitrap Exploris 480", M::Orbitrap_Exploris_480),
+        ("Orbitrap Exploris 240", M::Orbitrap_Exploris_240),
+        ("Orbitrap Exploris 120", M::Orbitrap_Exploris_120),
+        ("Orbitrap Exploris GC 240", M::Orbitrap_Exploris_GC_240),
+        ("Orbitrap Exploris GC", M::Orbitrap_Exploris_GC),
+        ("Orbitrap Astral", M::Orbitrap_Astral),
+        ("Orbitrap Astral Zoom", M::Orbitrap_Astral_Zoom),
+        ("Orbitrap Fusion", M::Orbitrap_Fusion),
+        ("Orbitrap Fusion Lumos", M::Orbitrap_Fusion_Lumos),
+        ("Orbitrap Fusion ETD", M::Orbitrap_Fusion_ETD),
+        ("Orbitrap Eclipse", M::Orbitrap_Eclipse),
+        ("Orbitrap Ascend", M::Orbitrap_Ascend),
+        ("Orbitrap ID-X", M::Orbitrap_ID_X),
+        ("Orbitrap IQ-X", M::Orbitrap_IQ_X),
+        ("Orbitrap Excedion Pro", M::Orbitrap_Excedion_Pro),
+        ("Orbitrap Velos Pro", M::LTQ_Orbitrap_Velos_Pro),
+        ("LTQ Orbitrap Velos", M::LTQ_Orbitrap_Velos),
+        ("LTQ Orbitrap Elite", M::LTQ_Orbitrap_Elite),
+        ("Orbitrap Elite", M::LTQ_Orbitrap_Elite),
+        ("LTQ Orbitrap XL", M::LTQ_Orbitrap_XL),
+        ("LTQ Orbitrap", M::LTQ_Orbitrap),
+        ("LTQ Velos", M::LTQ_Velos),
+        ("LTQ Velos Pro", M::Velos_Pro),
+        ("Velos Pro", M::Velos_Pro),
+        ("LTQ", M::LTQ),
+        ("LTQ FT", M::LTQ_FT),
+        ("LTQ FT Ultra", M::LTQ_FT_Ultra),
+        ("TSQ Altis", M::TSQ_Altis),
+        ("TSQ Altis Plus", M::TSQ_Altis_Plus),
+        ("TSQ Quantiva", M::TSQ_Quantiva),
+        ("TSQ Endura", M::TSQ_Endura),
+        ("TSQ Quantis", M::TSQ_Quantis),
+        ("TSQ Vantage", M::Unknown),
+        ("TSQ 8000 Evo", M::TSQ_8000_Evo),
+        ("TSQ8000 EVO", M::TSQ_8000_Evo),
+        ("TSQ 9000", M::TSQ_9000),
+        ("ISQ EC", M::ISQ),
+        ("ISQ EM", M::ISQ),
+        ("Stellar", M::Stellar),
+        ("Orbitrap Stellar", M::Stellar),
+        ("Element 2", M::Element_2),
+        ("MAT 253", M::MAT253),
+        ("orbitrap fusion", M::Orbitrap_Fusion),
+        ("q exactive", M::Q_Exactive),
+        ("Dionex.PumpNCS3500RS", M::Unknown),
+        ("", M::Unknown),
+        ("Thermo Electron", M::Unknown),
+        ];
+        for &(s, m) in cases {
+            assert_eq!(parse_instrument_model_type(s), m, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn every_table_entry_names_a_model() {
+        assert_eq!(NAME_TO_MODEL.len(), 114);
+        for &(name, t, _) in NAME_TO_MODEL {
+            assert_ne!(t, M::Unknown, "{name}");
+            assert_eq!(name, name.to_ascii_uppercase(), "{name}");
         }
     }
 
