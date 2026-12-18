@@ -211,12 +211,25 @@ pub struct Plane {
 }
 
 impl Plane {
-    /// Expected byte length for the declared geometry.
-    pub fn expected_len(&self) -> usize {
-        self.width as usize
-            * self.height as usize
-            * self.samples_per_pixel as usize
-            * self.pixel_type.bytes_per_sample()
+    /// Expected byte length for the declared geometry; a [`crate::Error::Corrupt`] when that
+    /// length does not fit a `usize` (dimensions no real plane has).
+    pub fn expected_len(&self) -> crate::Result<usize> {
+        [
+            self.height as usize,
+            self.samples_per_pixel as usize,
+            self.pixel_type.bytes_per_sample(),
+        ]
+        .into_iter()
+        .try_fold(self.width as usize, usize::checked_mul)
+        .ok_or_else(|| {
+            crate::Error::corrupt(
+                "core",
+                format!(
+                    "a {} x {} plane of {} samples per pixel overflows the addressable size",
+                    self.width, self.height, self.samples_per_pixel
+                ),
+            )
+        })
     }
 
     /// 128-bit xxh3 of the raw sample bytes, as 32 lowercase hex chars.
@@ -270,6 +283,32 @@ pub fn widen_half(data: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expected_len_follows_the_geometry() {
+        let p = Plane {
+            width: 3,
+            height: 2,
+            pixel_type: PixelType::Uint16,
+            samples_per_pixel: 3,
+            data: Vec::new(),
+        };
+        assert_eq!(p.expected_len().unwrap(), 36);
+    }
+
+    /// Dimensions whose byte count does not fit a `usize` are an error, not an overflow panic.
+    #[test]
+    fn expected_len_of_an_impossible_geometry_is_an_error() {
+        let p = Plane {
+            width: u32::MAX,
+            height: u32::MAX,
+            pixel_type: PixelType::Double,
+            samples_per_pixel: u32::MAX,
+            data: Vec::new(),
+        };
+        let err = p.expected_len().unwrap_err();
+        assert!(matches!(err, crate::Error::Corrupt { .. }), "{err}");
+    }
 
     /// Every one of the 65 536 half values against a reference computed in `f64` arithmetic.
     #[test]
