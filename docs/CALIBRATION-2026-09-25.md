@@ -1,5 +1,7 @@
 # Bruker source calibration
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 Frame export now reads the physical calibration coefficients stored in each acquisition. It follows each frame's `MzCalibration` and `TimsCalibration` links instead of treating all frames as sharing one calibration. The raw TOF and mobility scan arrays remain present in mzML.
 
 The previous TimsRust 0.6.6 default converters interpolate the acquisition boundaries. Those converters are explicitly named `UncalibratedTof2MzConverter` and `UncalibratedScan2ImConverter` upstream. The discrepancy was not a rounding problem.

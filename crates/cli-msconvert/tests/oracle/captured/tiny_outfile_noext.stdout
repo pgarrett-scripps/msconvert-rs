@@ -1,0 +1,23 @@
+format: mzML 
+    m/z: Compression-Zlib, 64-bit
+    intensity: Compression-Zlib, 32-bit
+    rt: Compression-Zlib, 64-bit
+ByteOrder_LittleEndian
+ indexed="true"
+outputPath: /tmp/out15
+extension: .mzML
+contactFilename: 
+runIndexSet: 
+
+spectrum list filters:
+  
+chromatogram list filters:
+  
+filenames:
+  tiny.mzML
+  
+processing file: tiny.mzML
+calculating source file checksums
+
+writing output file: /tmp/out15\my.run.raw.mzML
+

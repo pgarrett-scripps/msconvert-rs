@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+scanEvent <scan_event_set>
+This filter selects spectra by scan event.  For example, to include all scan events except scan event 5, use filter "scanEvent 1-4 6-".  A "scan event" is a preset scan configuration: a user-defined scan configuration that specifies the instrumental settings in which a spectrum is acquired. An instrument may cycle through a list of preset scan configurations to acquire data. This is a more generic term for the Thermo "scan event", which is defined in the Thermo Xcalibur glossary as: "a mass spectrometer scan that is defined by choosing the necessary scan parameter settings. Multiple scan events can be defined for each segment of time.".
+

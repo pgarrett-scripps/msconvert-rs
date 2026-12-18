@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+stripIT 
+This filter rejects ion trap data spectra with MS level 1.
+

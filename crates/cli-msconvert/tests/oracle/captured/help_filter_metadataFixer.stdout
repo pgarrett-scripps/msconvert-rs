@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+metadataFixer 
+This filter is used to add or replace a spectra's TIC/BPI metadata, usually after peakPicking where the change from profile to centroided data may make the TIC and BPI values inconsistent with the revised scan data.  The filter traverses the m/z intensity arrays to find the sum and max. For example, in msconvert it can be used as: --filter "peakPicking true 1-" --filter metadataFixer.  It can also be used without peak picking for some strange results. Certainly adding up all the samples of profile data to get the TIC is just wrong, but we do it anyway.
+

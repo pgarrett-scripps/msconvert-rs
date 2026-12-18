@@ -1,0 +1,9 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+scanNumber <scan_numbers>
+This filter selects spectra by scan number.  Depending on the input data type, scan number and spectrum index are not always the same thing - scan numbers are not always contiguous, and are usually 1-based.
+<scan_numbers> is an int_set of scan numbers to be kept.
+

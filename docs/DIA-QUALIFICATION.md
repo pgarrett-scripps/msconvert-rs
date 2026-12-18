@@ -1,5 +1,7 @@
 # DIA-PASEF frame export
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 DIA-PASEF mzML export uses `--allow-experimental --bruker-frames`. It preserves native frame identity, window group, mobility scan intervals, raw TOF coordinates and integer detector counts. Spectra are split at recorded quadrupole boundaries. Gaps remain present with unknown isolation metadata. No discrete selected ion, charge or DDA parent is invented for a DIA window.
 
 Only unmixed TDF frame types 0/9 are admitted for DIA. DDA frame types 0/8 remain supported. Mixed DDA/DIA acquisitions, unknown types, absent DIA schedules, overlapping windows and out-of-range intervals are rejected. Mobility collapse is not permitted for DIA. These gates describe supported metadata structures, not every marketed acquisition mode or instrument revision.

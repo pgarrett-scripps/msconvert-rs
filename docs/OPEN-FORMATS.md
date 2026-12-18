@@ -1,5 +1,7 @@
 # MS1 and MS2 text conversion
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 The converter reads MS1 and MS2 text, including gzip input, and writes both formats. MS1 output automatically selects MS1 spectra. MGF and MS2 output select MS2 spectra. These are reduced representations. Original chromatograms, instrument configuration, acquisition settings, mobility arrays, activation and isolation metadata do not fit these text outputs.
 
 Examples:

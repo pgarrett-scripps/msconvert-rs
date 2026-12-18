@@ -1,5 +1,7 @@
 # File-specific conversion preflight
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 `--dry-run --json` returns the intended recipe and output paths together with a report for each input. It does not create conversion outputs. A blocked report exits with status 1. Ready reports exit with status 0 and do not guarantee that subsequent conversion will succeed.
 
 ```sh

@@ -1,0 +1,20 @@
+[package]
+name = "msc-mzxml"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }
+msc-numcodec = { path = "../numcodec" }
+msc-io = { path = "../io" }
+# pwiz minimxml::XMLWriter (+ SHA1OutputObserver) and getSoftwarePwiz live in the mzML writer.
+msc-mzml = { path = "../mzml" }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+
+[dev-dependencies]
+msc-diff = { path = "../diff" }
+roxmltree = "0.21"
+serde_json = { workspace = true }

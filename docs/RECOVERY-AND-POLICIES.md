@@ -1,5 +1,7 @@
 # Batch recovery and enforceable loss policies
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 ## Durable acquisition-level checkpoints
 
 ```sh

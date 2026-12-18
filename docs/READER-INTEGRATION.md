@@ -1,16 +1,16 @@
 # Native reader integration
 
-Thermo input uses the strict `opentfraw-reader` API through the existing `opentfraw` import alias. MSConvert uses full-precision profile arrays and delegates the qualified v66 variable-length event stream parser to the library. Its redundant stream rewrite, isolation-target repair and disabled-FAIMS cleanup are removed after regression comparisons. Consumer acquisition policy gates remain. Sage propagates extraction errors instead of returning a partial acquisition. Existing consumer acquisition gates and scientifically justified processing policies remain in place.
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
 
-Bruker raw frame IO and metadata use `timsrust-reader`. The consumer-owned `vendor/timsrust-tdf` adapter preserves the public upstream 0.6.6 processing algorithms, including DDA precursor merging, DIA windows, smoothing and centroiding. See its MIGRATION.md for source provenance and the narrow adapter changes. No private library source is vendored. Source calibration equations, approximation flags and Sage application denoising remain consumer policy. Sage aborts imports on frame decoding failures.
+Thermo input uses `sage-plus-raw` 0.2.0 from crates.io, the published successor of the strict `opentfraw-reader` revision used before 2026-12-15. MSConvert uses full-precision profile arrays and delegates the qualified v66 variable-length event stream parser to the library. Its redundant stream rewrite, isolation-target repair and disabled-FAIMS cleanup are removed after regression comparisons. Consumer acquisition policy gates remain.
+
+Bruker raw frame IO and metadata use `sage-plus-tdf` 0.3.0 from crates.io, the published successor of `timsrust-reader`. The consumer-owned `vendor/timsrust-tdf` adapter preserves the public upstream 0.6.6 processing algorithms, including DDA precursor merging, DIA windows, smoothing and centroiding. See its MIGRATION.md for source provenance and the narrow adapter changes. No private library source is vendored. Source calibration equations, approximation flags and Sage application denoising remain consumer policy. Sage aborts imports on frame decoding failures.
 
 The Rust SQLite dependency raises the required compiler to Rust 1.97. The normal build graph may retain C dependencies for other formats and application processing. This is not a claim that the entire consumer is Rust-only.
 
-## Private dependency access
+## Reader dependencies
 
-Final Cargo manifests pin reviewed Git revisions. Building requires read access to both `pgarrett-scripps/opentfraw` and `pgarrett-scripps/timsrust-reader`. Configure a credential helper locally. CI needs a trusted credential restricted to reading those two repositories, and Cargo Git CLI fetching. The MSConvert workflow uses two dedicated read-only deploy keys. Install each public key only on its corresponding reader repository and store the private keys in MSConvert Actions secrets `THERMO_READER_DEPLOY_KEY` and `TIMS_READER_DEPLOY_KEY`. The local `.github/actions/private-readers` action configures ephemeral SSH identities and pinned GitHub host keys. No broad personal credential is copied. The ordinary repository GITHUB_TOKEN does not grant cross-repository private access. Do not put tokens in manifests, URLs, source files or logs.
-
-Sage Plus is public. Keep this integration local while the dependencies are private. Public pull requests and release jobs must not be sent private credentials or private reader source. MSConvert RS is private, but its CI still needs explicit access to the reader repositories.
+Both readers are pinned exact versions from crates.io, owned by the Sage Plus team. No Git dependencies, deploy keys or private repository access are needed to build; the former `.github/actions/private-readers` CI action is removed. Reader defects are reported to the Sage Plus maintainers with the fixture path and both values, and reach this project only through a new crates.io release. A local `[patch.crates-io]` override may be used for testing but is never committed.
 
 ## Validation
 

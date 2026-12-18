@@ -6,8 +6,6 @@ import struct
 import tempfile
 import unittest
 import zipfile
-import argparse
-import benchmark
 from pathlib import Path
 import corpus
 import semantic_compare as sc
@@ -158,26 +156,6 @@ class CorpusTests(unittest.TestCase):
             (root / 'data').write_bytes(b'data')
             manifest = {'schema_version': 1, 'acquisitions': [{'id': 'test', 'files': [{'path': 'data', 'size': 4, 'sha256': hashlib.sha256(b'data').hexdigest()}]}]}
             self.assertEqual(corpus.acquire(manifest, root)['status'], 'verified')
-
-
-class BenchmarkTests(unittest.TestCase):
-    def test_records_measured_process_and_source_integrity(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            binary = root / 'fake-converter'
-            binary.write_text("#!/usr/bin/env python3\nimport pathlib,sys\nif '--version' in sys.argv:\n print('test 1.0')\nelse:\n p=pathlib.Path(sys.argv[sys.argv.index('-o')+1])\n p.mkdir()\n (p/'output.mzML').write_text('data')\n print('{}')\n")
-            binary.chmod(0o755)
-            (root / 'input').write_bytes(b'source')
-            config = root / 'config.json'
-            config.write_text(json.dumps({'schema_version': 1, 'cases': [{'id': 'fake', 'input': 'input'}]}))
-            args = argparse.Namespace(binary=binary, config=config, root=root, out=root/'results', repeats=2, warmups=1, timeout_seconds=10)
-            result = benchmark.run(args)
-            self.assertEqual(result['status'], 'complete')
-            self.assertTrue(result['cases'][0]['source_unchanged'])
-            self.assertEqual(len(result['cases'][0]['samples']), 2)
-            self.assertEqual(result['cases'][0]['median']['output_bytes'], 4)
-            self.assertEqual((root / 'input').read_bytes(), b'source')
-
 
 
 if __name__ == '__main__':

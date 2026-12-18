@@ -1,0 +1,12 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+MS2Deisotope [hi_res [mzTol=<mzTol>]] [Poisson [minCharge=<minCharge>] [maxCharge=<maxCharge>]]
+Deisotopes ms2 spectra using the Markey method or a Poisson model.
+  For the Markey method, hi_res sets high resolution mode to "false" (the default) or "true".
+  <mzTol> sets the mz tolerance.  It defaults to .01 in high resoltion mode, otherwise it defaults to 0.5.
+  Poisson activates a Poisson model based on the relative intensity distribution.
+  <minCharge> (default: 1) and <maxCharge> (default: 3) define the charge search range within the Poisson deisotoper. (default: 1)
+

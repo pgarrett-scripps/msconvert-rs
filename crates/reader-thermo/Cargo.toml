@@ -1,0 +1,13 @@
+[package]
+name = "msc-reader-thermo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }
+msc-filters = { path = "../filters" }
+msc-io = { path = "../io" }
+sage-plus-raw = "=0.3.0"

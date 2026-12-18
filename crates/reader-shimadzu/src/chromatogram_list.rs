@@ -1,0 +1,147 @@
+// Ported from ProteoWizard pwiz/data/vendor_readers/Shimadzu/ChromatogramList_Shimadzu.cpp and
+// ChromatogramList_Shimadzu.hpp at ed8dc8a (Apache-2.0). See NOTICE.
+//
+// The vendor API calls of the original are mapped to `crate::lcd` (clean-room decoder). SRM
+// transitions only occur in triple-quadrupole files, which `crate::lcd` refuses, so the SRM
+// branch of the original has nothing to list.
+
+//! Chromatogram list over a Shimadzu .lcd file.
+
+use crate::lcd::LcdFile;
+use msc_io::ReaderConfig;
+use msc_model::*;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// pwiz `ChromatogramList_Shimadzu::IndexEntry`.
+#[derive(Clone, Debug)]
+struct IndexEntry {
+    identity: ChromatogramIdentity,
+    chromatogram_type: CVID,
+}
+
+/// pwiz `ChromatogramList_Shimadzu`.
+pub struct ChromatogramListShimadzu {
+    base: ChromatogramListBase,
+    rawfile: Arc<LcdFile>,
+    global_chromatograms_are_ms1_only: bool,
+    index: Vec<IndexEntry>,
+    id_map: HashMap<String, usize>,
+}
+
+fn runtime(msg: impl Into<String>) -> Error {
+    Error::runtime(msg.into())
+}
+
+impl ChromatogramListShimadzu {
+    /// pwiz constructor plus `createIndex`.
+    ///
+    /// pwiz silently omits the TIC when the vendor library cannot give one ("some LabSolutions
+    /// versions don't provide TIC"). Here the TIC is refused when its smoothing was not
+    /// verified, and that is an error, not an omission: dropping it would look like the
+    /// vendor case.
+    pub(crate) fn new(rawfile: Arc<LcdFile>, config: &ReaderConfig) -> msc_io::Result<Self> {
+        let mut list = ChromatogramListShimadzu {
+            base: ChromatogramListBase::default(),
+            rawfile,
+            global_chromatograms_are_ms1_only: config.global_chromatograms_are_ms1_only,
+            index: Vec::new(),
+            id_map: HashMap::new(),
+        };
+        list.create_index()?;
+        Ok(list)
+    }
+
+    pub(crate) fn set_data_processing_ptr(&mut self, dp: DataProcessingPtr) {
+        self.base.dp = Some(dp);
+    }
+
+    /// pwiz `createIndex`.
+    fn create_index(&mut self) -> msc_io::Result<()> {
+        // support file-level TIC for all file types
+        self.rawfile.tic(self.global_chromatograms_are_ms1_only)?;
+        let index = self.index.len();
+        self.id_map.insert("TIC".into(), index);
+        self.index.push(IndexEntry {
+            identity: ChromatogramIdentity {
+                index,
+                id: "TIC".into(),
+                ..Default::default()
+            },
+            chromatogram_type: MS_TIC_chromatogram,
+        });
+        // SRM transitions: none (see the file header)
+        Ok(())
+    }
+}
+
+impl ChromatogramList for ChromatogramListShimadzu {
+    fn size(&self) -> usize {
+        self.index.len()
+    }
+
+    fn chromatogram_identity(&self, index: usize) -> Result<&ChromatogramIdentity> {
+        self.index.get(index).map(|e| &e.identity).ok_or_else(|| {
+            runtime(format!(
+                "[ChromatogramList_Shimadzu::chromatogramIdentity()] Bad index: {index}"
+            ))
+        })
+    }
+
+    fn find(&self, id: &str) -> usize {
+        self.id_map.get(id).copied().unwrap_or(self.index.len())
+    }
+
+    fn chromatogram(&self, index: usize, get_binary_data: bool) -> Result<ChromatogramPtr> {
+        self.chromatogram_with_detail(
+            index,
+            if get_binary_data {
+                DetailLevel::FullData
+            } else {
+                DetailLevel::FullMetadata
+            },
+        )
+    }
+
+    fn chromatogram_with_detail(
+        &self,
+        index: usize,
+        detail_level: DetailLevel,
+    ) -> Result<ChromatogramPtr> {
+        let ci = self.index.get(index).ok_or_else(|| {
+            runtime(format!(
+                "[ChromatogramList_Shimadzu::chromatogram()] Bad index: {index}"
+            ))
+        })?;
+        let mut result = Chromatogram::default();
+        result.identity.index = ci.identity.index;
+        result.identity.id = ci.identity.id.clone();
+        result.set_cv(ci.chromatogram_type);
+
+        let get_binary_data = detail_level == DetailLevel::FullData;
+
+        if ci.chromatogram_type == MS_TIC_chromatogram {
+            if detail_level < DetailLevel::FullMetadata {
+                return Ok(Arc::new(result));
+            }
+            let (t, v) = self
+                .rawfile
+                .tic(self.global_chromatograms_are_ms1_only)
+                .map_err(|e| runtime(e.to_string()))?;
+            if get_binary_data {
+                result.set_time_intensity_arrays(
+                    &t,
+                    &v,
+                    UO_second,
+                    MS_number_of_detector_counts,
+                )?;
+            }
+            result.default_array_length = t.len();
+        }
+        Ok(Arc::new(result))
+    }
+
+    fn data_processing_ptr(&self) -> Option<DataProcessingPtr> {
+        self.base.data_processing_ptr()
+    }
+}

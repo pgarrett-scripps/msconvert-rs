@@ -1,0 +1,4 @@
+mzXML=
+outdir=/tmp/cfgout
+32=true
+numpressLinear=

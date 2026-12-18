@@ -1,0 +1,9 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+scanTime <scan_time_range>
+This filter selects only spectra within a given time range.
+  <scan_time_range> is a time range, specified in seconds.  For example, to select only spectra within the second minute of the run, use "scanTime [60,119.99]".
+

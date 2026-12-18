@@ -1,0 +1,21 @@
+[package]
+name = "msc-reader-bruker-baf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }
+msc-filters = { path = "../filters" }
+msc-io = { path = "../io" }
+# Open BAF decoder (MIT OR Apache-2.0), https://github.com/openreadout/openreadout. The `baf`
+# parser modules are documented as unstable, so the version is pinned exactly.
+openreadout-bruker-tims = "=0.4.0"
+openreadout-core = "=0.4.0"
+sha1 = "0.11"
+
+[dev-dependencies]
+msc-mzml = { path = "../mzml" }
+msc-diff = { path = "../diff" }

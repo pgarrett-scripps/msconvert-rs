@@ -1,0 +1,24 @@
+format: mzML 
+    m/z: Compression-Zlib, 64-bit
+    intensity: Compression-Zlib, 32-bit
+    rt: Compression-Zlib, 64-bit
+ByteOrder_LittleEndian
+ indexed="true"
+outputPath: /tmp/out5
+extension: .mzML
+contactFilename: 
+runIndexSet: 
+
+spectrum list filters:
+  "msLevel 1"
+  
+chromatogram list filters:
+  
+filenames:
+  tiny.mzML
+  
+processing file: tiny.mzML
+calculating source file checksums
+
+writing output file: /tmp/out5\source_cid_test_3scans.mzML
+

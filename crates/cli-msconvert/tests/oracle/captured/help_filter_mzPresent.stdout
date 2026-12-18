@@ -1,0 +1,12 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+mzPresent <mz_list> [mzTol=<tolerance> (0.5 mz)] [type=<type> (count)] [threshold=<threshold> (10000)] [orientation=<orientation> (most-intense)] [mode=<include|exclude (include)>]
+This filter includes or excludes spectra depending on whether the specified peaks are present.
+   <mz_list> is a list of mz values of the form [mz1,mz2, ... mzn] (for example, "[100, 300, 405.6]"). Spectra which contain peaks within <tolerance> of any of these values will be kept.
+   <tolerance> is specified as a number and units (PPM or MZ). For example, "5 PPM" or "2.1 MZ".
+   <type>, <threshold>, and <orientation> operate as in the "threshold" filter (see above).
+   <include|exclude> is optional and has value "include" (the default) or "exclude".  If "exclude" is used the filter drops spectra that match the various criteria instead of keeping them.
+

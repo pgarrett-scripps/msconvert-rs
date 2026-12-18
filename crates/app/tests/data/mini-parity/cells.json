@@ -1,0 +1,317 @@
+{
+ "source_matrix": "/home/patrick-garrett/.cache/msconvert-rs/e2e-full2/matrix.json",
+ "cells": [
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "default",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "32-zlib-noindex",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [
+    "--32",
+    "--zlib",
+    "--noindex"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "64",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [
+    "--64"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "numpress-all",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [
+    "-n"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "mzXML",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [
+    "--mzXML"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.mzXML"
+   ],
+   "matrix_tier": "C"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "mgf",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [
+    "--mgf"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.mgf"
+   ],
+   "matrix_tier": "C"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "ms2",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [
+    "--ms2"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.ms2"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "filter-peakPicking-cwt",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [
+    "--filter",
+    "peakPicking cwt msLevel=1-"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-hcd",
+   "cell": "filter-threshold",
+   "input": "BSA-FT-HCD.mzML",
+   "args": [
+    "--filter",
+    "threshold count 10 most-intense"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-HCD.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-etd",
+   "cell": "default",
+   "input": "BSA-FT-ETD.mzML",
+   "args": [],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-ETD.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-etd",
+   "cell": "mzXML",
+   "input": "BSA-FT-ETD.mzML",
+   "args": [
+    "--mzXML"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-ETD.mzXML"
+   ],
+   "matrix_tier": "C"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-etd",
+   "cell": "mgf",
+   "input": "BSA-FT-ETD.mzML",
+   "args": [
+    "--mgf"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-ETD.mgf"
+   ],
+   "matrix_tier": "C"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-bsa-ft-etd",
+   "cell": "filter-msLevel",
+   "input": "BSA-FT-ETD.mzML",
+   "args": [
+    "--filter",
+    "msLevel 2"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "BSA-FT-ETD.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-ft-hcd-msx",
+   "cell": "default",
+   "input": "FT-HCD-MSX.mzML",
+   "args": [],
+   "exit_code": 0,
+   "outputs": [
+    "FT-HCD-MSX.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-ft-hcd-msx",
+   "cell": "32-zlib-noindex",
+   "input": "FT-HCD-MSX.mzML",
+   "args": [
+    "--32",
+    "--zlib",
+    "--noindex"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "FT-HCD-MSX.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-ft-hcd-msx",
+   "cell": "mgf",
+   "input": "FT-HCD-MSX.mzML",
+   "args": [
+    "--mgf"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "FT-HCD-MSX.mgf"
+   ],
+   "matrix_tier": "C"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-ft-hcd-msx",
+   "cell": "filter-peakPicking-localmax",
+   "input": "FT-HCD-MSX.mzML",
+   "args": [
+    "--filter",
+    "peakPicking false 1-"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "FT-HCD-MSX.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-waters-dda-isolationwindow",
+   "cell": "default",
+   "input": "DDA_IsolationWindow.mzML",
+   "args": [],
+   "exit_code": 0,
+   "outputs": [
+    "DDA_IsolationWindow.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-waters-dda-isolationwindow",
+   "cell": "64",
+   "input": "DDA_IsolationWindow.mzML",
+   "args": [
+    "--64"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "DDA_IsolationWindow.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-waters-dda-isolationwindow",
+   "cell": "numpress-all",
+   "input": "DDA_IsolationWindow.mzML",
+   "args": [
+    "-n"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "DDA_IsolationWindow.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-waters-dda-isolationwindow",
+   "cell": "filter-peakPicking-vendor",
+   "input": "DDA_IsolationWindow.mzML",
+   "args": [
+    "--filter",
+    "peakPicking vendor msLevel=1-"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "DDA_IsolationWindow.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-it-hcd-sps",
+   "cell": "default",
+   "input": "IT-HCD-SPS.mzML",
+   "args": [],
+   "exit_code": 0,
+   "outputs": [
+    "IT-HCD-SPS.mzML"
+   ],
+   "matrix_tier": "B"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-it-hcd-sps",
+   "cell": "mzXML",
+   "input": "IT-HCD-SPS.mzML",
+   "args": [
+    "--mzXML"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "IT-HCD-SPS.mzXML"
+   ],
+   "matrix_tier": "C"
+  },
+  {
+   "fixture": "pwiz-mzml-thermo-it-hcd-sps",
+   "cell": "filter-threshold",
+   "input": "IT-HCD-SPS.mzML",
+   "args": [
+    "--filter",
+    "threshold count 10 most-intense"
+   ],
+   "exit_code": 0,
+   "outputs": [
+    "IT-HCD-SPS.mzML"
+   ],
+   "matrix_tier": "B"
+  }
+ ]
+}

@@ -1,21 +1,34 @@
 #![no_main]
+//! Fuzzes the open-format readers: msc-mzml (from a temp file) and msc-mgf (in memory).
+//! The first byte selects the format; the rest is the file content.
 use libfuzzer_sys::fuzz_target;
-use msconvert_rs_core::{Options, convert::validate_file};
-use std::io::Write;
+use msc_model::MSData;
+use std::io::{Cursor, Write};
+
+fn touch_spectra(msd: &MSData) {
+    if let Some(list) = msd.run.spectrum_list_ptr.clone() {
+        for i in 0..list.size().min(64) {
+            let _ = list.spectrum(i, true);
+        }
+    }
+}
 
 fuzz_target!(|data: &[u8]| {
     if data.is_empty() || data.len() > 1024 * 1024 {
         return;
     }
-    let suffix = if data[0] & 1 == 0 { ".mzML" } else { ".mgf" };
-    if let Ok(mut file) = tempfile::Builder::new().suffix(suffix).tempfile() {
-        if file.write_all(&data[1..]).is_ok() {
-            let options = Options {
-                max_decompressed_bytes: 4 * 1024 * 1024,
-                max_peaks_per_spectrum: 10000,
-                ..Options::default()
-            };
-            let _ = validate_file(file.path(), &options);
+    let body = &data[1..];
+    if data[0] & 1 == 0 {
+        let Ok(mut file) = tempfile::Builder::new().suffix(".mzML").tempfile() else {
+            return;
+        };
+        if file.write_all(body).is_ok()
+            && file.flush().is_ok()
+            && let Ok(msd) = msc_mzml::read::read_mzml(file.path())
+        {
+            touch_spectra(&msd);
         }
+    } else if let Ok(msd) = msc_mgf::read_mgf("fuzz.mgf", Box::new(Cursor::new(body.to_vec()))) {
+        touch_spectra(&msd);
     }
 });

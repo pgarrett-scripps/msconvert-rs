@@ -1,0 +1,39 @@
+[package]
+name = "msconvert"
+description = "Drop-in replacement for ProteoWizard msconvert 3.0.26121 (composition root)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "msconvert"
+path = "src/main.rs"
+
+[dependencies]
+# pwiz links C zlib; enabling flate2's C backend here (feature unification) makes every crate's
+# zlib streams byte-identical to the oracle's. Do not remove: see docs/differences/numcodec.md.
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+msc-cli = { path = "../cli-msconvert" }
+msc-convert = { path = "../convert" }
+msc-filters = { path = "../filters" }
+msc-io = { path = "../io" }
+msc-model = { path = "../model" }
+msc-mzml = { path = "../mzml" }
+msc-mgf = { path = "../mgf" }
+msc-ms12 = { path = "../ms12" }
+msc-text = { path = "../text" }
+msc-mzxml = { path = "../mzxml" }
+msc-hdf5fmt = { path = "../hdf5fmt" }
+msc-reader-thermo = { path = "../reader-thermo" }
+msc-reader-bruker = { path = "../reader-bruker" }
+msc-reader-bruker-baf = { path = "../reader-bruker-baf" }
+msc-reader-sciex = { path = "../reader-sciex" }
+msc-reader-shimadzu = { path = "../reader-shimadzu" }
+msc-reader-waters = { path = "../reader-waters" }
+msc-reader-agilent = { path = "../reader-agilent" }
+
+[dev-dependencies]
+# Mini parity set (tests/mini_parity.rs): semantic compare with msc-diff strict.
+msc-diff = { path = "../diff" }
+serde_json = { workspace = true }

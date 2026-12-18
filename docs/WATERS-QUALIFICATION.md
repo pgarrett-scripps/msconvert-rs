@@ -1,5 +1,7 @@
 # Waters reader qualification failed
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 OpenWRaw 1.2.9 is integrated for investigation but no Waters encoding is enabled. Experimental opt-in does not bypass this restriction. Independent ProteoWizard output exposed incorrect scientific data in both tested encodings.
 
 ## Legacy QTOF Encoding A

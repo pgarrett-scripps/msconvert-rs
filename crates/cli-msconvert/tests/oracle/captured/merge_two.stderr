@@ -1,0 +1,4 @@
+Error reading file a.txt:
+[ReaderFail]  don't know how to read a.txt
+Error reading file b.txt:
+[ReaderFail]  don't know how to read b.txt

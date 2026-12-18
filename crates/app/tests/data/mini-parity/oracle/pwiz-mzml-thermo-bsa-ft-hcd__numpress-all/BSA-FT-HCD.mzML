@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<indexedmzML xmlns="http://psi.hupo.org/ms/mzml" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://psi.hupo.org/ms/mzml http://psidev.info/files/ms/mzML/xsd/mzML1.1.2_idx.xsd">
+  <mzML xmlns="http://psi.hupo.org/ms/mzml" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://psi.hupo.org/ms/mzml http://psidev.info/files/ms/mzML/xsd/mzML1.1.0.xsd" id="BSA-FT-HCD" version="1.1.0">
+    <cvList count="2">
+      <cv id="MS" fullName="Proteomics Standards Initiative Mass Spectrometry Ontology" version="4.1.232" URI="https://raw.githubusercontent.com/HUPO-PSI/psi-ms-CV/master/psi-ms.obo"/>
+      <cv id="UO" fullName="Unit Ontology" version="releases/2026-01-16" URI="https://raw.githubusercontent.com/bio-ontology-research-group/unit-ontology/master/uo.obo"/>
+    </cvList>
+    <fileDescription>
+      <fileContent>
+        <cvParam cvRef="MS" accession="MS:1000580" name="MSn spectrum" value=""/>
+      </fileContent>
+      <sourceFileList count="2">
+        <sourceFile id="RAW1" name="BSA-FT-HCD.raw" location="file:///C:\dev\pwiz\pwiz\data\vendor_readers\Thermo\Reader_Thermo_Test.data">
+          <cvParam cvRef="MS" accession="MS:1000768" name="Thermo nativeID format" value=""/>
+          <cvParam cvRef="MS" accession="MS:1000563" name="Thermo RAW format" value=""/>
+          <cvParam cvRef="MS" accession="MS:1000569" name="SHA-1" value="32881a1435dbc82dbd039bd3ca5403b9b30fbac0"/>
+        </sourceFile>
+        <sourceFile id="BSA-FT-HCD.mzML" name="BSA-FT-HCD.mzML" location="file:///Z:\in">
+          <cvParam cvRef="MS" accession="MS:1000569" name="SHA-1" value="5d2eaf1ab1b1e6e5e489d921122494c7dc843fbd"/>
+        </sourceFile>
+      </sourceFileList>
+    </fileDescription>
+    <referenceableParamGroupList count="1">
+      <referenceableParamGroup id="CommonInstrumentParams">
+        <cvParam cvRef="MS" accession="MS:1000492" name="Thermo Electron instrument model" value=""/>
+      </referenceableParamGroup>
+    </referenceableParamGroupList>
+    <softwareList count="3">
+      <software id="Xcalibur" version="">
+        <cvParam cvRef="MS" accession="MS:1000532" name="Xcalibur" value=""/>
+      </software>
+      <software id="pwiz" version="3.0.23188">
+        <cvParam cvRef="MS" accession="MS:1000615" name="ProteoWizard software" value=""/>
+      </software>
+      <software id="pwiz_3.0.26121" version="3.0.26121">
+        <cvParam cvRef="MS" accession="MS:1000615" name="ProteoWizard software" value=""/>
+      </software>
+    </softwareList>
+    <instrumentConfigurationList count="1">
+      <instrumentConfiguration id="IC1">
+        <referenceableParamGroupRef ref="CommonInstrumentParams"/>
+        <componentList count="3">
+          <source order="1">
+            <cvParam cvRef="MS" accession="MS:1000398" name="nanoelectrospray" value=""/>
+            <cvParam cvRef="MS" accession="MS:1000485" name="nanospray inlet" value=""/>
+          </source>
+          <analyzer order="2">
+            <cvParam cvRef="MS" accession="MS:1000079" name="fourier transform ion cyclotron resonance" value=""/>
+          </analyzer>
+          <detector order="3">
+            <cvParam cvRef="MS" accession="MS:1000624" name="inductive detector" value=""/>
+          </detector>
+        </componentList>
+        <softwareRef ref="Xcalibur"/>
+      </instrumentConfiguration>
+    </instrumentConfigurationList>
+    <dataProcessingList count="2">
+      <dataProcessing id="pwiz_Reader_Thermo_conversion">
+        <processingMethod order="0" softwareRef="pwiz">
+          <cvParam cvRef="MS" accession="MS:1000544" name="Conversion to mzML" value=""/>
+          <cvParam cvRef="MS" accession="MS:1001885" name="command-line parameters" value="in/BSA-FT-HCD.mzML -o out -n"/>
+        </processingMethod>
+      </dataProcessing>
+      <dataProcessing id="pwiz_Reader_conversion">
+        <processingMethod order="0" softwareRef="pwiz_3.0.26121">
+          <cvParam cvRef="MS" accession="MS:1000544" name="Conversion to mzML" value=""/>
+        </processingMethod>
+      </dataProcessing>
+    </dataProcessingList>
+    <run id="BSA-FT-HCD" defaultInstrumentConfigurationRef="IC1" startTimeStamp="2019-11-07T13:33:43Z" defaultSourceFileRef="RAW1">
+      <spectrumList count="1" defaultDataProcessingRef="pwiz_Reader_conversion">
+        <spectrum index="0" id="controllerType=0 controllerNumber=1 scan=1" defaultArrayLength="1077">
+          <cvParam cvRef="MS" accession="MS:1000580" name="MSn spectrum" value=""/>
+          <cvParam cvRef="MS" accession="MS:1000511" name="ms level" value="2"/>
+          <cvParam cvRef="MS" accession="MS:1000130" name="positive scan" value=""/>
+          <cvParam cvRef="MS" accession="MS:1000128" name="profile spectrum" value=""/>
+          <cvParam cvRef="MS" accession="MS:1000504" name="base peak m/z" value="1167.493408203125" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+          <cvParam cvRef="MS" accession="MS:1000505" name="base peak intensity" value="2.9885909375e05" unitCvRef="MS" unitAccession="MS:1000131" unitName="number of detector counts"/>
+          <cvParam cvRef="MS" accession="MS:1000285" name="total ion current" value="1.97558625e06"/>
+          <cvParam cvRef="MS" accession="MS:1000528" name="lowest observed m/z" value="118.805288964248" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+          <cvParam cvRef="MS" accession="MS:1000527" name="highest observed m/z" value="1469.871083369676" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+          <scanList count="1">
+            <cvParam cvRef="MS" accession="MS:1000795" name="no combination" value=""/>
+            <scan>
+              <cvParam cvRef="MS" accession="MS:1000016" name="scan start time" value="16.0606255656" unitCvRef="UO" unitAccession="UO:0000031" unitName="minute"/>
+              <cvParam cvRef="MS" accession="MS:1000800" name="mass resolving power" value="15000"/>
+              <cvParam cvRef="MS" accession="MS:1000512" name="filter string" value="FTMS + p NSI d Full ms2 722.32@hcd30.00 [120.00-1455.00]"/>
+              <cvParam cvRef="MS" accession="MS:1000927" name="ion injection time" value="55.047115325928" unitCvRef="UO" unitAccession="UO:0000028" unitName="millisecond"/>
+              <userParam name="[Thermo Trailer Extra]Monoisotopic M/Z:" value="722.32421875" type="xsd:float"/>
+              <scanWindowList count="1">
+                <scanWindow>
+                  <cvParam cvRef="MS" accession="MS:1000501" name="scan window lower limit" value="120.0" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+                  <cvParam cvRef="MS" accession="MS:1000500" name="scan window upper limit" value="1455.0" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+                </scanWindow>
+              </scanWindowList>
+            </scan>
+          </scanList>
+          <precursorList count="1">
+            <precursor>
+              <isolationWindow>
+                <cvParam cvRef="MS" accession="MS:1000827" name="isolation window target m/z" value="722.32421875" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+                <cvParam cvRef="MS" accession="MS:1000828" name="isolation window lower offset" value="0.5" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+                <cvParam cvRef="MS" accession="MS:1000829" name="isolation window upper offset" value="0.5" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+                <userParam name="ms level" value="1"/>
+              </isolationWindow>
+              <selectedIonList count="1">
+                <selectedIon>
+                  <cvParam cvRef="MS" accession="MS:1000744" name="selected ion m/z" value="722.32421875" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+                  <cvParam cvRef="MS" accession="MS:1000041" name="charge state" value="2"/>
+                </selectedIon>
+              </selectedIonList>
+              <activation>
+                <cvParam cvRef="MS" accession="MS:1000422" name="beam-type collision-induced dissociation" value=""/>
+                <cvParam cvRef="MS" accession="MS:1000045" name="collision energy" value="30.0" unitCvRef="UO" unitAccession="UO:0000266" unitName="electronvolt"/>
+              </activation>
+            </precursor>
+          </precursorList>
+          <binaryDataArrayList count="2">
+            <binaryDataArray encodedLength="2072">
+              <cvParam cvRef="MS" accession="MS:1000521" name="32-bit float" value=""/>
+              <cvParam cvRef="MS" accession="MS:1002746" name="MS-Numpress linear prediction compression followed by zlib compression" value=""/>
+              <cvParam cvRef="MS" accession="MS:1000514" name="m/z array" value="" unitCvRef="MS" unitAccession="MS:1000040" unitName="m/z"/>
+              <binary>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</binary>
+            </binaryDataArray>
+            <binaryDataArray encodedLength="1564">
+              <cvParam cvRef="MS" accession="MS:1000521" name="32-bit float" value=""/>
+              <cvParam cvRef="MS" accession="MS:1002748" name="MS-Numpress short logged float compression followed by zlib compression" value=""/>
+              <cvParam cvRef="MS" accession="MS:1000515" name="intensity array" value="" unitCvRef="MS" unitAccession="MS:1000131" unitName="number of detector counts"/>
+              <binary>eJxtlGlQU1cYhrF0WCyyKCIUt4rtNLa0jC2l2gXUabUMU9qhwyCMFJipilPoWHQKohWRsoQ1IYQEst4sl3sTsieQkASysEjCHhAhMLWItFAsEEGgAv1/Tu/f5z3f8s533xjVJbf/+yZplwVUjCA00UHSR2rhhYlpzSVN+YysMpCuVh/jeqIveR1UkEgqihmLio0u4tDBsdOD961p+K4boEaEKCQ+1jMTsln+wntzsc7BzjUkPgdU5VEX2DlcSSOjAiTUqr0sf2SdMQ4Rt6pSoUOtM24YXlMJkJQqEKfU+yNmfg+nrw4kTlISq42rYTpIIAmirXBHeO6sU1C1bZqCpxHG8UIh9/iMSPQlZhOMQiSS5o7RZRLZUWyMBrKDtdWym+Y79vP9253Slmf0oSxoSplenWYfm732/IutsK3Q58dni3pTZc9wD/4C81whqB4qG2VuShe017UWSXzD+5BbSEkAWyvitVKVjYJwyBEikcCeke/Vf2PUaWKx32tB7lFxQ+Ts2jdKnapwuoaLzWTB6RJQc7YRweale6TDwkCo/uPrRFaW8ZBjcTp/hj8VPbylm+BQKKBqi3yK9xDH8csISBLq2qTstq2OpTZ3+QDk5f7camZCS4Gl5oHOmqPt5jruggol9R35t6aZXoKdZfFS/wDNZ27sF17B7vE/qAfJLCMZjcCO8C5BnlyglwuVou+xAyyQRFEOa0g9uuF+R6e93ZjIIWVA+9AKeGlNCBrMBQm/3hslN9vFLH4A1HGHHoxnKHqUuRIUevc55bA6xDpor7W5TLflgQ0g/7XKyfdsvWhO7HxhqJM5yCDP5hRiRlEGSmgESSGtiLMufN3yy1TiQrkraqXjT2T8x/YGLInrVwxqk8guVZw1vm/NHmBNU+cxp6ErYVZLWYvyd/WeerFiGdksB7mqYgdd1f5jie5M1avFCVAa1VCX+G54AerPBMkfFLs6qHt5kDus7c0zaAT3iKCimJYl8MV/Q6Ogt7tZufiHEguWDW3/hHpHYBfvkdRigWyQfUxRSiJ0Ex3JRg+VkgNSSv1N9Lg6RuNER6CrOl/6L7Na+bYx2Jypz5froeQwfc1keRv8bJEjJUOO7kmNmHERchKjRaNr4t2iAajzLra86We8TBAKXUERP10aoEpXEDEvaKZe3ieSWPnJZgZUj1W5hsSpNlsvKPYjDZUg/ZSa3dzdOm48ovdVKqBN0une+IA8RnFNZIG8/bvuI/XVvlceDU0TJrIHrugIiBzK3VRSEB6gP9B1rOdhe4T8S6g72pAiCMfYwkUGSFJo3Ca0hdD6Jn4XYj5EFydedUsbotrgR0L/mZ0+g7rMyU63+SMrLUvhc5Njt/UnBLGcqzWg8tXKN+TzJrKtz15h5Wi8Ib99WYXYT82ZuA90O7FnOnmfGdcfTA9E2s51GPEwaLMFEkMz1+M5kjV6ot9kMmCFRaAij1mKZ0i9mh9BeUliZErD1XG2p09CVuu2V3dGXrw1/91gqXqfpAsbgvLqad2y8ivb/bHlSefYX7YEtRC6DT/KUdkt3SHDYxVbcDIFpP8BUp1YRg==</binary>
+            </binaryDataArray>
+          </binaryDataArrayList>
+        </spectrum>
+      </spectrumList>
+      <chromatogramList count="1" defaultDataProcessingRef="pwiz_Reader_conversion">
+        <chromatogram index="0" id="TIC" defaultArrayLength="1">
+          <cvParam cvRef="MS" accession="MS:1000235" name="total ion current chromatogram" value=""/>
+          <binaryDataArrayList count="3">
+            <binaryDataArray encodedLength="28">
+              <cvParam cvRef="MS" accession="MS:1000521" name="32-bit float" value=""/>
+              <cvParam cvRef="MS" accession="MS:1002746" name="MS-Numpress linear prediction compression followed by zlib compression" value=""/>
+              <cvParam cvRef="MS" accession="MS:1000595" name="time array" value="" unitCvRef="UO" unitAccession="UO:0000031" unitName="minute"/>
+              <binary>eJxznP9QeA8DA8PX///rASKQBgM=</binary>
+            </binaryDataArray>
+            <binaryDataArray encodedLength="24">
+              <cvParam cvRef="MS" accession="MS:1000521" name="32-bit float" value=""/>
+              <cvParam cvRef="MS" accession="MS:1002748" name="MS-Numpress short logged float compression followed by zlib compression" value=""/>
+              <cvParam cvRef="MS" accession="MS:1000515" name="intensity array" value="" unitCvRef="MS" unitAccession="MS:1000131" unitName="number of detector counts"/>
+              <binary>eJxz2LiCAQS+/AcAEOoDjQ==</binary>
+            </binaryDataArray>
+            <binaryDataArray arrayLength="1" encodedLength="16">
+              <cvParam cvRef="MS" accession="MS:1000522" name="64-bit integer" value=""/>
+              <cvParam cvRef="MS" accession="MS:1000574" name="zlib compression" value=""/>
+              <cvParam cvRef="MS" accession="MS:1000786" name="non-standard data array" value="ms level" unitCvRef="UO" unitAccession="UO:0000186" unitName="dimensionless unit"/>
+              <binary>eJxjYoAAAAAYAAM=</binary>
+            </binaryDataArray>
+          </binaryDataArrayList>
+        </chromatogram>
+      </chromatogramList>
+    </run>
+  </mzML>
+  <indexList count="2">
+    <index name="spectrum">
+      <offset idRef="controllerType=0 controllerNumber=1 scan=1">4348</offset>
+    </index>
+    <index name="chromatogram">
+      <offset idRef="TIC">13222</offset>
+    </index>
+  </indexList>
+  <indexListOffset>15095</indexListOffset>
+  <fileChecksum>eb811c093528a6bffef2b32e98f67fee74d16534</fileChecksum>
+</indexedmzML>

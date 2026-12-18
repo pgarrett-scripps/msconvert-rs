@@ -1,0 +1,11 @@
+[package]
+name = "msc-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+msc-model = { path = "../model" }
+msc-numcodec = { path = "../numcodec" }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

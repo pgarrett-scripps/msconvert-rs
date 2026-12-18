@@ -1,0 +1,17 @@
+format: MGF
+outputPath: .
+extension: .mgf.gz
+contactFilename: 
+runIndexSet: 
+
+spectrum list filters:
+  
+chromatogram list filters:
+  
+filenames:
+  a.txt
+  
+processing file: a.txt
+[ReaderFail]  don't know how to read a.txt
+Error processing file a.txt
+

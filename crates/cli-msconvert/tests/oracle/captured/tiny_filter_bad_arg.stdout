@@ -1,0 +1,24 @@
+format: mzML 
+    m/z: Compression-Zlib, 64-bit
+    intensity: Compression-Zlib, 32-bit
+    rt: Compression-Zlib, 64-bit
+ByteOrder_LittleEndian
+ indexed="true"
+outputPath: /tmp/out4
+extension: .mzML
+contactFilename: 
+runIndexSet: 
+
+spectrum list filters:
+  msLevel abc
+  
+chromatogram list filters:
+  
+filenames:
+  tiny.mzML
+  
+processing file: tiny.mzML
+
+Conversion failed for 1 runs in tiny.mzML.
+Error processing file tiny.mzML
+

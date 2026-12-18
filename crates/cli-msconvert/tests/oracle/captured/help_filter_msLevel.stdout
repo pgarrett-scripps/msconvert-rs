@@ -1,0 +1,8 @@
+Usage: msconvert [options] [filemasks]
+Convert mass spec data file formats.
+
+Return value: # of failed files.
+
+msLevel <mslevels>
+This filter selects only spectra with the indicated <mslevels>, expressed as an int_set.
+

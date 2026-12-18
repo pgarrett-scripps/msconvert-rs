@@ -1,0 +1,26 @@
+[package]
+name = "msc-diff"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Port of ProteoWizard msdata Diff and the msdiff tool"
+
+[dependencies]
+msc-cv = { path = "../cv" }
+msc-model = { path = "../model" }
+msc-io = { path = "../io" }
+msc-text = { path = "../text" }
+# Readers for msc-msdiff (pwiz DefaultReaderList). These crates dev-depend on
+# msc-diff for their tests; cargo allows that cycle.
+msc-mzml = { path = "../mzml" }
+msc-mzxml = { path = "../mzxml" }
+msc-mgf = { path = "../mgf" }
+msc-ms12 = { path = "../ms12" }
+
+[[bin]]
+name = "msc-msdiff"
+path = "src/bin/msc-msdiff.rs"
+
+[dev-dependencies]
+serde_json = { workspace = true }

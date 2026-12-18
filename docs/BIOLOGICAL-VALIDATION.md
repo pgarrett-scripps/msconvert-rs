@@ -1,5 +1,7 @@
 # Biological conversion validation
 
+**Historical.** This describes the retired `msconvert-rs` prototype, removed on 2026-12-16 ([retirement record](clone/RETIREMENT.md)). Its commands, flags and paths (`crates/core`, `crates/cli`, `vendor/`, removed scripts) no longer exist; the product is the single `msconvert` binary.
+
 The paired runner evaluates a real biological acquisition with identical Sage configuration, database and executable on both sides. It qualifies the supplied conversion recipe and acquisition. It does not infer independently measured false discovery rates or broad sensitivity from one dataset.
 
 ## Dataset and scope
