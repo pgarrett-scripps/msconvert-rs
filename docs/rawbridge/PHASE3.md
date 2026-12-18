@@ -29,7 +29,9 @@ intensity, ion mobility, activation, collision energy, precursor scan id), metad
 
 Settings: `Settings { thermo, bruker, waters, sciex, agilent, shimadzu }`, serde with defaults.
 Errors: one `thiserror` enum that fails closed (`Io`, `UnknownFormat`, `FeatureDisabled`,
-`Unsupported`, `Reader`, `Spectrum`, `IndexOutOfRange`). `ReadReport`: read, metadata-only, by MS
+`Unsupported`, `Reader`, `Spectrum`, `Decode`, `IndexOutOfRange`); `Decode` keeps the reader's
+typed error as its source (Thermo), and `Error::kind()` gives an `ErrorKind` (io, corrupt,
+unsupported, invalid input, other). `ReadReport`: read, metadata-only, by MS
 level, failed with each failure kind, dropped peaks, MSn without precursor m/z, scans left out
 and why, notes.
 

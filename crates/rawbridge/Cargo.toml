@@ -66,6 +66,8 @@ serde_json = { workspace = true }
 msc-io = { path = "../io" }
 msc-model = { path = "../model" }
 msc-reader-thermo = { path = "../reader-thermo" }
+# Typed Thermo error sources (tests downcast to rawbridge_thermo::Error).
+rawbridge-thermo = { path = "../rawbridge-thermo" }
 rayon = "1.10"
 
 [[example]]

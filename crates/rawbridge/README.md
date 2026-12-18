@@ -59,11 +59,16 @@ Every call takes `&self`: share one `Run` across threads (`Arc<Run>` or scoped t
 
 Errors are one `thiserror` enum, `Error`, that fails closed and names the path: `Io`,
 `UnknownFormat`, `FeatureDisabled` (names the cargo feature to enable), `Unsupported`, `Reader`,
-`Spectrum`, `IndexOutOfRange`. A spectrum that fails to decode is an `Err` item; the stream goes on.
+`Spectrum`, `Decode`, `IndexOutOfRange`. `Decode` keeps a reader's typed error as its `source`
+(Thermo: a `rawbridge_thermo::Error` to downcast) with a category; `Error::kind()` gives every
+error's `ErrorKind` (`Io`, `Corrupt`, `Unsupported`, `InvalidInput`, `Other`). A spectrum that
+fails to decode is an `Err` item; the stream goes on.
 
 `ReadReport` (serde): spectra in the run, read, metadata-only, by MS level, failed with each
-failure kind and count, dropped peaks, MSn without a precursor m/z, and notes on how the file was
-read.
+failure kind and count, dropped peaks, MSn without a precursor m/z, what the file holds that is not
+a spectrum of this run (`excluded`: Thermo SIM scans with `include_sim = false`; SRM/MRM transitions
+and SIM ions read as chromatograms under msconvert's defaults; the other samples of a multi-sample
+WIFF), and notes on how the file was read.
 
 ## Format detection
 
@@ -73,11 +78,12 @@ From content, not the extension:
 |---|---|
 | file starting `01 A1` + `Finnigan` (UTF-16) | Thermo `.raw` |
 | directory with `_FUNC*.DAT` | Waters `.raw` |
-| directory with `AcqData/` | Agilent `.d` |
-| directory with `analysis.tdf` / `analysis.tsf` / `analysis.baf` (or the file itself) | Bruker TDF / TSF / BAF |
+| directory with `analysis.tdf` / `analysis.tsf` / `analysis.baf` (or the file itself, bare or with a directory) | Bruker TDF / TSF / BAF (before `AcqData/`) |
+| directory with `AcqData/` holding `MSPeak.bin` or `MSProfile.bin` | Agilent `.d` |
 | OLE compound file with `SampleSubtree`/`SampleTable` | SCIEX `.wiff` |
 | OLE compound file with `GUMM_Information` or `* Raw Data` storages | Shimadzu `.lcd` |
-| HDF5 signature | mzMLb |
+| HDF5 file with an `mzML` dataset | mzMLb |
+| HDF5 file with mz5's datasets (`FileInformation`, `Run`, ...) | mz5 (feature `mzmlb`) |
 | `<mzML` / `<indexedmzML` in the first 64 KiB | mzML |
 | a `BEGIN IONS` line | MGF |
 | `.wiff2` extension (no fixed signature) | SCIEX WIFF2 (recognised, refused as unsupported, as msconvert-rs does) |
@@ -94,7 +100,7 @@ From content, not the extension:
 | `mzml` | yes | mzML | msconvert-rs mzML reader |
 | `mgf` | yes | MGF | msconvert-rs MGF reader |
 | `waters`, `sciex`, `agilent`, `shimadzu` | no | that vendor | msconvert-rs adapter + rawbridge-<vendor> |
-| `mzmlb` | no | mzMLb | HDF5 C library, built from source |
+| `mzmlb` | no | mzMLb, mz5 | HDF5 C library, built from source |
 | `rayon` | no | `Run::par_spectra` | rayon |
 | `all-formats` | no | everything above | |
 
@@ -118,7 +124,7 @@ detected vendor's section matters (`Format::vendor()`).
 | `bruker` | `combine_ion_mobility_spectra` | `true` | spectra view only: one spectrum per frame / PASEF precursor with a 1/K0 array (msconvert `--combineIonMobilitySpectra`). Frames are never affected. |
 | `bruker` | `pass_entire_dia_pasef_frame` | `false` | msconvert's default. |
 | `waters` | `combine_ion_mobility_spectra`, `ignore_calibration_scans` | `false`, `false` | msconvert's defaults. |
-| `sciex` | `sim_as_spectra`, `srm_as_spectra`, `ignore_zero_intensity_points` | `false` ×3 | msconvert's defaults. |
+| `sciex` | `sim_as_spectra`, `srm_as_spectra`, `ignore_zero_intensity_points`; `sample` | `false` ×3; `0` | msconvert's defaults. `sample` picks the sample of a multi-sample WIFF (0-based); the report lists the others. |
 | `agilent` | `sim_as_spectra`, `srm_as_spectra`, `combine_ion_mobility_spectra` | `false` ×3 | msconvert's defaults. |
 | `shimadzu` | `srm_as_spectra` | `false` | msconvert's default. |
 

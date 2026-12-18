@@ -5,7 +5,7 @@
 //! `Send + Sync` without a lock around the decoding.
 
 use crate::spectrum::{Dissociation, Polarity, Precursor, Spectrum};
-use crate::{Backend, Error, Result, ThermoSettings};
+use crate::{Backend, Error, ErrorKind, Result, ThermoSettings};
 use rawbridge_thermo::{
     OpenOptions, PrecursorInfo, RawFileReader, ScanMetadata, ScanMode, scan_metadata,
     try_extract_spectrum_into,
@@ -30,11 +30,22 @@ pub(crate) struct ThermoBackend {
     msconvert: Option<msc_model::SpectrumListPtr>,
 }
 
-fn reader_error(path: &Path, e: &rawbridge_thermo::Error) -> Error {
-    Error::Reader {
+/// A rawbridge-thermo error, kept typed: the source to downcast and its category.
+fn thermo_error(path: &Path, index: Option<usize>, e: rawbridge_thermo::Error) -> Error {
+    use rawbridge_thermo::ErrorKind as K;
+    let kind = match e.kind() {
+        K::Io => ErrorKind::Io,
+        K::Corrupt => ErrorKind::Corrupt,
+        K::Unsupported => ErrorKind::Unsupported,
+        K::InvalidInput => ErrorKind::InvalidInput,
+        _ => ErrorKind::Other,
+    };
+    Error::Decode {
         path: path.to_path_buf(),
         format: crate::Format::Thermo,
-        message: e.to_string(),
+        index,
+        kind,
+        source: Box::new(e),
     }
 }
 
@@ -46,7 +57,7 @@ impl ThermoBackend {
         };
         let mut source = BufReader::new(File::open(path).map_err(io)?);
         let raw = RawFileReader::open_with(&mut source, OpenOptions::default())
-            .map_err(|e| reader_error(path, &e))?;
+            .map_err(|e| thermo_error(path, None, e))?;
         let mut scans = Vec::with_capacity(raw.num_scans as usize);
         let mut by_type = std::collections::BTreeMap::new();
         let mut sim_left_out = 0;
@@ -129,20 +140,27 @@ impl ThermoBackend {
         &self,
         handle: &mut BufReader<File>,
         meta: &ScanMetadata,
-    ) -> Option<std::result::Result<(Vec<f64>, Vec<f64>), String>> {
+        index: usize,
+    ) -> Option<Result<(Vec<f64>, Vec<f64>)>> {
         let packet = match self.raw.read_scan(handle, meta.scan_number) {
             Ok(p) => p,
-            Err(e) => return Some(Err(e.to_string())),
+            Err(e) => return Some(Err(thermo_error(&self.path, Some(index), e))),
         };
         let coefficients = self
             .raw
             .scan_events
             .get(meta.index)
             .map_or(&[][..], |e| &e.coefficients[..]);
-        packet
-            .profile
-            .as_ref()
-            .map(|p| p.padded_mz_intensity(coefficients))
+        packet.profile.as_ref().map(|p| {
+            p.padded_mz_intensity(coefficients)
+                .map_err(|message| Error::Decode {
+                    path: self.path.clone(),
+                    format: crate::Format::Thermo,
+                    index: Some(index),
+                    kind: ErrorKind::Corrupt,
+                    source: message.into(),
+                })
+        })
     }
 }
 
@@ -205,14 +223,10 @@ impl ThermoBackend {
         }
         let mut handle = self.take_handle()?;
         if !self.settings.centroid && meta.scan_mode == Some(ScanMode::Profile) {
-            let padded = self.padded_profile(&mut handle, &meta);
+            let padded = self.padded_profile(&mut handle, &meta, index);
             self.give_handle(handle);
             if let Some(result) = padded {
-                let (mz, intensity) = result.map_err(|message| Error::Spectrum {
-                    path: self.path.clone(),
-                    index,
-                    message,
-                })?;
+                let (mz, intensity) = result?;
                 let mut s = from_metadata(&meta, meta.scan_mode);
                 s.mz = mz;
                 s.intensity = intensity.into_iter().map(|v| v as f32).collect();
@@ -233,11 +247,7 @@ impl ThermoBackend {
         // A handle whose read failed may sit at any offset; every read seeks first, so it is
         // still fine to reuse.
         self.give_handle(handle);
-        let header = result.map_err(|e| Error::Spectrum {
-            path: self.path.clone(),
-            index,
-            message: e.to_string(),
-        })?;
+        let header = result.map_err(|e| thermo_error(&self.path, Some(index), e))?;
         let mut s = from_metadata(&header.metadata, header.scan_mode);
         s.mz = mz;
         s.intensity = intensity;
@@ -326,6 +336,7 @@ fn msconvert_list(path: &Path) -> Result<msc_model::SpectrumListPtr> {
         crate::Format::Thermo,
         &msc_reader_thermo::ReaderThermo,
         &msc_io::ReaderConfig::default(),
+        0,
     )?;
     Ok(backend.into_list())
 }

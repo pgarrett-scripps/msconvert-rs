@@ -37,7 +37,7 @@ mod msc;
 mod thermo;
 
 pub use detect::{Format, detect};
-pub use error::{Error, Result};
+pub use error::{Error, ErrorKind, Result};
 pub use report::ReadReport;
 pub use settings::{
     AgilentSettings, BrukerSettings, SciexSettings, Settings, ShimadzuSettings, ThermoPrecursors,
@@ -178,6 +178,7 @@ fn backend(path: &Path, format: Format, settings: &Settings) -> Result<Box<dyn B
 fn failure_kind(e: &Error) -> String {
     let text = match e {
         Error::Spectrum { message, .. } => message.clone(),
+        Error::Decode { source, .. } => source.to_string(),
         other => other.to_string(),
     };
     text.chars()

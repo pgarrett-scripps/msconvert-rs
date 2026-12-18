@@ -67,6 +67,26 @@ pub enum Error {
         /// The reader's message.
         message: String,
     },
+    /// A reader failed with a typed error, kept as the source (e.g. a `rawbridge_thermo::Error`,
+    /// to downcast) with its category. `index` is the spectrum, when the failure is one.
+    #[error(
+        "{}: {format}: {}{source}",
+        path.display(),
+        index.map(|i| format!("spectrum {i}: ")).unwrap_or_default()
+    )]
+    Decode {
+        /// The path.
+        path: PathBuf,
+        /// The format.
+        format: Format,
+        /// The spectrum index, when one spectrum failed; `None` when opening failed.
+        index: Option<usize>,
+        /// The category of the failure.
+        kind: ErrorKind,
+        /// The reader's error.
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync + 'static>,
+    },
     /// `Run::get` was given an index past the end.
     #[error("spectrum index {index} is out of range: the run has {len} spectra")]
     IndexOutOfRange {
@@ -79,3 +99,34 @@ pub enum Error {
 
 /// Result alias.
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// The category of a failure, for handling it without parsing messages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ErrorKind {
+    /// The file system: the path is missing or unreadable.
+    Io,
+    /// The file is damaged or inconsistent (truncated, bad offsets, bad values).
+    Corrupt,
+    /// The format, a version or a mode inside the file is not supported.
+    Unsupported,
+    /// The caller asked for something that does not exist (an index past the end).
+    InvalidInput,
+    /// Anything else.
+    Other,
+}
+
+impl Error {
+    /// The category of this failure.
+    pub fn kind(&self) -> ErrorKind {
+        match self {
+            Error::Io { .. } => ErrorKind::Io,
+            Error::UnknownFormat { .. }
+            | Error::FeatureDisabled { .. }
+            | Error::Unsupported { .. } => ErrorKind::Unsupported,
+            Error::Decode { kind, .. } => *kind,
+            Error::IndexOutOfRange { .. } => ErrorKind::InvalidInput,
+            Error::Reader { .. } | Error::Spectrum { .. } => ErrorKind::Other,
+        }
+    }
+}

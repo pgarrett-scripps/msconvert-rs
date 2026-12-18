@@ -32,6 +32,9 @@ use std::path::{Path, PathBuf};
 pub(crate) struct MscBackend {
     path: PathBuf,
     list: SpectrumListPtr,
+    /// What the file holds that is not a spectrum of this run, and why (for the read report).
+    excluded: Vec<(String, usize)>,
+    notes: Vec<String>,
 }
 
 /// The msconvert reader for `format`, when its feature is compiled in.
@@ -81,15 +84,17 @@ impl MscBackend {
             format,
             reader.as_ref(),
             &settings.reader_config(format),
+            run_index(format, settings),
         )
     }
 
-    /// Open `path` with a given msconvert reader and config.
+    /// Open run `run` of `path` with a given msconvert reader and config.
     pub(crate) fn open_with_reader(
         path: &Path,
         format: Format,
         reader: &dyn msc_io::Reader,
         config: &msc_io::ReaderConfig,
+        run: usize,
     ) -> Result<Self> {
         let reader_error = |e: msc_io::Error| match e {
             msc_io::Error::Unsupported(reason) => Error::Unsupported {
@@ -113,15 +118,37 @@ impl MscBackend {
             reason: "the path is not valid UTF-8".into(),
         })?;
         let head = msc_io::read_head(text, 512).map_err(reader_error)?;
-        let msd = reader.read(text, &head, 0, config).map_err(reader_error)?;
+        let msd = reader
+            .read(text, &head, run, config)
+            .map_err(reader_error)?;
         let list = msd.run.spectrum_list_ptr.clone().ok_or(Error::Reader {
             path: path.to_path_buf(),
             format,
             message: "the reader produced no spectrum list".into(),
         })?;
+        let mut excluded = Vec::new();
+        let mut notes = Vec::new();
+        if format == Format::SciexWiff {
+            let names = reader.read_ids(text, &head).map_err(reader_error)?;
+            other_samples(&names, run, &mut excluded, &mut notes);
+        }
+        // The vendors with sim_as_spectra / srm_as_spectra settings.
+        let srm_vendor = matches!(
+            format,
+            Format::SciexWiff | Format::Agilent | Format::Shimadzu
+        );
+        if let (true, Some(vendor), Some(chromatograms)) = (
+            srm_vendor,
+            format.vendor(),
+            msd.run.chromatogram_list_ptr.as_ref(),
+        ) {
+            transitions_as_chromatograms(vendor, config, chromatograms.as_ref(), &mut excluded);
+        }
         Ok(MscBackend {
             path: path.to_path_buf(),
             list,
+            excluded,
+            notes,
         })
     }
 
@@ -132,9 +159,94 @@ impl MscBackend {
     }
 }
 
+/// The run of a multi-run file to read: the SCIEX sample, else the first (only) run.
+fn run_index(format: Format, settings: &crate::Settings) -> usize {
+    match format {
+        Format::SciexWiff => settings.sciex.sample,
+        _ => 0,
+    }
+}
+
+/// A WIFF holding several samples: one run reads one; the others are listed, not dropped
+/// silently.
+fn other_samples(
+    names: &[String],
+    run: usize,
+    excluded: &mut Vec<(String, usize)>,
+    notes: &mut Vec<String>,
+) {
+    if names.len() < 2 {
+        return;
+    }
+    excluded.push((
+        format!(
+            "SCIEX samples other than sample {} of {} (sciex.sample = {run}; open with another sciex.sample to read them)",
+            run + 1,
+            names.len()
+        ),
+        names.len() - 1,
+    ));
+    let others: Vec<String> = names
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != run)
+        .map(|(i, name)| format!("{i}: {name}"))
+        .collect();
+    notes.push(format!(
+        "SCIEX samples not read in this run (sciex.sample: name): {}",
+        others.join(", ")
+    ));
+}
+
+/// SRM/MRM and SIM data a vendor reader reports as chromatograms instead of spectra under the
+/// current settings (msconvert's defaults), counted from the chromatogram ids pwiz gives them
+/// (`SRM SIC ...`, `SIM SIC ...`): one per transition or SIM ion.
+fn transitions_as_chromatograms(
+    vendor: &str,
+    config: &msc_io::ReaderConfig,
+    chromatograms: &dyn msc_model::ChromatogramList,
+    excluded: &mut Vec<(String, usize)>,
+) {
+    let (mut srm, mut sim) = (0, 0);
+    for i in 0..chromatograms.size() {
+        let Ok(identity) = chromatograms.chromatogram_identity(i) else {
+            continue;
+        };
+        let id = identity.id.trim_start_matches("- ");
+        if id.starts_with("SRM SIC") {
+            srm += 1;
+        } else if id.starts_with("SIM SIC") {
+            sim += 1;
+        }
+    }
+    if srm > 0 && !config.srm_as_spectra {
+        excluded.push((
+            format!(
+                "SRM/MRM transitions read as chromatograms, not spectra ({vendor}.srm_as_spectra = false, msconvert's default)"
+            ),
+            srm,
+        ));
+    }
+    if sim > 0 && !config.sim_as_spectra {
+        excluded.push((
+            format!(
+                "SIM ions read as chromatograms, not spectra ({vendor}.sim_as_spectra = false, msconvert's default)"
+            ),
+            sim,
+        ));
+    }
+}
+
 impl Backend for MscBackend {
     fn len(&self) -> usize {
         self.list.size()
+    }
+
+    fn describe(&self, report: &mut crate::ReadReport) {
+        for (why, n) in &self.excluded {
+            *report.excluded.entry(why.clone()).or_default() += n;
+        }
+        report.notes.extend(self.notes.iter().cloned());
     }
 
     fn get(&self, index: usize, peaks: bool) -> Result<(Spectrum, usize)> {

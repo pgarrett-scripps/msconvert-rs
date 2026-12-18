@@ -240,11 +240,17 @@ const NOT_MZMLB_OR_MZ5: &str =
 fn detect_hdf5(path: &Path, _head: &[u8]) -> Result<Format> {
     use msc_io::Reader;
     let Some(text) = path.to_str() else {
-        return Err(unknown(path, "an HDF5 file at a path that is not valid UTF-8"));
+        return Err(unknown(
+            path,
+            "an HDF5 file at a path that is not valid UTF-8",
+        ));
     };
     // The readers check the signature at offset 0; a user block moves it to 512, which the HDF5
     // library handles itself.
-    if msc_hdf5fmt::ReaderMzMLb.identify(text, &HDF5_MAGIC).is_some() {
+    if msc_hdf5fmt::ReaderMzMLb
+        .identify(text, &HDF5_MAGIC)
+        .is_some()
+    {
         return Ok(Format::MzMLb);
     }
     if msc_hdf5fmt::ReaderMz5.identify(text, &HDF5_MAGIC).is_some() {
@@ -343,10 +349,8 @@ mod tests {
 
     /// A fresh, empty scratch directory for one test.
     fn scratch_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "rawbridge-detect-{}-{tag}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("rawbridge-detect-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
