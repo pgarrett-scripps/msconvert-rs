@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/sage-plus-baf"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+authors = ["The OpenReadout Authors <openreadout@gmail.com>", "Sage Plus contributors"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/pgarrett-scripps/sage-plus-baf"
+keywords = ["mass-spectrometry", "bruker", "baf", "proteomics", "metabolomics"]
+categories = ["parser-implementations", "science"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

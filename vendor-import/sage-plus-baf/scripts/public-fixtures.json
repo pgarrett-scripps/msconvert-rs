@@ -1,0 +1,18 @@
+{
+  "revision": "699dd48953f81e4b14a02e5ae018a3f13c3b3b54",
+  "archives": {
+    "Bruker/Reader_Bruker_Test.data.tar.bz2": {
+      "sha256": "999365cfb1674253ee5696083f9349e06ddadd1c16283a09f4c6a6d7c26d4a29",
+      "members": {
+        "Reader_Bruker_Test.data/CsI_Pos_0_G1_000003.d/analysis.baf": {
+          "to": "CsI_Pos_0_G1_000003.d/analysis.baf",
+          "sha256": "21d8ad8ff6a0064963117c4eae2f781c55c63a10da3b9b9b0573723c8a186eaa"
+        },
+        "Reader_Bruker_Test.data/CsI_Pos_0_G1_000003.mzML": {
+          "to": "CsI_Pos_0_G1_000003.mzML",
+          "sha256": "7642915999faf61ece7aeec54f6de61d611c8ee8d78f4563d7c8eb5e2dc7db76"
+        }
+      }
+    }
+  }
+}
