@@ -26,6 +26,9 @@ members = [
     "crates/mzpeak",
     "crates/report",
 ]
+# Reader repos imported with history (docs/rawbridge/IMPORT.md); each keeps its own
+# workspace until phase 2 moves them into crates/.
+exclude = ["vendor-import"]  # cargo exclude is a path prefix, not a glob
 resolver = "2"
 
 [workspace.package]
