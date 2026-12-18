@@ -1756,6 +1756,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "msc-report"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "msc-cli",
+ "msc-convert",
+ "msc-io",
+ "msc-model",
+ "serde",
+ "serde_json",
+ "sha2",
+ "windows-sys",
+]
+
+[[package]]
 name = "msc-text"
 version = "0.1.0"
 dependencies = [
@@ -1789,7 +1804,9 @@ dependencies = [
  "msc-reader-shimadzu",
  "msc-reader-thermo",
  "msc-reader-waters",
+ "msc-report",
  "msc-text",
+ "regex",
  "serde_json",
 ]
 

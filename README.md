@@ -80,6 +80,30 @@ msconvert sample.raw --mzPeak -o out
 
 Each vendor reader covers the acquisition modes verified against the oracle and fails with an error naming the mode otherwise. The per-reader lists are in [docs/DIFFERENCES.md](docs/DIFFERENCES.md#known-unsupported-fails-closed).
 
+## Extras (not in pwiz)
+
+These options exist only in this build. Without them, msconvert behaves exactly as pwiz does.
+
+### `--report <PATH>`: JSON run report
+
+```sh
+msconvert sample.raw --filter "peakPicking vendor msLevel=1-" -o out --report run.json
+msconvert -f files.txt -o out --report - --report-hash   # report on stdout, with input SHA-256
+```
+
+Writes one JSON document per invocation to `PATH` (`-` is stdout, after msconvert's own status lines; not allowed with `-o -`, where stdout carries the converted data). Format: [docs/report.schema.json](docs/report.schema.json) (`"schema": "msconvert-report/1"`). Per input file it records:
+
+- the input path, size, SHA-256 (only with `--report-hash`, since hashing a large file takes time), the reader that identified it and the vendor, the file format CV term, and the instrument model and serial number when the file has them;
+- the output paths and their sizes;
+- `status` (`ok`, `error`, or `skipped` when an earlier user error aborted the run), the error text exactly as msconvert prints it, and the file's share of the exit code;
+- wall time and peak resident set size (Linux: per file, through `/proc/self/clear_refs`; macOS and other Unix: `getrusage`; Windows: `GetProcessMemoryInfo`; the last two are process peaks);
+- spectrum counts by MS level, centroid and profile counts, the number of chromatograms, the retention time range in seconds, the m/z range, and whether ion mobility values are present, with their range;
+- the filters applied and the warnings (every stderr line written while the file converted; on Windows only the console's own messages).
+
+With `--merge` the file entries record how reading each input went, and the merged output is under `merged`. `totals` sums the files and gives msconvert's exit code.
+
+The statistics come from the spectra the writer pulls (a pass-through spectrum list installed after the filters), so the data is read once. The MGF and MS2 writers read MS1 spectra and skip them, so those spectra are counted although the output file does not contain them. The report flags are removed from the command line before pwiz's parser sees it, so the output files, including the MS:1001885 command line in mzML, the console text and the exit code are the same as for the command without them; `crates/app/tests/report.rs` checks this on the mini parity cells. `--report` is not a pwiz option (pwiz 3.0.26121 has no option starting with `report`, so boost's prefix matching cannot take it either).
+
 ## Tests and parity
 
 ```sh

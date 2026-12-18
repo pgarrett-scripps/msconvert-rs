@@ -36,8 +36,37 @@ impl FilterFactory for Filters {
     }
 }
 
+fn engine() -> Converter {
+    Converter::new(registry::readers(), registry::writers()).with_filters(Box::new(Filters))
+}
+
+/// `--report <PATH>` (an extra, not in pwiz): takes the report flags off the command line and
+/// runs msconvert with a recording engine. `None` if the flag is absent; the caller then runs
+/// the plain pwiz path on the untouched argv.
+fn run_with_report(argv: &[std::ffi::OsString]) -> Option<i32> {
+    if !argv
+        .iter()
+        .skip(1)
+        .any(|a| a == "--report" || a.to_str().is_some_and(|s| s.starts_with("--report=")))
+    {
+        return None;
+    }
+    Some(match msc_report::extract_args(argv) {
+        Err(m) => {
+            Console::stdio(false).stderr(&format!("{m}\n"));
+            1
+        }
+        Ok((rest, opts)) => msc_report::run_reported(argv, &rest, &opts, |recorder| {
+            Box::new(engine().with_observer(recorder))
+        }),
+    })
+}
+
 fn main() {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if let Some(code) = run_with_report(&argv) {
+        std::process::exit(code);
+    }
     let code = match parse_args(&argv) {
         Err(outcome) => {
             emit_outcome(&outcome, &mut Console::stdio(false));
@@ -47,9 +76,7 @@ fn main() {
             if !config.parse_notices.is_empty() {
                 Console::stdio(false).stdout(&config.parse_notices);
             }
-            let engine = Converter::new(registry::readers(), registry::writers())
-                .with_filters(Box::new(Filters));
-            run(&config, &engine)
+            run(&config, &engine())
         }
     };
     std::process::exit(code);

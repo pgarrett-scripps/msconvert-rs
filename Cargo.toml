@@ -24,6 +24,7 @@ members = [
     "crates/diff",
     "crates/hdf5fmt",
     "crates/mzpeak",
+    "crates/report",
 ]
 resolver = "2"
 

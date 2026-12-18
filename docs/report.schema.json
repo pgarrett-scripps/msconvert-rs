@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/pgarrett-scripps/msconvert-rs/docs/report.schema.json",
+  "title": "msconvert-rs run report (msconvert-report/1)",
+  "description": "Written by `msconvert --report <PATH>`, an extra that ProteoWizard msconvert does not have. One document per invocation. The report flags are removed from the command line before pwiz's parser sees it, so output files, console text and the exit code are those of the same command without them. Statistics describe the spectra the writer pulled; they are collected while writing, with no second pass over the data.",
+  "type": "object",
+  "required": ["schema", "msconvert_version", "started", "finished", "args", "files", "merged", "totals"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "description": "Report format identifier. A change that removes or retypes a field gets a new number.",
+      "const": "msconvert-report/1"
+    },
+    "msconvert_version": {
+      "description": "Build that wrote the report, e.g. `msconvert-rs 0.1.0 (ProteoWizard 3.0.26121 compatible)`.",
+      "type": "string"
+    },
+    "started": {
+      "description": "When the run started, RFC 3339 UTC with milliseconds.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "finished": {
+      "description": "When the run finished, RFC 3339 UTC with milliseconds.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "args": {
+      "description": "The command line as given (without the program name), including the report flags.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "files": {
+      "description": "One entry per input file, in the order msconvert processed them. With --merge the entries record only how reading each input went; the merged output is under `merged`.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "merged": {
+      "description": "--merge only: the merged output. null otherwise.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/merged" }]
+    },
+    "totals": { "$ref": "#/$defs/totals" }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "nullable_count": { "type": ["integer", "null"], "minimum": 0 },
+    "range": {
+      "description": "Closed interval of the values seen.",
+      "type": "object",
+      "required": ["min", "max"],
+      "additionalProperties": false,
+      "properties": {
+        "min": { "type": "number" },
+        "max": { "type": "number" }
+      }
+    },
+    "nullable_range": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/range" }]
+    },
+    "error": {
+      "type": "object",
+      "required": ["kind", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "`user`: a pwiz user_error, which aborts the run (exit code 1). `failed`: the file counts as failed and msconvert continues with the next file. `fatal`: an unexpected error that aborts the run.",
+          "enum": ["user", "failed", "fatal"]
+        },
+        "message": {
+          "description": "The error text exactly as msconvert reports it.",
+          "type": "string"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "required": ["path", "size_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "description": "Output path as msconvert names it; `-` for stdout.", "type": "string" },
+        "size_bytes": { "description": "Size after writing; null for stdout.", "$ref": "#/$defs/nullable_count" }
+      }
+    },
+    "filters": {
+      "description": "Filters applied, in order (`--filter`, `--chromatogramFilter`).",
+      "type": "object",
+      "required": ["spectrum", "chromatogram"],
+      "additionalProperties": false,
+      "properties": {
+        "spectrum": { "type": "array", "items": { "type": "string" } },
+        "chromatogram": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "warnings": {
+      "description": "Everything written to stderr while this unit ran, one string per non-empty line (`\\r` also ends a line). On Unix this is captured at the file descriptor, so it includes messages from readers and writers; on Windows only what msconvert's console writes.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "stats": {
+      "description": "Statistics over all runs of the input, taken from the spectra the writer read after filters. Each spectrum counts once, however often the writer asked for it. The MGF and MS2 writers read MS1 spectra and skip them, so those are counted although they are not in the output file.",
+      "type": "object",
+      "required": ["spectra", "chromatograms", "rt_seconds", "mz", "ion_mobility"],
+      "additionalProperties": false,
+      "properties": {
+        "spectra": {
+          "type": "object",
+          "required": ["total", "by_ms_level", "centroid", "profile", "without_binary_data"],
+          "additionalProperties": false,
+          "properties": {
+            "total": { "$ref": "#/$defs/count" },
+            "by_ms_level": {
+              "description": "Spectrum count per MS level (`\"1\"`, `\"2\"`, ...); `unknown` for spectra without an MS level.",
+              "type": "object",
+              "propertyNames": { "pattern": "^([0-9]+|unknown)$" },
+              "additionalProperties": { "$ref": "#/$defs/count" }
+            },
+            "centroid": { "description": "Spectra with MS:1000127 centroid spectrum.", "$ref": "#/$defs/count" },
+            "profile": { "description": "Spectra with MS:1000128 profile spectrum.", "$ref": "#/$defs/count" },
+            "without_binary_data": {
+              "description": "Spectra the writer read only without binary data (e.g. the text writer's metadata reads); the m/z and ion mobility array ranges do not cover them.",
+              "$ref": "#/$defs/count"
+            }
+          }
+        },
+        "chromatograms": { "description": "Size of the chromatogram list after filters.", "$ref": "#/$defs/count" },
+        "rt_seconds": { "description": "Range of the first scan's scan start time, seconds.", "$ref": "#/$defs/nullable_range" },
+        "mz": { "description": "Range of the values in the m/z arrays.", "$ref": "#/$defs/nullable_range" },
+        "ion_mobility": {
+          "type": "object",
+          "required": ["present", "terms", "range"],
+          "additionalProperties": false,
+          "properties": {
+            "present": { "description": "Whether any spectrum carried an ion mobility value or array.", "type": "boolean" },
+            "terms": {
+              "description": "Names of the CV terms the ion mobility values came from (scan attributes such as `inverse reduced ion mobility`, arrays such as `mean inverse reduced ion mobility array`). The range is in those terms' units.",
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "range": { "$ref": "#/$defs/nullable_range" }
+          }
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "input", "outputs", "status", "error", "exit_code", "wall_time_s", "peak_rss_bytes",
+        "peak_rss_scope", "stats", "filters", "warnings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "type": "object",
+          "required": [
+            "path", "size_bytes", "sha256", "format", "vendor", "file_format_term",
+            "instrument_model", "instrument_serial"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "description": "The input as given to msconvert.", "type": "string" },
+            "size_bytes": { "description": "File size, or the total size of the files in a vendor directory; null if unreadable.", "$ref": "#/$defs/nullable_count" },
+            "sha256": {
+              "description": "SHA-256 of the input file, only with --report-hash (null for directories and without the flag).",
+              "type": ["string", "null"],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "format": { "description": "Type of the reader that identified the input (`mzML`, `Thermo RAW`, `Bruker Analysis`, ...).", "type": ["string", "null"] },
+            "vendor": { "description": "Instrument vendor for vendor formats; null for open formats.", "type": ["string", "null"] },
+            "file_format_term": { "description": "Name of the source file's mass spectrometer file format CV term.", "type": ["string", "null"] },
+            "instrument_model": { "description": "Instrument model CV term name (or the value of the generic term).", "type": ["string", "null"] },
+            "instrument_serial": { "description": "Instrument serial number, if the file records one.", "type": ["string", "null"] }
+          }
+        },
+        "outputs": { "type": "array", "items": { "$ref": "#/$defs/output" } },
+        "status": {
+          "description": "`ok`; `error`; `skipped` if an earlier file aborted the run before this one was processed.",
+          "enum": ["ok", "error", "skipped"]
+        },
+        "error": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/error" }] },
+        "exit_code": {
+          "description": "What this file contributed to msconvert's exit code: 0 if it converted (or was skipped), 1 if it failed or aborted the run. The process exit code itself is totals.exit_code.",
+          "enum": [0, 1]
+        },
+        "wall_time_s": { "type": ["number", "null"], "minimum": 0 },
+        "peak_rss_bytes": { "description": "Peak resident set size; null where the platform does not report it.", "$ref": "#/$defs/nullable_count" },
+        "peak_rss_scope": {
+          "description": "`file`: peak while this file converted (Linux, after resetting the counter through /proc/self/clear_refs). `process`: peak of the process so far (getrusage, GetProcessMemoryInfo).",
+          "enum": ["file", "process", null]
+        },
+        "stats": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/stats" }] },
+        "filters": { "$ref": "#/$defs/filters" },
+        "warnings": { "$ref": "#/$defs/warnings" }
+      }
+    },
+    "merged": {
+      "type": "object",
+      "required": [
+        "outputs", "status", "error", "wall_time_s", "peak_rss_bytes", "peak_rss_scope", "stats",
+        "filters", "warnings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "outputs": { "type": "array", "items": { "$ref": "#/$defs/output" } },
+        "status": { "enum": ["ok", "error"] },
+        "error": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/error" }] },
+        "wall_time_s": { "type": "number", "minimum": 0 },
+        "peak_rss_bytes": { "$ref": "#/$defs/nullable_count" },
+        "peak_rss_scope": { "enum": ["file", "process"] },
+        "stats": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/stats" }] },
+        "filters": { "$ref": "#/$defs/filters" },
+        "warnings": { "$ref": "#/$defs/warnings" }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "required": [
+        "files", "ok", "error", "skipped", "spectra", "chromatograms", "output_bytes",
+        "wall_time_s", "peak_rss_bytes", "exit_code", "warnings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "files": { "$ref": "#/$defs/count" },
+        "ok": { "$ref": "#/$defs/count" },
+        "error": { "$ref": "#/$defs/count" },
+        "skipped": { "$ref": "#/$defs/count" },
+        "spectra": { "$ref": "#/$defs/count" },
+        "chromatograms": { "$ref": "#/$defs/count" },
+        "output_bytes": { "$ref": "#/$defs/count" },
+        "wall_time_s": { "type": "number", "minimum": 0 },
+        "peak_rss_bytes": { "description": "Peak resident set size of the whole process.", "$ref": "#/$defs/nullable_count" },
+        "exit_code": {
+          "description": "msconvert's exit code, the same as without --report: the number of failed files (at most 255), or 1 after a user or unexpected error.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "warnings": {
+          "description": "Text written to stderr outside any file (command-line errors, output directory errors).",
+          "$ref": "#/$defs/warnings"
+        }
+      }
+    }
+  }
+}

@@ -55,6 +55,31 @@ pub trait FilterFactory: Send + Sync {
     ) -> msc_io::Result<()>;
 }
 
+/// Observes a conversion without changing it (the `--report` extra, not in pwiz). Every method
+/// has a no-op default; with no observer installed ([`Converter::observer`] is `None`) the
+/// driver takes exactly pwiz's path.
+pub trait ConvertObserver: Send + Sync {
+    /// The reader `type_name` identified `input`.
+    fn identified(&self, input: &str, type_name: &'static str) {
+        let _ = (input, type_name);
+    }
+    /// Merge mode only: reading `input` failed with `error` (the file counts as failed).
+    fn read_failed(&self, input: &str, error: &Error) {
+        let _ = (input, error);
+    }
+    /// Called right before a run is written, after filters, checksums and strip options. The
+    /// observer may replace `msd.run.spectrum_list_ptr` with a transparent wrapper that
+    /// collects statistics while the writer pulls spectra; it must not change what the writer
+    /// sees. `input` is `None` for the merged run.
+    fn before_write(&self, input: Option<&str>, msd: &mut MSData) {
+        let _ = (input, msd);
+    }
+    /// A run was written to `output` (`-` for stdout).
+    fn written(&self, input: Option<&str>, output: &str) {
+        let _ = (input, output);
+    }
+}
+
 /// Placeholder until msc-filters is wired: every filter fails closed (the run fails).
 pub struct UnwiredFilters;
 
@@ -95,6 +120,8 @@ pub struct Converter {
     pub writers: Vec<Box<dyn Writer>>,
     /// Spectrum and chromatogram filters.
     pub filters: Box<dyn FilterFactory>,
+    /// Report observer (`--report`); `None` in a plain pwiz-compatible run.
+    pub observer: Option<Arc<dyn ConvertObserver>>,
 }
 
 /// `read_file_header(filepath, 512)` with pwiz's messages.
@@ -240,7 +267,14 @@ impl Converter {
             readers,
             writers,
             filters: Box::new(UnwiredFilters),
+            observer: None,
         }
+    }
+
+    /// Installs a [`ConvertObserver`].
+    pub fn with_observer(mut self, observer: Arc<dyn ConvertObserver>) -> Self {
+        self.observer = Some(observer);
+        self
     }
 
     /// Replaces the filter factory.
@@ -257,6 +291,9 @@ impl Converter {
             .readers
             .identify(input, &head)
             .ok_or_else(|| Error::Malformed(format!(" don't know how to read {input}")))?;
+        if let Some(o) = &self.observer {
+            o.identified(input, reader.type_name());
+        }
         let n = reader.run_count(input, &head)?;
         (0..n)
             .map(|i| reader.read(input, &head, i, &config.reader))
@@ -380,6 +417,9 @@ impl Converter {
         }
 
         if config.output_path == "-" {
+            if let Some(o) = &self.observer {
+                o.before_write(Some(input), msd);
+            }
             self.write(
                 msd,
                 config,
@@ -389,12 +429,18 @@ impl Converter {
                 true,
                 console,
             )?;
+            if let Some(o) = &self.observer {
+                o.written(Some(input), "-");
+            }
             return Ok(None);
         }
         if msc_cli::output_is_input(input, &output_filename) {
             return Err(Error::User(
                 "[msconvert] Output filepath is the same as input filepath".to_string(),
             ));
+        }
+        if let Some(o) = &self.observer {
+            o.before_write(Some(input), msd);
         }
         self.write(
             msd,
@@ -405,6 +451,9 @@ impl Converter {
             true,
             console,
         )?;
+        if let Some(o) = &self.observer {
+            o.written(Some(input), &output_filename);
+        }
         Ok(Some(PathBuf::from(output_filename)))
     }
 
@@ -459,6 +508,9 @@ impl Converter {
                 Ok(r) => runs.extend(r),
                 Err(e) => {
                     failed += 1;
+                    if let Some(o) = &self.observer {
+                        o.read_failed(input, &e);
+                    }
                     console.stderr(&format!("Error reading file {input}:\n{e}\n"));
                 }
             }
@@ -494,6 +546,9 @@ impl Converter {
         if config.strip_version_from_software {
             edits::strip_software_version(&mut msd);
         }
+        if let Some(o) = &self.observer {
+            o.before_write(None, &mut msd);
+        }
         // pwiz passes no progress listener when merging to stdout
         self.write(
             &msd,
@@ -503,7 +558,16 @@ impl Converter {
             Some(Period::Iterations(100)),
             false,
             console,
-        )
+        )?;
+        if let Some(o) = &self.observer {
+            let out = if config.output_path == "-" {
+                "-"
+            } else {
+                output_filename.as_str()
+            };
+            o.written(None, out);
+        }
+        Ok(())
     }
 }
 
