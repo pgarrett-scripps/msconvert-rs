@@ -1,11 +1,9 @@
 //! The pieces of `openreadout-core` 0.5.0 the BAF reader uses: byte helpers, the error type,
-//! the file-source abstraction, provenance tags and the spectrum model.
+//! the file-source abstraction, provenance tags and the spectrum model. All but the trimmed
+//! `FileInfo` and the zlib helper come from rawbridge-core, the one shared copy.
 
-pub mod bytes;
-pub mod error;
+pub use rawbridge_core::{bytes, error, provenance, source};
 pub mod model;
-pub mod provenance;
-pub mod source;
 pub mod zlib;
 
 pub use error::{Error, Result};

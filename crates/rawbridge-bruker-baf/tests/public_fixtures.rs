@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use sage_plus_baf::BrukerBafReader;
+use rawbridge_bruker_baf::BrukerBafReader;
 
 fn corpus() -> PathBuf {
     let dir = std::env::var_os("BAF_PUBLIC_CORPUS")

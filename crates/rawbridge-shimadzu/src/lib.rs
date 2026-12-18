@@ -11,8 +11,8 @@
 //! msconvert's output; no vendor SDK, DLL or vendor source was used.
 //!
 //! ```no_run
-//! use sage_plus_shimadzu::LcdFile;
-//! # fn main() -> sage_plus_shimadzu::Result<()> {
+//! use rawbridge_shimadzu::LcdFile;
+//! # fn main() -> rawbridge_shimadzu::Result<()> {
 //! let lcd = LcdFile::open(std::path::Path::new("run.lcd"))?;
 //! for scan in 1..=lcd.scan_count() {
 //!     let s = lcd.spectrum(scan)?;

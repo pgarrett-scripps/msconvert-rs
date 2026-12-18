@@ -1,4 +1,4 @@
-use sage_plus_raw::RawFileReader;
+use rawbridge_thermo::RawFileReader;
 use std::path::PathBuf;
 
 #[test]
@@ -8,16 +8,16 @@ fn local_metadata_regressions() {
     // `faims_voltage_on` below is read off the trailer record, so this asks
     // for the records.
     let raw =
-        RawFileReader::open_path_with(&large, sage_plus_raw::OpenOptions::with_records()).unwrap();
+        RawFileReader::open_path_with(&large, rawbridge_thermo::OpenOptions::with_records()).unwrap();
     assert_eq!(raw.num_scans, 5445);
     let mut source = std::fs::File::open(&large).unwrap();
     let mut scans = 0;
     let mut peaks = 0;
-    for spectrum in sage_plus_raw::try_iter_spectra(&raw, &mut source, false) {
+    for spectrum in rawbridge_thermo::try_iter_spectra(&raw, &mut source, false) {
         let spectrum = spectrum.unwrap();
         scans += 1;
         peaks += spectrum.mz.len();
-        assert_eq!(spectrum.scan_mode, Some(sage_plus_raw::ScanMode::Centroid));
+        assert_eq!(spectrum.scan_mode, Some(rawbridge_thermo::ScanMode::Centroid));
         assert_eq!(spectrum.faims_cv, None);
         assert_eq!(
             raw.scan_params(spectrum.scan_number)
@@ -53,7 +53,7 @@ fn local_metadata_regressions() {
         assert_eq!(r.unknown_double, 5.0);
     }
     // The precursor describes the first multiplexed reaction.
-    let precursor = sage_plus_raw::scan_metadata(&raw, 0)
+    let precursor = rawbridge_thermo::scan_metadata(&raw, 0)
         .unwrap()
         .precursor
         .unwrap();

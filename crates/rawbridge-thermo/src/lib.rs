@@ -4,7 +4,7 @@
 //! affiliated with Sigilweaver or Thermo Fisher Scientific.
 //!
 //! ```no_run
-//! use sage_plus_raw::{try_iter_spectra, RawFileReader};
+//! use rawbridge_thermo::{try_iter_spectra, RawFileReader};
 //! use std::{fs::File, io::BufReader};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {

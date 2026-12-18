@@ -1,32 +1,15 @@
 [package]
-name = "sage-plus-tdf"
-version = "0.3.0"
+name = "rawbridge-bruker-tdf"
+version = "0.1.0"
+publish = false
 edition = "2024"
 rust-version = "1.97"
 readme = "README.md"
 license = "Apache-2.0 AND MIT"
-description = "Read-only pure Rust reader for Bruker timsTOF TDF and TSF acquisitions and ProteoScape miniTDF spectra"
-repository = "https://github.com/pgarrett-scripps/sage-plus-tdf"
-documentation = "https://docs.rs/sage-plus-tdf"
+description = "Read-only pure Rust reader for Bruker timsTOF TDF and TSF acquisitions and ProteoScape miniTDF spectra (formerly sage-plus-tdf)."
 keywords = ["mass-spectrometry", "bruker", "timstof", "tdf", "proteomics"]
 categories = ["science", "parser-implementations"]
-include = [
-    "/src/**",
-    "/tests/**",
-    "/examples/**",
-    "/Cargo.toml",
-    "/Cargo.lock",
-    "/README.md",
-    "/CHANGELOG.md",
-    "/NOTICE.md",
-    "/LICENSE",
-    "/LICENSE-*",
-]
 
-[package.metadata.docs.rs]
-all-features = true
-default-target = "x86_64-unknown-linux-gnu"
-targets = ["x86_64-unknown-linux-gnu"]
 
 [dependencies]
 turso_core = { version = "=0.8.2", default-features = false, features = ["fs", "uuid", "json", "pure-rust-crypto"] }
@@ -44,6 +27,3 @@ minitdf = ["dep:parquet"]
 serde_json = "1"
 tempfile = "3"
 sha2 = "0.10"
-
-[profile.dev]
-debug = 0

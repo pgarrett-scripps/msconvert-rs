@@ -4,19 +4,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use crate::core::bytes::le_f64;
-use crate::core::model::{
+use rawbridge_core::bytes::le_f64;
+use rawbridge_core::model::{
     CheckReport, FileInfo, Finding, InstrumentInfo, LsEntry, SignalChannelInfo, SpectraInfo,
     Spectrum, Table, Trace, TraceInfo,
 };
-use crate::core::provenance::{ProvenanceMap, Source};
-use crate::core::reader::{Dataset, FormatReader, SpectrumView};
-use crate::core::source::{Fs, Input};
-use crate::core::transitions::{
+use rawbridge_core::provenance::{ProvenanceMap, Source};
+use rawbridge_core::reader::{Dataset, FormatReader, SpectrumView};
+use rawbridge_core::source::{Fs, Input};
+use rawbridge_core::transitions::{
     Transition, transition_summary, transition_table, transition_table_info,
 };
-use crate::core::xmljson::xml_to_json;
-use crate::core::{Error, Result};
+use rawbridge_core::xmljson::xml_to_json;
+use rawbridge_core::{Error, Result};
 use serde_json::{Value, json};
 
 use crate::layout::{
@@ -1155,7 +1155,7 @@ impl AgilentDataset {
     /// Header of spectrum `index` from its scan record alone (no block read): the primary
     /// view's block (profile when stored, else the peak list) sets `centroided`, the scan
     /// window and `point_count`.
-    fn header_of(&self, index: u64) -> Result<crate::core::ScanHeader> {
+    fn header_of(&self, index: u64) -> Result<rawbridge_core::ScanHeader> {
         let r = usize::try_from(index)
             .ok()
             .and_then(|i| self.records.get(i))
@@ -1169,7 +1169,7 @@ impl AgilentDataset {
         let ims_block = r.frame_id.and(r.blocks.first());
         let blk = ims_block.or(profile).or(peak);
         let quad_profile = ims_block.is_some() || peak.is_some_and(|b| self.is_quad_profile(b));
-        let mut h = crate::core::ScanHeader::from(Self::meta_of(
+        let mut h = rawbridge_core::ScanHeader::from(Self::meta_of(
             r,
             index,
             blk,
@@ -1819,8 +1819,8 @@ impl Dataset for AgilentDataset {
     fn read_plane(
         &mut self,
         _image: u32,
-        _index: crate::core::PlaneIndex,
-    ) -> Result<crate::core::Plane> {
+        _index: rawbridge_core::PlaneIndex,
+    ) -> Result<rawbridge_core::Plane> {
         Err(Error::unsupported(
             FORMAT_ID,
             "images",
@@ -2069,7 +2069,7 @@ impl Dataset for AgilentDataset {
         &mut self,
         run: u32,
         first: u64,
-        visit: &mut dyn FnMut(crate::core::ScanHeader) -> bool,
+        visit: &mut dyn FnMut(rawbridge_core::ScanHeader) -> bool,
     ) -> Result<bool> {
         if run != 0 {
             return Err(Error::Usage(format!(

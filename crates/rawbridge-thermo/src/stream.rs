@@ -15,7 +15,7 @@
 //!
 //! ```no_run
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! for spectrum in sage_plus_raw::iter_spectra_from_path("acquisition.raw", false)? {
+//! for spectrum in rawbridge_thermo::iter_spectra_from_path("acquisition.raw", false)? {
 //!     let spectrum = spectrum?;
 //!     println!("scan {}: {} peaks", spectrum.scan_number, spectrum.mz.len());
 //! }

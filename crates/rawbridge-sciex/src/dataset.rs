@@ -7,19 +7,19 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use crate::openreadout_core::bytes::{le_f64, le_u16, le_u32};
-use crate::openreadout_core::cfb::Cfb;
-use crate::openreadout_core::model::{
+use rawbridge_core::bytes::{le_f64, le_u16, le_u32};
+use rawbridge_core::cfb::Cfb;
+use rawbridge_core::model::{
     CheckReport, FileInfo, Finding, InstrumentInfo, LsEntry, SignalChannelInfo, SpectraInfo,
     Spectrum, Table, Trace, TraceInfo,
 };
-use crate::openreadout_core::provenance::{ProvenanceMap, Source};
-use crate::openreadout_core::reader::{Dataset, FormatReader, PlaneIndex};
-use crate::openreadout_core::source::{Fs, Input};
-use crate::openreadout_core::transitions::{
+use rawbridge_core::provenance::{ProvenanceMap, Source};
+use rawbridge_core::reader::{Dataset, FormatReader, PlaneIndex};
+use rawbridge_core::source::{Fs, Input};
+use rawbridge_core::transitions::{
     Transition, transition_summary, transition_table, transition_table_info,
 };
-use crate::openreadout_core::{Error, Plane, Result};
+use rawbridge_core::{Error, Plane, Result};
 use serde_json::{Value, json};
 
 use crate::layout::{
@@ -304,7 +304,7 @@ fn local_start_to_iso(secs: u32, offset: Option<i64>) -> Option<String> {
     if !(631_152_000..4_102_444_800).contains(&u64::from(secs)) {
         return None;
     }
-    let clock = crate::openreadout_core::time::unix_to_iso8601(i64::from(secs), 0);
+    let clock = rawbridge_core::time::unix_to_iso8601(i64::from(secs), 0);
     let clock = clock.strip_suffix('Z').unwrap_or(&clock).to_string();
     let Some(quarter) = offset else {
         return Some(clock);
@@ -1954,12 +1954,12 @@ impl Dataset for SciexDataset {
         &mut self,
         run: u32,
         first: u64,
-        visit: &mut dyn FnMut(crate::openreadout_core::ScanHeader) -> bool,
+        visit: &mut dyn FnMut(rawbridge_core::ScanHeader) -> bool,
     ) -> Result<bool> {
         let n = self.sample(run)?.spectra.len();
         for i in first..n {
             let h =
-                crate::openreadout_core::ScanHeader::from(self.spectrum_or_header(run, i, false)?);
+                rawbridge_core::ScanHeader::from(self.spectrum_or_header(run, i, false)?);
             if !visit(h) {
                 break;
             }

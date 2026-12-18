@@ -1,6 +1,6 @@
 //! Two handles on the same path against one owned handle, the pattern a
 //! downstream reader uses. Run with PATH [REPEATS] [--profile].
-use sage_plus_raw::{iter_spectra_from_path, try_iter_spectra, RawFileReader};
+use rawbridge_thermo::{iter_spectra_from_path, try_iter_spectra, RawFileReader};
 use std::{fs::File, hint::black_box, io::BufReader, time::Instant};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

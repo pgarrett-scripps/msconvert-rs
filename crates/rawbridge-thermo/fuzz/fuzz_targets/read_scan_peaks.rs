@@ -10,7 +10,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use sage_plus_raw::RawFileReader;
+use rawbridge_thermo::RawFileReader;
 use std::io::Cursor;
 
 fuzz_target!(|data: &[u8]| {

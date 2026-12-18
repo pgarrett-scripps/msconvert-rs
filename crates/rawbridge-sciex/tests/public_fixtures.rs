@@ -5,8 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use sage_plus_sciex::SciexWiffReader;
-use sage_plus_sciex::openreadout_core::FormatReader;
+use rawbridge_sciex::SciexWiffReader;
+use rawbridge_sciex::openreadout_core::FormatReader;
 use serde_json::Value;
 
 fn corpus(name: &str) -> PathBuf {

@@ -1,5 +1,5 @@
 //! The Orbitrap Astral's analyzer code (CORPUS.md, "Astral analyzer code").
-use sage_plus_raw::{Analyzer, RawFileReader};
+use rawbridge_thermo::{Analyzer, RawFileReader};
 
 // Public PRIDE PXD066701 CW0710_OldFAIMS_200pg__RA9_rep3_ch1_DIA200pg.raw
 // (331,827,735 bytes, SHA-256 541bed19…). msconvert 3.0.26121 writes 879 FTMS

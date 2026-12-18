@@ -1,2 +1,2 @@
 #![no_main]
-libfuzzer_sys::fuzz_target!(|data: &[u8]| sage_plus_tdf_fuzz::spectrum_blobs(data));
+libfuzzer_sys::fuzz_target!(|data: &[u8]| rawbridge_bruker_tdf_fuzz::spectrum_blobs(data));

@@ -1,5 +1,5 @@
 //! Reproducible local benchmark. Run with PATH [REPEATS] [SEED] [--profile].
-use sage_plus_raw::{try_extract_spectrum_arrays, RawFileReader};
+use rawbridge_thermo::{try_extract_spectrum_arrays, RawFileReader};
 use std::{fs::File, hint::black_box, io::BufReader, time::Instant};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .wrapping_add(1442695040888963407);
         random.swap(i, (state % (i as u64 + 1)) as usize);
     }
-    let mut run = |order: &[u32]| -> sage_plus_raw::Result<(f64, u64)> {
+    let mut run = |order: &[u32]| -> rawbridge_thermo::Result<(f64, u64)> {
         let start = Instant::now();
         let mut peaks = 0;
         for _ in 0..repeats {

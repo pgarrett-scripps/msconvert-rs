@@ -10,7 +10,7 @@
 //!
 //! Run: `SHIMADZU_PUBLIC_CORPUS=corpus/public cargo test --test dda_fixtures -- --ignored`.
 
-use sage_plus_shimadzu::{LcdFile, Polarity};
+use rawbridge_shimadzu::{LcdFile, Polarity};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 

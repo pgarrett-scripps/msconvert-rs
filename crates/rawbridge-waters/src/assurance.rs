@@ -2,12 +2,12 @@
 //! directory and the feature values the development corpus validates. The table between the
 //! GENERATED markers is written by `cargo xtask assurance-audit --write`.
 
-use crate::openreadout_core::FileInfo;
-use crate::openreadout_core::assurance::{
+use rawbridge_core::FileInfo;
+use rawbridge_core::assurance::{
     self as a, AssuranceProfile, Basis, CalibrationStatus, FeatureKind as K, Observations, Scope,
     Validated,
 };
-use crate::openreadout_core::provenance::Confidence;
+use rawbridge_core::provenance::Confidence;
 
 pub(crate) static WATERS_RAW: AssuranceProfile = AssuranceProfile {
     format_id: "waters-raw",

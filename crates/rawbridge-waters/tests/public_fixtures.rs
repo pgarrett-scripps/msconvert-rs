@@ -5,8 +5,8 @@
 
 use std::path::PathBuf;
 
-use sage_plus_waters::WatersRawReader;
-use sage_plus_waters::openreadout_core::{FileInfo, FormatReader};
+use rawbridge_waters::WatersRawReader;
+use rawbridge_waters::openreadout_core::{FileInfo, FormatReader};
 
 fn corpus() -> PathBuf {
     let corpus = PathBuf::from(

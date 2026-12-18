@@ -1,5 +1,5 @@
 #![cfg(feature = "minitdf")]
-use sage_plus_tdf::{
+use rawbridge_bruker_tdf::{
     DecodeBuffers, ErrorKind, Limits, MiniTdfPrecursor, MiniTdfReader, MiniTdfSpectrum,
 };
 use std::path::{Path, PathBuf};

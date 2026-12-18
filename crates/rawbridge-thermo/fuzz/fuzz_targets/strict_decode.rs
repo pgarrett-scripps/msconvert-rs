@@ -1,6 +1,6 @@
 #![no_main]
 use libfuzzer_sys::fuzz_target;
-use sage_plus_raw::{try_extract_spectrum_arrays, RawFileReader};
+use rawbridge_thermo::{try_extract_spectrum_arrays, RawFileReader};
 use std::io::Cursor;
 
 fuzz_target!(|data: &[u8]| {

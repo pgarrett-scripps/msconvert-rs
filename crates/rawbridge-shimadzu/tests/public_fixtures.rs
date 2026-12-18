@@ -6,7 +6,7 @@
 //! and run `SHIMADZU_PUBLIC_CORPUS=corpus/public cargo test --test public_fixtures -- --ignored`.
 
 use base64::Engine;
-use sage_plus_shimadzu::{Error, LcdFile, Polarity};
+use rawbridge_shimadzu::{Error, LcdFile, Polarity};
 use std::path::PathBuf;
 
 const QTOF: &str = "10nmol_Negative_MS_ID_ON_055";

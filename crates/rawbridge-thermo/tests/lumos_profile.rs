@@ -1,4 +1,4 @@
-use sage_plus_raw::RawFileReader;
+use rawbridge_thermo::RawFileReader;
 use std::{fs::File, io::BufReader};
 
 // Original RAW from the deliberately published PRIDE study PXD031322.
@@ -10,12 +10,12 @@ fn public_lumos_ms1_profile_calibration_matches_scan_trailers() {
     // The conversion parameters compared here are trailer fields decoding
     // does not read, so this asks for the records.
     let raw =
-        RawFileReader::open_path_with(&path, sage_plus_raw::OpenOptions::with_records()).unwrap();
+        RawFileReader::open_path_with(&path, rawbridge_thermo::OpenOptions::with_records()).unwrap();
     assert_eq!(raw.num_scans, 152328);
     let mut source = BufReader::new(File::open(&path).unwrap());
     let mut primary_count = 0;
     for (index, event) in raw.scan_events.iter().enumerate() {
-        if event.preamble.ms_power() != Some(sage_plus_raw::MsPower::Ms1) {
+        if event.preamble.ms_power() != Some(rawbridge_thermo::MsPower::Ms1) {
             continue;
         }
         let scan = raw.run_header.sample_info.first_scan_number + index as u32;

@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 // Compile the private source modules in a standalone, unpublished harness.
 // The shipped crate exposes no decoder entry point for unvalidated buffers.
-pub use sage_plus_tdf::{
+pub use rawbridge_bruker_tdf::{
     DiaFrameMsMsInfo, DiaFrameMsMsWindow, DiaFrameMsMsWindowGroup, Error, ErrorContext, ErrorKind,
     Frame, FrameInfo, GlobalMetadata, Limits, MetadataDatabase, MetadataLimits, MetadataRow,
     MobilityModel, MzCalibration, MzModel, PasefFrameMsMsInfo, Polarity, Precursor, Result,

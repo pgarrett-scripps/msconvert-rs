@@ -1,5 +1,5 @@
-use sage_plus_raw::generic_data::{GenericRecord, GenericValue};
-use sage_plus_raw::{scan_metadata, RawFileReader};
+use rawbridge_thermo::generic_data::{GenericRecord, GenericValue};
+use rawbridge_thermo::{scan_metadata, RawFileReader};
 
 // Public GlycoPOST GPST000122.0 NGlycans_Serum_Fetuin_File1.raw.
 // This is a negative-polarity Q Exactive Plus acquisition with two explicitly
@@ -10,7 +10,7 @@ fn public_negative_plus_source_cid_method_fallback() {
     let path = std::env::var("OPENTFRAW_SOURCE_CID_PLUS_RAW").expect("set fixture path");
     // Asserting what the trailer records do not hold needs the records.
     let raw =
-        RawFileReader::open_path_with(&path, sage_plus_raw::OpenOptions::with_records()).unwrap();
+        RawFileReader::open_path_with(&path, rawbridge_thermo::OpenOptions::with_records()).unwrap();
     assert_eq!(raw.instrument_model, Some("Q Exactive Plus"));
     assert_eq!(raw.num_scans, 6674);
     let mut source = std::fs::File::open(path).unwrap();
@@ -47,7 +47,7 @@ fn public_negative_plus_source_cid_method_fallback() {
 fn public_source_cid_method_and_trailer_precedence() {
     let path = std::env::var("OPENTFRAW_SOURCE_CID_RAW").expect("set fixture path");
     let mut raw =
-        RawFileReader::open_path_with(path, sage_plus_raw::OpenOptions::with_records()).unwrap();
+        RawFileReader::open_path_with(path, rawbridge_thermo::OpenOptions::with_records()).unwrap();
     assert_eq!(raw.num_scans, 3047);
     let first = raw.run_header.sample_info.first_scan_number;
     for n in first..=raw.run_header.sample_info.last_scan_number {
@@ -102,7 +102,7 @@ fn public_source_cid_method_and_trailer_precedence() {
 /// each record while the file is opened, so a test that edits a record puts
 /// its row back the way the open loop does.
 fn reextract_trailer(raw: &mut RawFileReader) {
-    raw.scan_trailers[0] = sage_plus_raw::ScanTrailer::from_params(&sage_plus_raw::ScanParams(
+    raw.scan_trailers[0] = rawbridge_thermo::ScanTrailer::from_params(&rawbridge_thermo::ScanParams(
         &raw.scan_parameters[0],
     ));
 }

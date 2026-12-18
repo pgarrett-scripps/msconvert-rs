@@ -13,11 +13,11 @@
 //! # Example
 //!
 //! ```
-//! use sage_plus_waters::openreadout_core::FormatReader;
-//! use sage_plus_waters::WatersRawReader;
+//! use rawbridge_waters::openreadout_core::FormatReader;
+//! use rawbridge_waters::WatersRawReader;
 //!
 //! let format = WatersRawReader.descriptor();
-//! assert_eq!(format.id, sage_plus_waters::WATERS_ID);
+//! assert_eq!(format.id, rawbridge_waters::WATERS_ID);
 //! println!("{} ({}): .{}", format.name, format.family, format.extensions.join(", ."));
 //! ```
 //!
@@ -26,8 +26,8 @@
 //! ```no_run
 //! use std::path::Path;
 //!
-//! use sage_plus_waters::openreadout_core::FormatReader;
-//! use sage_plus_waters::WatersRawReader;
+//! use rawbridge_waters::openreadout_core::FormatReader;
+//! use rawbridge_waters::WatersRawReader;
 //!
 //! let mut dataset = WatersRawReader.open(Path::new("run.raw"))?;
 //! let info = dataset.info()?; // headers and scan indexes only
@@ -36,7 +36,7 @@
 //!     let spectrum = dataset.read_spectrum(0, 0)?;
 //!     println!("MS{} at {:?} s: {} peaks", spectrum.ms_level, spectrum.rt_s, spectrum.mz.len());
 //! }
-//! # Ok::<(), sage_plus_waters::openreadout_core::Error>(())
+//! # Ok::<(), rawbridge_waters::openreadout_core::Error>(())
 //! ```
 //!
 //! # API stability
@@ -50,7 +50,7 @@
 mod assurance;
 #[doc(hidden)]
 pub mod dataset;
-pub mod openreadout_core;
+pub use rawbridge_core as openreadout_core;
 
 #[doc(hidden)]
 pub mod drift;
@@ -59,10 +59,10 @@ pub mod layout;
 
 use std::path::Path;
 
-use crate::openreadout_core::Result;
-use crate::openreadout_core::model::{DetectConfidence, FormatDescriptor};
-use crate::openreadout_core::reader::{Dataset, Detection, FormatReader, has_extension};
-use crate::openreadout_core::source::Input;
+use rawbridge_core::Result;
+use rawbridge_core::model::{DetectConfidence, FormatDescriptor};
+use rawbridge_core::reader::{Dataset, Detection, FormatReader, has_extension};
+use rawbridge_core::source::Input;
 
 #[doc(hidden)]
 pub use dataset::{AnalogChannel, WatersFunction, is_waters_dir, is_waters_dir_in};
@@ -85,7 +85,7 @@ pub const WATERS_ID: &str = "waters-raw";
 pub struct WatersRawReader;
 
 impl FormatReader for WatersRawReader {
-    fn assurance(&self) -> Option<&'static crate::openreadout_core::assurance::AssuranceProfile> {
+    fn assurance(&self) -> Option<&'static rawbridge_core::assurance::AssuranceProfile> {
         Some(&assurance::WATERS_RAW)
     }
 

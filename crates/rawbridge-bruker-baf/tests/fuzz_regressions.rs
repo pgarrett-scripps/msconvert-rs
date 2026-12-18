@@ -7,7 +7,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 
-use sage_plus_baf::{BrukerBafReader, Error, SpectrumView};
+use rawbridge_bruker_baf::{BrukerBafReader, Error, SpectrumView};
 
 const BUNDLE_SEP: &[u8] = b"\n=====FUZZ-NEXT-FILE=====\n";
 

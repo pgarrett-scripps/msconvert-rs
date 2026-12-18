@@ -1,11 +1,11 @@
 [package]
-name = "sage-plus-raw-fuzz"
+name = "rawbridge-thermo-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2021"
 
 # Keep this crate out of the top-level Cargo workspace (it lives inside
-# crates/sage-plus-raw/ but is its own standalone fuzz project, per cargo-fuzz
+# crates/rawbridge-thermo/ but is its own standalone fuzz project, per cargo-fuzz
 # convention).
 [workspace]
 
@@ -15,7 +15,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 
-[dependencies.sage-plus-raw]
+[dependencies.rawbridge-thermo]
 path = ".."
 
 [[bin]]

@@ -1,26 +1,20 @@
 [package]
-name = "sage-plus-sciex"
+name = "rawbridge-sciex"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.91"
-description = "Pure-Rust reader for SCIEX .wiff mass-spectrometry files, for Sage Plus (fork of OpenReadout's openreadout-sciex)"
-license = "MIT OR Apache-2.0"
+description = "Pure-Rust reader for SCIEX .wiff files (formerly sage-plus-sciex, forked from OpenReadout's openreadout-sciex)."
 authors = ["The OpenReadout Authors <openreadout@gmail.com>", "Sage Plus contributors"]
-repository = "https://github.com/pgarrett-scripps/sage-plus-sciex"
-keywords = ["mass-spectrometry", "sciex", "wiff", "proteomics", "metabolomics"]
-categories = ["parser-implementations", "science"]
+license = "MIT OR Apache-2.0"
 readme = "README.md"
-# Only sources, README, attribution and licenses are packaged (no tests or fixtures).
-include = ["/src", "/README.md", "/NOTICE", "/LICENSE-MIT", "/LICENSE-APACHE"]
+publish = false
 
 [dependencies]
-# from openreadout-core
+rawbridge-core = { path = "../rawbridge-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-schemars = { version = "1.2", features = ["preserve_order"] }
 thiserror = "2"
 rayon = "1.10"
-xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [dev-dependencies]
 peak_alloc = "0.3"
@@ -59,7 +53,4 @@ match_same_arms = "allow"
 default_trait_access = "allow"
 manual_div_ceil = "allow"
 doc_markdown = "allow"
-assert_is_empty = "allow"  # `assert!(!v.is_empty())` reads better than the suggested `assert_ne!(v.as_slice(), [])`
-
-[profile.dev.package."*"]
-opt-level = 2
+assert_is_empty = "allow"

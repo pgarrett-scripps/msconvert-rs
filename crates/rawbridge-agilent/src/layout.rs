@@ -7,7 +7,7 @@
 //! Every accessor is bounds-checked: a short or malformed file yields `None` or an error
 //! string, never a panic.
 
-use crate::core::bytes::{le_f32, le_f64, le_i16, le_i32, le_i64, le_u16, le_u32};
+use rawbridge_core::bytes::{le_f32, le_f64, le_i16, le_i32, le_i64, le_u16, le_u32};
 
 /// Offset of the first data byte in every MassHunter `.bin` file (after the 68-byte header).
 pub const DATA_START: usize = 0x44;

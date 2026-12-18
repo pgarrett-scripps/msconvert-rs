@@ -1,4 +1,4 @@
-use sage_plus_tdf::{
+use rawbridge_bruker_tdf::{
     DecodeBuffers, Frame, Limits, MetadataDatabase, MobilityModel, MzCalibration, MzModel,
     Polarity, SqlValue, TdfReader,
 };
@@ -93,7 +93,7 @@ fn missing_database_is_not_created_and_limits_are_enforced() {
 
 #[test]
 fn open_requires_the_acquisition_directory_itself() {
-    use sage_plus_tdf::ErrorKind;
+    use rawbridge_bruker_tdf::ErrorKind;
     for path in [
         fixture().join("analysis.tdf_bin"),
         fixture().join("analysis.tdf"),
@@ -124,7 +124,7 @@ fn lzf_frames_retain_empty_scans_and_reject_corrupt_offsets() {
     // No MsMsType 8 or 9 frame, so the acquisition type stays unknown.
     assert_eq!(
         reader.acquisition_type(),
-        sage_plus_tdf::AcquisitionType::Unknown
+        rawbridge_bruker_tdf::AcquisitionType::Unknown
     );
     let frame = reader.read_frame(10).unwrap();
     assert_eq!(frame.scan_offsets, [0, 2, 2]);
@@ -164,7 +164,7 @@ fn mobility_matches_sage_plus_sdk_reference_including_boundaries() {
 
 #[test]
 fn metadata_limits_stop_large_values_rows_and_recursive_queries() {
-    use sage_plus_tdf::MetadataLimits;
+    use rawbridge_bruker_tdf::MetadataLimits;
     let path = fixture().parent().unwrap().join("metadata.d/analysis.tdf");
     let db = MetadataDatabase::with_limits(
         &path,
@@ -303,7 +303,7 @@ fn inverse_mobility_matches_bruker_sdk() {
 fn concurrent_metadata_queries_keep_independent_budgets() {
     let db = MetadataDatabase::with_limits(
         fixture().parent().unwrap().join("metadata.d/analysis.tdf"),
-        sage_plus_tdf::MetadataLimits {
+        rawbridge_bruker_tdf::MetadataLimits {
             max_vm_operations: 10_000,
             ..Default::default()
         },
@@ -358,7 +358,7 @@ fn malformed_calibration_stays_lazy_and_never_leaves_a_partial_cache() {
 
 #[test]
 fn contextual_errors_distinguish_limits_from_corruption_and_keep_sources() {
-    use sage_plus_tdf::{Error, ErrorKind};
+    use rawbridge_bruker_tdf::{Error, ErrorKind};
     let error = match TdfReader::with_limits(
         fixture(),
         Limits {
@@ -413,7 +413,7 @@ fn contextual_errors_distinguish_limits_from_corruption_and_keep_sources() {
 
 #[test]
 fn metadata_limits_and_invalid_database_have_actionable_locations() {
-    use sage_plus_tdf::{Error, ErrorKind, MetadataLimits};
+    use rawbridge_bruker_tdf::{Error, ErrorKind, MetadataLimits};
     let path = fixture().parent().unwrap().join("metadata.d/analysis.tdf");
     let db = MetadataDatabase::with_limits(
         &path,
@@ -469,7 +469,7 @@ fn metadata_limits_and_invalid_database_have_actionable_locations() {
 
 #[test]
 fn typed_tables_follow_the_bruker_schema() {
-    use sage_plus_tdf::{AcquisitionType, DiaFrameMsMsInfo, DiaFrameMsMsWindowGroup};
+    use rawbridge_bruker_tdf::{AcquisitionType, DiaFrameMsMsInfo, DiaFrameMsMsWindowGroup};
     let path = fixture().parent().unwrap().join("tables.d");
     let reader = TdfReader::open(&path).unwrap();
     let frame = reader.frame(10).unwrap();
@@ -682,7 +682,7 @@ fn with_binary(source: &std::path::Path, binary: &[u8]) -> tempfile::TempDir {
 
 #[test]
 fn truncated_frames_are_errors_unless_the_caller_opts_in() {
-    use sage_plus_tdf::{ErrorKind, FrameTruncation};
+    use rawbridge_bruker_tdf::{ErrorKind, FrameTruncation};
     // lzf.d frame 10 declares 2 scans and 2 peaks. Write it as one peak per
     // scan, TOF 4 then TOF 5, as literal-only LZF blocks.
     let mut binary = Vec::new();

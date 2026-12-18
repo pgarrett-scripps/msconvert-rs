@@ -11,11 +11,11 @@
 //! # Example
 //!
 //! ```
-//! use sage_plus_agilent::core::FormatReader;
-//! use sage_plus_agilent::AgilentMsReader;
+//! use rawbridge_agilent::core::FormatReader;
+//! use rawbridge_agilent::AgilentMsReader;
 //!
 //! let format = AgilentMsReader.descriptor();
-//! assert_eq!(format.id, sage_plus_agilent::FORMAT_ID);
+//! assert_eq!(format.id, rawbridge_agilent::FORMAT_ID);
 //! println!("{} ({}): .{}", format.name, format.family, format.extensions.join(", ."));
 //! ```
 //!
@@ -24,8 +24,8 @@
 //! ```no_run
 //! use std::path::Path;
 //!
-//! use sage_plus_agilent::core::FormatReader;
-//! use sage_plus_agilent::AgilentMsReader;
+//! use rawbridge_agilent::core::FormatReader;
+//! use rawbridge_agilent::AgilentMsReader;
 //!
 //! let mut dataset = AgilentMsReader.open(Path::new("run.d"))?;
 //! let info = dataset.info()?; // the scan index only
@@ -33,7 +33,7 @@
 //! println!("{} spectra, MS levels {:?}", run.scan_count, run.ms_levels);
 //! let spectrum = dataset.read_spectrum(0, 0)?;
 //! println!("MS{} at {:?} s: {} points", spectrum.ms_level, spectrum.rt_s, spectrum.mz.len());
-//! # Ok::<(), sage_plus_agilent::core::Error>(())
+//! # Ok::<(), rawbridge_agilent::core::Error>(())
 //! ```
 //!
 //! # API stability
@@ -45,7 +45,7 @@
 #![warn(missing_docs)]
 
 mod assurance;
-pub mod core;
+pub use rawbridge_core as core;
 #[doc(hidden)]
 pub mod dataset;
 #[doc(hidden)]
@@ -55,10 +55,10 @@ pub mod lzf;
 
 use std::path::Path;
 
-use crate::core::Result;
-use crate::core::model::{DetectConfidence, FormatDescriptor};
-use crate::core::reader::{Dataset, Detection, FormatReader};
-use crate::core::source::{Fs, Input};
+use rawbridge_core::Result;
+use rawbridge_core::model::{DetectConfidence, FormatDescriptor};
+use rawbridge_core::reader::{Dataset, Detection, FormatReader};
+use rawbridge_core::source::{Fs, Input};
 
 #[doc(hidden)]
 pub use dataset::{AgilentDataset, Device, acq_dir, dataset_dir};
@@ -82,7 +82,7 @@ fn is_masshunter_dir(fs: &Fs, dir: &Path) -> bool {
 }
 
 impl FormatReader for AgilentMsReader {
-    fn assurance(&self) -> Option<&'static crate::core::assurance::AssuranceProfile> {
+    fn assurance(&self) -> Option<&'static rawbridge_core::assurance::AssuranceProfile> {
         Some(&assurance::AGILENT_MASSHUNTER)
     }
 

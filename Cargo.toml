@@ -25,10 +25,19 @@ members = [
     "crates/hdf5fmt",
     "crates/mzpeak",
     "crates/report",
+    # rawbridge readers (docs/rawbridge/PHASE2.md): one crate per vendor plus the shared core.
+    "crates/rawbridge-core",
+    "crates/rawbridge-thermo",
+    "crates/rawbridge-bruker",
+    "crates/rawbridge-bruker-tdf",
+    "crates/rawbridge-bruker-baf",
+    "crates/rawbridge-waters",
+    "crates/rawbridge-sciex",
+    "crates/rawbridge-agilent",
+    "crates/rawbridge-shimadzu",
 ]
-# Reader repos imported with history (docs/rawbridge/IMPORT.md); each keeps its own
-# workspace until phase 2 moves them into crates/.
-exclude = ["vendor-import"]  # cargo exclude is a path prefix, not a glob
+# Standalone cargo-fuzz projects inside reader crates.
+exclude = ["crates/rawbridge-thermo/fuzz", "crates/rawbridge-bruker-tdf/fuzz"]
 resolver = "2"
 
 [workspace.package]

@@ -16,8 +16,8 @@ use crate::generic_data::{GenericRecord, GenericValue};
 ///
 /// # Example
 /// ```no_run
-/// # fn main() -> Result<(), sage_plus_raw::Error> {
-/// use sage_plus_raw::{OpenOptions, RawFileReader};
+/// # fn main() -> Result<(), rawbridge_thermo::Error> {
+/// use rawbridge_thermo::{OpenOptions, RawFileReader};
 /// let raw = RawFileReader::open_path_with("experiment.raw", OpenOptions::with_records())?;
 /// let p = raw.scan_params(1)?;
 /// println!("Injection time: {:?} ms", p.ion_injection_time_ms());

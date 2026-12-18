@@ -1,6 +1,6 @@
 //! Fresh-allocation against reused-buffer decoding, the pattern a downstream
 //! reader loop uses. Run with PATH [REPEATS] [SCANS] [--profile].
-use sage_plus_raw::{try_extract_spectrum, try_extract_spectrum_into, RawFileReader};
+use rawbridge_thermo::{try_extract_spectrum, try_extract_spectrum_into, RawFileReader};
 use std::{fs::File, hint::black_box, io::BufReader, time::Instant};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

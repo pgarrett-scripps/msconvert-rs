@@ -424,8 +424,8 @@ fn known_v66_body_sizes<R: Read + Seek>(
 /// return [`crate::Error::RecordsNotKept`].
 ///
 /// ```no_run
-/// # fn main() -> Result<(), sage_plus_raw::Error> {
-/// use sage_plus_raw::{OpenOptions, RawFileReader};
+/// # fn main() -> Result<(), rawbridge_thermo::Error> {
+/// use rawbridge_thermo::{OpenOptions, RawFileReader};
 ///
 /// // Spectra, their metadata and their filter strings: the default.
 /// let lean = RawFileReader::open_path("example.raw")?;

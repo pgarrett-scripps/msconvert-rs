@@ -5,10 +5,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use sage_plus_sciex::SciexWiffReader;
-use sage_plus_sciex::openreadout_core::FormatReader;
-use sage_plus_sciex::openreadout_core::reader::Dataset;
-use sage_plus_sciex::openreadout_core::source::{Fs, Input, MemFs, MemSource};
+use rawbridge_sciex::SciexWiffReader;
+use rawbridge_sciex::openreadout_core::FormatReader;
+use rawbridge_sciex::openreadout_core::reader::Dataset;
+use rawbridge_sciex::openreadout_core::source::{Fs, Input, MemFs, MemSource};
 
 mod common;
 use common::{
@@ -320,7 +320,7 @@ fn a_scan_companion_finds_its_wiff_whatever_the_case() {
     use std::path::Path;
     use std::sync::Arc;
 
-    use sage_plus_sciex::openreadout_core::source::{Fs, MemFs, MemSource};
+    use rawbridge_sciex::openreadout_core::source::{Fs, MemFs, MemSource};
 
     let mut mem = MemFs::new();
     mem.insert(
@@ -333,11 +333,11 @@ fn a_scan_companion_finds_its_wiff_whatever_the_case() {
     );
     let fs = Fs::new(Arc::new(mem));
     assert_eq!(
-        sage_plus_sciex::wiff_path(&fs, Path::new("run/X_aq.wiff.scan")),
+        rawbridge_sciex::wiff_path(&fs, Path::new("run/X_aq.wiff.scan")),
         Path::new("run/X_AQ.wiff")
     );
     assert_eq!(
-        sage_plus_sciex::wiff_path(&fs, Path::new("run/X_AQ.wiff")),
+        rawbridge_sciex::wiff_path(&fs, Path::new("run/X_AQ.wiff")),
         Path::new("run/X_AQ.wiff")
     );
 }

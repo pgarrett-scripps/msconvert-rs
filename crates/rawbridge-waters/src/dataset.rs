@@ -8,15 +8,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::openreadout_core::bytes::{latin1, le_f32, le_u16, le_u32, read_range};
-use crate::openreadout_core::model::{
+use rawbridge_core::bytes::{latin1, le_f32, le_u16, le_u32, read_range};
+use rawbridge_core::model::{
     CheckReport, ColumnInfo, FileInfo, Finding, InstrumentInfo, LsEntry, SignalChannelInfo,
     SpectraInfo, Spectrum, Table, TableInfo, Trace, TraceInfo,
 };
-use crate::openreadout_core::provenance::{ProvenanceMap, Source};
-use crate::openreadout_core::reader::{Dataset, FormatReader, PlaneIndex};
-use crate::openreadout_core::source::{Fs, Input};
-use crate::openreadout_core::{Error, Plane, Result};
+use rawbridge_core::provenance::{ProvenanceMap, Source};
+use rawbridge_core::reader::{Dataset, FormatReader, PlaneIndex};
+use rawbridge_core::source::{Fs, Input};
+use rawbridge_core::{Error, Plane, Result};
 use serde_json::{Value, json};
 
 use crate::drift::{DriftIndex, decode_drift_scan, parse_drift_index};
@@ -370,7 +370,7 @@ fn find(files: &[(String, u64)], name: &str) -> Option<String> {
 
 /// A sidecar's bytes, or `None` when it is unreadable or larger than [`MAX_SIDECAR`].
 fn read_sidecar(fs: &Fs, p: &Path) -> Option<Vec<u8>> {
-    crate::openreadout_core::bytes::read_file_capped_in(fs, p, MAX_SIDECAR, WATERS_ID, "sidecar")
+    rawbridge_core::bytes::read_file_capped_in(fs, p, MAX_SIDECAR, WATERS_ID, "sidecar")
         .ok()
 }
 
@@ -432,7 +432,7 @@ fn tidy(v: f64) -> f64 {
 }
 
 fn read_capped(fs: &Fs, path: &Path, what: &str) -> Result<Vec<u8>> {
-    crate::openreadout_core::bytes::read_file_capped_in(fs, path, MAX_INDEX, WATERS_ID, what)
+    rawbridge_core::bytes::read_file_capped_in(fs, path, MAX_INDEX, WATERS_ID, what)
 }
 
 impl WatersRawDataset {
@@ -1268,9 +1268,9 @@ impl WatersRawDataset {
     }
 
     /// Header of spectrum `index`: [`Self::meta_at`] with the TIC the index stores for the scan.
-    fn header_at(&self, index: u64) -> Result<crate::openreadout_core::ScanHeader> {
+    fn header_at(&self, index: u64) -> Result<rawbridge_core::ScanHeader> {
         let (fi, si) = self.locate(index)?;
-        let mut h = crate::openreadout_core::ScanHeader::from(self.meta_at(index)?);
+        let mut h = rawbridge_core::ScanHeader::from(self.meta_at(index)?);
         h.total_ion_current = Some(f64::from(self.functions[fi].scans[si].stored_tic));
         Ok(h)
     }
@@ -2032,11 +2032,11 @@ impl Dataset for WatersRawDataset {
         &mut self,
         run: u32,
         first: u64,
-        visit: &mut dyn FnMut(crate::openreadout_core::ScanHeader) -> bool,
+        visit: &mut dyn FnMut(rawbridge_core::ScanHeader) -> bool,
     ) -> Result<bool> {
         if run == 1 && self.drift_count() > 0 {
             for k in first..self.drift_count() {
-                let h = crate::openreadout_core::ScanHeader::from(self.drift_meta(k)?);
+                let h = rawbridge_core::ScanHeader::from(self.drift_meta(k)?);
                 if !visit(h) {
                     break;
                 }

@@ -5,7 +5,7 @@
 //! message.
 //! Vocabulary and derivation: `docs/formats/waters-raw.md`, `docs/provenance/waters-raw.md`.
 
-use crate::openreadout_core::bytes::{le_f32, le_u32};
+use rawbridge_core::bytes::{le_f32, le_u32};
 
 /// Bytes of the `_funcNNN.ind` header before the per-scan blocks.
 pub const DRIFT_INDEX_HEADER: usize = 36;

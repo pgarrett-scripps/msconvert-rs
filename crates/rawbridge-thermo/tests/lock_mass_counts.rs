@@ -1,5 +1,5 @@
-use sage_plus_raw::generic_data::{GenericRecord, GenericValue};
-use sage_plus_raw::{scan_metadata, RawFileReader, ScanParams, StatusLogEntry};
+use rawbridge_thermo::generic_data::{GenericRecord, GenericValue};
+use rawbridge_thermo::{scan_metadata, RawFileReader, ScanParams, StatusLogEntry};
 
 fn record(matched: Option<GenericValue>, configured: Option<GenericValue>) -> GenericRecord {
     let mut values = Vec::new();
@@ -151,7 +151,7 @@ fn public_lock_mass_counts_and_inherited_correction() {
         let path = std::env::var(variable).unwrap_or_else(|_| panic!("set {variable}"));
         // Lock-mass counts are trailer fields decoding does not read, so
         // this asks for the records.
-        let raw = RawFileReader::open_path_with(path, sage_plus_raw::OpenOptions::with_records())
+        let raw = RawFileReader::open_path_with(path, rawbridge_thermo::OpenOptions::with_records())
             .unwrap();
         assert_eq!(raw.instrument_model, Some(instrument));
         assert_eq!(raw.num_scans, expected_scans);

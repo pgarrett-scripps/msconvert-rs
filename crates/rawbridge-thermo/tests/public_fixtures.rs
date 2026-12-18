@@ -1,5 +1,5 @@
 //! Independent ProteoWizard acquisition regressions, required by CI.
-use sage_plus_raw::{Activation, RawFileReader, ScanMode};
+use rawbridge_thermo::{Activation, RawFileReader, ScanMode};
 use std::{fs::File, io::Cursor, path::PathBuf};
 
 fn fixture(name: &str) -> PathBuf {
@@ -31,7 +31,7 @@ fn qualified_activation_uses_reaction_tags_not_identical_preambles() {
         let reference = std::fs::read_to_string(fixture(&format!("{name}.mzML"))).unwrap();
         assert!(reference.contains(cv));
         assert!(reference.contains(token));
-        let meta = sage_plus_raw::scan_metadata(raw, 0).unwrap();
+        let meta = rawbridge_thermo::scan_metadata(raw, 0).unwrap();
         assert_eq!(
             meta.precursor.as_ref().unwrap().activation,
             Some(activation)
@@ -47,15 +47,15 @@ fn strict_paths_propagate_decode_errors_and_label_centroids() {
     let path = fixture("BSA-FT-HCD.raw");
     let raw = RawFileReader::open_path(&path).unwrap();
     assert_eq!(
-        sage_plus_raw::scan_metadata(&raw, 0).unwrap().scan_mode,
+        rawbridge_thermo::scan_metadata(&raw, 0).unwrap().scan_mode,
         Some(ScanMode::Profile)
     );
     let spectrum =
-        sage_plus_raw::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, false)
+        rawbridge_thermo::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, false)
             .unwrap();
     assert_eq!(spectrum.scan_mode, Some(ScanMode::Centroid));
     assert!(!spectrum.mz.is_empty());
-    assert!(sage_plus_raw::try_extract_spectrum(
+    assert!(rawbridge_thermo::try_extract_spectrum(
         &raw,
         &mut Cursor::new(Vec::<u8>::new()),
         0,
@@ -63,11 +63,11 @@ fn strict_paths_propagate_decode_errors_and_label_centroids() {
     )
     .is_err());
     assert!(
-        sage_plus_raw::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 1, false)
+        rawbridge_thermo::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 1, false)
             .is_err()
     );
     let results: Vec<_> =
-        sage_plus_raw::try_iter_spectra(&raw, &mut Cursor::new(Vec::<u8>::new()), false).collect();
+        rawbridge_thermo::try_iter_spectra(&raw, &mut Cursor::new(Vec::<u8>::new()), false).collect();
     assert_eq!(results.len(), raw.num_scans as usize);
     assert!(results.iter().all(Result::is_err));
 }
@@ -78,7 +78,7 @@ fn unknown_activation_tags_stay_unknown() {
     let path = fixture("BSA-FT-HCD.raw");
     let mut raw = RawFileReader::open_path(&path).unwrap();
     raw.scan_events[0].reactions[0].unknown_long1 = 999;
-    assert!(sage_plus_raw::scan_metadata(&raw, 0)
+    assert!(rawbridge_thermo::scan_metadata(&raw, 0)
         .unwrap()
         .precursor
         .unwrap()
@@ -87,7 +87,7 @@ fn unknown_activation_tags_stay_unknown() {
     assert!(!raw.scan_filter(1).unwrap().contains('@'));
     raw.scan_events[0].reactions[0].unknown_long1 = 11;
     raw.scan_events[0].preamble.bytes[6] = 3;
-    let meta = sage_plus_raw::scan_metadata(&raw, 0).unwrap();
+    let meta = rawbridge_thermo::scan_metadata(&raw, 0).unwrap();
     assert_eq!(meta.ms_level, 3);
     assert!(meta.precursor.is_some());
 }
@@ -98,18 +98,18 @@ fn profile_requires_calibration_and_strict_metadata_requires_an_event() {
     let path = fixture("BSA-FT-HCD.raw");
     let mut raw = RawFileReader::open_path(&path).unwrap();
     let profile =
-        sage_plus_raw::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, true)
+        rawbridge_thermo::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, true)
             .unwrap();
     assert_eq!(profile.scan_mode, Some(ScanMode::Profile));
     assert!(!profile.mz.is_empty());
     raw.scan_events[0].coefficients.clear();
     assert!(
-        sage_plus_raw::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, true)
+        rawbridge_thermo::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, true)
             .is_err()
     );
     raw.scan_events.clear();
     assert!(
-        sage_plus_raw::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, false)
+        rawbridge_thermo::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, false)
             .is_err()
     );
 }
@@ -126,14 +126,14 @@ fn multiple_reactions_and_offset_isolation_are_preserved() {
         assert_eq!(reaction.unknown_double, 5.0);
     }
     // The precursor describes the first multiplexed reaction.
-    let precursor = sage_plus_raw::scan_metadata(&raw, 0)
+    let precursor = rawbridge_thermo::scan_metadata(&raw, 0)
         .unwrap()
         .precursor
         .unwrap();
     assert!((precursor.target_mz.unwrap() - expected[0]).abs() < 1e-9);
     let raw =
         RawFileReader::open_path(fixture("IsolationMzOffset-ReportedMassOffset.raw")).unwrap();
-    let precursor = sage_plus_raw::scan_metadata(&raw, 0)
+    let precursor = rawbridge_thermo::scan_metadata(&raw, 0)
         .unwrap()
         .precursor
         .unwrap();
@@ -193,7 +193,7 @@ fn full_precision_arrays_match_independent_proteowizard_references() {
                 let level = u32_value(&mut reference);
                 let rt = f64_value(&mut reference);
                 let count = u32_value(&mut reference) as usize;
-                let arrays = sage_plus_raw::try_extract_spectrum_arrays(
+                let arrays = rawbridge_thermo::try_extract_spectrum_arrays(
                     &raw,
                     &mut File::open(&path).unwrap(),
                     idx,
@@ -251,10 +251,10 @@ fn full_precision_arrays_match_independent_proteowizard_references() {
 #[test]
 #[ignore = "requires downloaded public fixtures, run by CI"]
 fn failures_retain_scan_offsets_categories_and_io_sources() {
-    use sage_plus_raw::{ErrorKind, Operation};
+    use rawbridge_thermo::{ErrorKind, Operation};
     let path = fixture("BSA-FT-HCD.raw");
     let raw = RawFileReader::open_path(&path).unwrap();
-    let error = sage_plus_raw::try_extract_spectrum_arrays(&raw, &mut Cursor::new([]), 0, false)
+    let error = rawbridge_thermo::try_extract_spectrum_arrays(&raw, &mut Cursor::new([]), 0, false)
         .unwrap_err();
     assert_eq!(error.kind(), ErrorKind::Corrupt);
     let context = error.context().unwrap();
@@ -264,9 +264,9 @@ fn failures_retain_scan_offsets_categories_and_io_sources() {
     assert!(context.byte_offset.is_some_and(|offset| offset > 0));
     assert!(matches!(
         error.root_cause(),
-        sage_plus_raw::Error::UnexpectedEof { .. } | sage_plus_raw::Error::Io(_)
+        rawbridge_thermo::Error::UnexpectedEof { .. } | rawbridge_thermo::Error::Io(_)
     ));
-    let invalid = sage_plus_raw::try_extract_spectrum_arrays(
+    let invalid = rawbridge_thermo::try_extract_spectrum_arrays(
         &raw,
         &mut File::open(&path).unwrap(),
         u32::MAX,
@@ -280,10 +280,10 @@ fn failures_retain_scan_offsets_categories_and_io_sources() {
 #[test]
 #[ignore = "requires downloaded public fixtures, run by CI"]
 fn faims_requires_explicit_enablement_and_preserves_active_zero() {
-    use sage_plus_raw::generic_data::GenericValue;
+    use rawbridge_thermo::generic_data::GenericValue;
     let mut raw = RawFileReader::open_path_with(
         fixture("BSA-FT-HCD.raw"),
-        sage_plus_raw::OpenOptions::with_records(),
+        rawbridge_thermo::OpenOptions::with_records(),
     )
     .unwrap();
     for (enabled, voltage, expected) in [
@@ -306,11 +306,11 @@ fn faims_requires_explicit_enablement_and_preserves_active_zero() {
         // Decoding reads the compact trailer row, taken out of the record
         // while the file was opened, so an edited record reaches it the way
         // the open loop puts it there.
-        raw.scan_trailers[0] = sage_plus_raw::ScanTrailer::from_params(&sage_plus_raw::ScanParams(
+        raw.scan_trailers[0] = rawbridge_thermo::ScanTrailer::from_params(&rawbridge_thermo::ScanParams(
             &raw.scan_parameters[0],
         ));
         assert_eq!(
-            sage_plus_raw::scan_metadata(&raw, 0).unwrap().faims_cv,
+            rawbridge_thermo::scan_metadata(&raw, 0).unwrap().faims_cv,
             expected
         );
     }
@@ -381,8 +381,8 @@ fn reused_buffers_decode_what_fresh_allocations_do() {
             let mut reused = File::open(&path).unwrap();
             for idx in 0..raw.num_scans {
                 let expected =
-                    sage_plus_raw::try_extract_spectrum(&raw, &mut fresh, idx, include_profile);
-                let header = sage_plus_raw::try_extract_spectrum_into(
+                    rawbridge_thermo::try_extract_spectrum(&raw, &mut fresh, idx, include_profile);
+                let header = rawbridge_thermo::try_extract_spectrum_into(
                     &raw,
                     &mut reused,
                     idx,
@@ -444,8 +444,8 @@ fn one_handle_decodes_what_two_handles_do() {
         let raw = RawFileReader::open_path(&path).unwrap();
         for include_profile in [false, true] {
             let mut two_handles = File::open(&path).unwrap();
-            let expected = sage_plus_raw::try_iter_spectra(&raw, &mut two_handles, include_profile);
-            let found = sage_plus_raw::iter_spectra_from_path(&path, include_profile).unwrap();
+            let expected = rawbridge_thermo::try_iter_spectra(&raw, &mut two_handles, include_profile);
+            let found = rawbridge_thermo::iter_spectra_from_path(&path, include_profile).unwrap();
             assert_eq!(found.len(), raw.num_scans as usize, "{name}");
             let mut scans = 0;
             for (idx, (expected, found)) in expected.zip(found).enumerate() {
@@ -473,7 +473,7 @@ fn one_handle_decodes_what_two_handles_do() {
 
         // Reading by index through the owned handle, and into reused
         // buffers, agrees with the same scan read the existing way.
-        let mut reader = sage_plus_raw::SpectrumReader::open_path(&path).unwrap();
+        let mut reader = rawbridge_thermo::SpectrumReader::open_path(&path).unwrap();
         assert_eq!(reader.num_scans(), raw.num_scans);
         assert_eq!(reader.path(), path);
         assert_eq!(reader.raw().num_scans, raw.num_scans);
@@ -482,7 +482,7 @@ fn one_handle_decodes_what_two_handles_do() {
         let mut intensity = Vec::new();
         // Back to front: the buffer suits a forward read, the index must not.
         for idx in (0..raw.num_scans).rev() {
-            let expected = sage_plus_raw::try_extract_spectrum(&raw, &mut handle, idx, false);
+            let expected = rawbridge_thermo::try_extract_spectrum(&raw, &mut handle, idx, false);
             let header = reader.read_spectrum_into(idx, false, &mut mz, &mut intensity);
             match (expected, header) {
                 (Ok(expected), Ok(header)) => {
@@ -521,7 +521,7 @@ fn the_instrument_status_log_decodes_on_every_public_fixture() {
     ] {
         let raw = RawFileReader::open_path_with(
             fixture(name),
-            sage_plus_raw::OpenOptions::with_records(),
+            rawbridge_thermo::OpenOptions::with_records(),
         )
         .unwrap();
         assert_eq!(raw.status_log_error(), None, "{name}");
@@ -571,7 +571,7 @@ fn the_instrument_status_log_decodes_on_every_public_fixture() {
                 // number in range is never any other error.
                 Err(error) => assert_eq!(
                     error.to_string(),
-                    sage_plus_raw::Error::InvalidScanNumber(scan).to_string(),
+                    rawbridge_thermo::Error::InvalidScanNumber(scan).to_string(),
                     "{name} scan {scan}"
                 ),
             }
@@ -591,7 +591,7 @@ fn dropping_the_per_scan_records_decodes_the_same_spectra() {
     // reads from a trailer record is taken out while the file is opened, so
     // every scan's metadata, filter string and peak arrays must come out
     // byte for byte as they do with the records kept.
-    use sage_plus_raw::ErrorKind;
+    use rawbridge_thermo::ErrorKind;
     for name in [
         "BSA-FT-ETD.raw",
         "BSA-FT-HCD.raw",
@@ -601,7 +601,7 @@ fn dropping_the_per_scan_records_decodes_the_same_spectra() {
         "source_cid_test_3scans.raw",
     ] {
         let path = fixture(name);
-        let kept = RawFileReader::open_path_with(&path, sage_plus_raw::OpenOptions::with_records())
+        let kept = RawFileReader::open_path_with(&path, rawbridge_thermo::OpenOptions::with_records())
             .unwrap();
         // The plain open is the dropped one: that is the default.
         let dropped = RawFileReader::open_path(&path).unwrap();
@@ -672,18 +672,18 @@ fn dropping_the_per_scan_records_decodes_the_same_spectra() {
         }
         for idx in 0..kept.num_scans {
             assert_eq!(
-                format!("{:?}", sage_plus_raw::scan_metadata(&kept, idx)),
-                format!("{:?}", sage_plus_raw::scan_metadata(&dropped, idx)),
+                format!("{:?}", rawbridge_thermo::scan_metadata(&kept, idx)),
+                format!("{:?}", rawbridge_thermo::scan_metadata(&dropped, idx)),
                 "{name} scan index {idx}"
             );
         }
         for include_profile in [false, true] {
-            let mut with_records = sage_plus_raw::SpectrumReader::open_path_with(
+            let mut with_records = rawbridge_thermo::SpectrumReader::open_path_with(
                 &path,
-                sage_plus_raw::OpenOptions::with_records(),
+                rawbridge_thermo::OpenOptions::with_records(),
             )
             .unwrap();
-            let mut without = sage_plus_raw::SpectrumReader::open_path(&path).unwrap();
+            let mut without = rawbridge_thermo::SpectrumReader::open_path(&path).unwrap();
             for idx in 0..kept.num_scans {
                 let expected = with_records.read_spectrum(idx, include_profile);
                 let found = without.read_spectrum(idx, include_profile);
@@ -773,7 +773,7 @@ fn multi_range_sim_scans_decode_one_peak_list_per_range() {
     let mut source = File::open(&path).unwrap();
     // Every scan decodes, on both the centroid and the profile path.
     for include_profile in [false, true] {
-        for spectrum in sage_plus_raw::try_iter_spectra(&raw, &mut source, include_profile) {
+        for spectrum in rawbridge_thermo::try_iter_spectra(&raw, &mut source, include_profile) {
             spectrum.unwrap();
         }
     }
@@ -783,7 +783,7 @@ fn multi_range_sim_scans_decode_one_peak_list_per_range() {
     let sim = [7u32, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 83, 90, 97];
     for (point, &scan) in sim.iter().enumerate() {
         let spectrum =
-            sage_plus_raw::try_extract_spectrum(&raw, &mut source, scan - first, false).unwrap();
+            rawbridge_thermo::try_extract_spectrum(&raw, &mut source, scan - first, false).unwrap();
         assert!(!spectrum.mz.is_empty(), "scan {scan}");
         // Peaks come back in file order: range by range, ascending.
         assert!(spectrum.mz.windows(2).all(|w| w[0] <= w[1]), "scan {scan}");

@@ -1,0 +1,24 @@
+[package]
+name = "rawbridge-bruker"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+description = "Bruker readers for rawbridge: timsTOF TDF/TSF/miniTDF (feature `tdf`) and BAF (feature `baf`)."
+authors = ["Sage Plus contributors"]
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+publish = false
+
+[features]
+default = ["tdf", "baf"]
+tdf = ["dep:rawbridge-bruker-tdf"]
+baf = ["dep:rawbridge-bruker-baf"]
+# ProteoScape miniTDF spectra (Parquet precursor tables).
+minitdf = ["tdf", "rawbridge-bruker-tdf/minitdf"]
+
+[dependencies]
+rawbridge-bruker-tdf = { path = "../rawbridge-bruker-tdf", optional = true }
+rawbridge-bruker-baf = { path = "../rawbridge-bruker-baf", optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"

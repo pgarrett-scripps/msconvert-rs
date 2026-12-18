@@ -1,0 +1,57 @@
+[package]
+name = "rawbridge-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+description = "Shared OpenReadout core (model, errors, byte sources, CFB) for the rawbridge readers."
+license = "MIT OR Apache-2.0"
+authors = ["The OpenReadout Authors <openreadout@gmail.com>", "Sage Plus contributors"]
+readme = "README.md"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+schemars = { version = "1.2", features = ["preserve_order"] }
+thiserror = "2"
+rayon = "1.10"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+roxmltree = "0.21"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+cast_lossless = "allow"
+struct_excessive_bools = "allow"
+too_many_lines = "allow"
+cast_possible_wrap = "allow"
+struct_field_names = "allow"
+too_many_arguments = "allow"
+format_push_string = "allow"
+return_self_not_must_use = "allow"
+unused_async = "allow"
+unused_self = "allow"
+needless_pass_by_value = "allow"
+similar_names = "allow"
+assigning_clones = "allow"
+verbose_bit_mask = "allow"
+manual_let_else = "allow"
+match_same_arms = "allow"
+default_trait_access = "allow"
+manual_div_ceil = "allow"
+doc_markdown = "allow"
+assert_is_empty = "allow"

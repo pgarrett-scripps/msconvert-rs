@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use sage_plus_waters::openreadout_core::select::Selection;
+use rawbridge_waters::openreadout_core::select::Selection;
 
 #[test]
 fn selection_fixtures_are_usage_errors() {

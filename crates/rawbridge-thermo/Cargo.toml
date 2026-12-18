@@ -1,23 +1,16 @@
 [package]
-name = "sage-plus-raw"
-description = "Pure-Rust reader for Thermo Fisher RAW mass spectrometry files, forked from Sigilweaver OpenTFRaw."
-readme = "../../README.md"
-include = ["src/**", "examples/**", "tests/**", "Cargo.toml", "LICENSE", "NOTICE", "README.md"]
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-authors.workspace = true
-license.workspace = true
-repository.workspace = true
-keywords.workspace = true
-categories.workspace = true
+name = "rawbridge-thermo"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Pure-Rust reader for Thermo Fisher RAW mass spectrometry files (formerly sage-plus-raw, forked from Sigilweaver OpenTFRaw)."
+authors = ["Nathan Riley <git@nathanriley.com>", "Sage Plus contributors"]
+license = "Apache-2.0"
+readme = "README.md"
+publish = false
 
 [lib]
-name = "sage_plus_raw"
-
-[package.metadata.docs.rs]
-all-features = true
-targets = ["x86_64-unknown-linux-gnu"]
+name = "rawbridge_thermo"
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -25,5 +18,3 @@ unsafe_code = "forbid"
 [dependencies]
 thiserror = "2"
 roxmltree = "0.21"
-
-[dev-dependencies]

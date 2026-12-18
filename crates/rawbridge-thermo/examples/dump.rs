@@ -16,9 +16,9 @@ fn main() {
         .and_then(|w| w[1].parse().ok());
     // A dump prints the per-scan records, so it asks for them; the default
     // reader keeps only what decoding spectra reads.
-    match sage_plus_raw::RawFileReader::open_path_with(
+    match rawbridge_thermo::RawFileReader::open_path_with(
         path,
-        sage_plus_raw::OpenOptions::with_records(),
+        rawbridge_thermo::OpenOptions::with_records(),
     ) {
         Ok(raw) => {
             println!("=== Thermo RAW File ===");
@@ -160,7 +160,7 @@ fn main() {
                 println!("--- Scan 1 Parameters ---");
                 for (label, value) in &first_params.values {
                     match value {
-                        sage_plus_raw::generic_data::GenericValue::Gap => {}
+                        rawbridge_thermo::generic_data::GenericValue::Gap => {}
                         _ => println!("  {}: {:?}", label, value),
                     }
                 }

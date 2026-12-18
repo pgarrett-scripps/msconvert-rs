@@ -6,8 +6,8 @@
 
 use std::path::PathBuf;
 
-use sage_plus_agilent::AgilentMsReader;
-use sage_plus_agilent::core::FormatReader;
+use rawbridge_agilent::AgilentMsReader;
+use rawbridge_agilent::core::FormatReader;
 
 fn fixture(name: &str) -> PathBuf {
     let root = std::env::var_os("AGILENT_PUBLIC_CORPUS")
