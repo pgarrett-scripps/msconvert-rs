@@ -1,0 +1,328 @@
+//! Formats read through msconvert-rs's parity-tested `SpectrumList` adapters.
+//!
+//! The adapter builds each spectrum on request (`SpectrumList::spectrum(i, true)` takes `&self`
+//! and the list is `Send + Sync`), and this module turns its PSI-MS terms into a
+//! [`Spectrum`]. Nothing is converted twice: the values are exactly those msconvert writes.
+
+use crate::spectrum::{
+    Dissociation, IonMobility, IonMobilityArray, IonMobilityUnit, Polarity, Precursor, Spectrum,
+};
+use crate::{Backend, Error, Format, Result};
+use msc_model::{
+    CVID, CVParam, MS_FAIMS_compensation_voltage, MS_base_peak_intensity, MS_base_peak_m_z,
+    MS_beam_type_collision_induced_dissociation, MS_centroid_spectrum, MS_charge_state,
+    MS_collision_energy, MS_collision_induced_dissociation,
+    MS_deconvoluted_inverse_reduced_ion_mobility_array,
+    MS_deconvoluted_ion_mobility_drift_time_array, MS_dissociation_method,
+    MS_electron_transfer_dissociation, MS_filter_string, MS_intensity_array,
+    MS_inverse_reduced_ion_mobility, MS_ion_injection_time, MS_ion_mobility_array,
+    MS_ion_mobility_drift_time, MS_isolation_window_lower_offset, MS_isolation_window_target_m_z,
+    MS_isolation_window_upper_offset, MS_mean_inverse_reduced_ion_mobility_array,
+    MS_mean_ion_mobility_drift_time_array, MS_ms_level, MS_negative_scan, MS_peak_intensity,
+    MS_positive_scan, MS_raw_inverse_reduced_ion_mobility_array,
+    MS_raw_ion_mobility_drift_time_array, MS_scan_start_time, MS_scan_window_lower_limit,
+    MS_scan_window_upper_limit, MS_selected_ion_m_z,
+    MS_supplemental_beam_type_collision_induced_dissociation,
+    MS_supplemental_collision_induced_dissociation, MS_total_ion_current,
+    MS_volt_second_per_square_centimeter, ParamContainer, SpectrumListPtr, UO_millisecond, cv_is_a,
+    cv_term_info,
+};
+use std::path::{Path, PathBuf};
+
+pub(crate) struct MscBackend {
+    path: PathBuf,
+    list: SpectrumListPtr,
+}
+
+/// The msconvert reader for `format`, when its feature is compiled in.
+fn reader(format: Format) -> Option<Box<dyn msc_io::Reader>> {
+    #[allow(unreachable_patterns)]
+    match format {
+        #[cfg(feature = "bruker")]
+        Format::BrukerTdf | Format::BrukerTsf => Some(Box::new(msc_reader_bruker::ReaderBruker)),
+        #[cfg(feature = "bruker")]
+        Format::BrukerBaf => Some(Box::new(msc_reader_bruker_baf::ReaderBrukerBaf)),
+        #[cfg(feature = "waters")]
+        Format::Waters => Some(Box::new(msc_reader_waters::ReaderWaters)),
+        #[cfg(feature = "sciex")]
+        Format::SciexWiff => Some(Box::new(msc_reader_sciex::ReaderABI)),
+        #[cfg(feature = "sciex")]
+        Format::SciexWiff2 => Some(Box::new(msc_reader_sciex::ReaderABIWiff2)),
+        #[cfg(feature = "agilent")]
+        Format::Agilent => Some(Box::new(msc_reader_agilent::ReaderAgilent)),
+        #[cfg(feature = "shimadzu")]
+        Format::Shimadzu => Some(Box::new(msc_reader_shimadzu::ReaderShimadzu)),
+        #[cfg(feature = "mzml")]
+        Format::MzML => Some(Box::new(msc_mzml::read::ReaderMzML)),
+        #[cfg(feature = "mgf")]
+        Format::Mgf => Some(Box::new(msc_mgf::MgfReader)),
+        #[cfg(feature = "mzmlb")]
+        Format::MzMLb => Some(Box::new(msc_hdf5fmt::ReaderMzMLb)),
+        _ => None,
+    }
+}
+
+/// Whether this build reads `format` through an msconvert adapter.
+pub(crate) fn supports(format: Format) -> bool {
+    reader(format).is_some()
+}
+
+impl MscBackend {
+    pub(crate) fn open(path: &Path, format: Format, settings: &crate::Settings) -> Result<Self> {
+        let reader = reader(format).ok_or(Error::FeatureDisabled {
+            path: path.to_path_buf(),
+            format,
+            feature: format.feature(),
+        })?;
+        Self::open_with_reader(
+            path,
+            format,
+            reader.as_ref(),
+            &settings.reader_config(format),
+        )
+    }
+
+    /// Open `path` with a given msconvert reader and config.
+    pub(crate) fn open_with_reader(
+        path: &Path,
+        format: Format,
+        reader: &dyn msc_io::Reader,
+        config: &msc_io::ReaderConfig,
+    ) -> Result<Self> {
+        let reader_error = |e: msc_io::Error| match e {
+            msc_io::Error::Unsupported(reason) => Error::Unsupported {
+                path: path.to_path_buf(),
+                format: Some(format),
+                reason,
+            },
+            msc_io::Error::Io(source) => Error::Io {
+                path: path.to_path_buf(),
+                source,
+            },
+            other => Error::Reader {
+                path: path.to_path_buf(),
+                format,
+                message: other.to_string(),
+            },
+        };
+        let text = path.to_str().ok_or_else(|| Error::Unsupported {
+            path: path.to_path_buf(),
+            format: Some(format),
+            reason: "the path is not valid UTF-8".into(),
+        })?;
+        let head = msc_io::read_head(text, 512).map_err(reader_error)?;
+        let msd = reader.read(text, &head, 0, config).map_err(reader_error)?;
+        let list = msd.run.spectrum_list_ptr.clone().ok_or(Error::Reader {
+            path: path.to_path_buf(),
+            format,
+            message: "the reader produced no spectrum list".into(),
+        })?;
+        Ok(MscBackend {
+            path: path.to_path_buf(),
+            list,
+        })
+    }
+
+    /// The msconvert spectrum list.
+    #[cfg(feature = "thermo-msconvert")]
+    pub(crate) fn into_list(self) -> SpectrumListPtr {
+        self.list
+    }
+}
+
+impl Backend for MscBackend {
+    fn len(&self) -> usize {
+        self.list.size()
+    }
+
+    fn get(&self, index: usize, peaks: bool) -> Result<(Spectrum, usize)> {
+        let s = self
+            .list
+            .spectrum(index, peaks)
+            .map_err(|e| Error::Spectrum {
+                path: self.path.clone(),
+                index,
+                message: e.to_string(),
+            })?;
+        let mut out = convert(&s);
+        out.metadata_only = !peaks;
+        Ok((out, 0))
+    }
+}
+
+fn value<T: msc_model::LexicalCast>(p: Option<&CVParam>) -> Option<T> {
+    p.and_then(|p| p.value_as::<T>().ok())
+}
+
+fn f64_of(c: &ParamContainer, cvid: CVID) -> Option<f64> {
+    value(c.cv_param_ref(cvid))
+}
+
+fn mobility(c: &ParamContainer) -> Option<IonMobility> {
+    if let Some(v) = f64_of(c, MS_inverse_reduced_ion_mobility) {
+        return Some(IonMobility {
+            value: v,
+            unit: IonMobilityUnit::InverseK0VsPerCm2,
+        });
+    }
+    f64_of(c, MS_ion_mobility_drift_time).map(|v| IonMobility {
+        value: v,
+        unit: IonMobilityUnit::DriftTimeMs,
+    })
+}
+
+/// A msconvert spectrum as a rawbridge [`Spectrum`].
+pub(crate) fn convert(s: &msc_model::Spectrum) -> Spectrum {
+    let p = &s.params;
+    let scan = s.scan_list.scans.first();
+    let scan_params = scan.map(|sc| &sc.params);
+    let from_scan_or_spectrum = |cvid: CVID| {
+        scan_params
+            .and_then(|sp| f64_of(sp, cvid))
+            .or_else(|| f64_of(p, cvid))
+    };
+    let rt = scan_params
+        .and_then(|sp| sp.cv_param_ref(MS_scan_start_time))
+        .and_then(|c| c.time_in_seconds().ok())
+        .unwrap_or(0.0);
+    let polarity = if p.has_cv_param(MS_positive_scan) {
+        Polarity::Positive
+    } else if p.has_cv_param(MS_negative_scan) {
+        Polarity::Negative
+    } else {
+        Polarity::Unknown
+    };
+    let mz = s.get_mz_array().map(|a| a.data.clone()).unwrap_or_default();
+    let intensity = s
+        .get_array_by_cvid(MS_intensity_array, false)
+        .map(|a| a.data.iter().map(|&v| v as f32).collect())
+        .unwrap_or_default();
+    let ion_mobility = s.binary_data_array_ptrs.iter().find_map(|a| {
+        let term =
+            a.params.cv_params.iter().find(|c| {
+                c.cvid == MS_ion_mobility_array || cv_is_a(c.cvid, MS_ion_mobility_array)
+            })?;
+        let unit = array_mobility_unit(term)?;
+        Some(IonMobilityArray {
+            values: a.data.clone(),
+            unit,
+        })
+    });
+    let scan_window = scan.and_then(|sc| sc.scan_windows.first()).and_then(|w| {
+        Some((
+            f64_of(&w.params, MS_scan_window_lower_limit)?,
+            f64_of(&w.params, MS_scan_window_upper_limit)?,
+        ))
+    });
+    let filter_string = scan_params
+        .and_then(|sp| sp.cv_param_ref(MS_filter_string))
+        .or_else(|| p.cv_param_ref(MS_filter_string))
+        .map(|c| c.value.clone());
+    let mut precursors = Vec::new();
+    for pre in &s.precursors {
+        let w = &pre.isolation_window.params;
+        let activation = dissociation(&pre.activation.params);
+        let collision_energy = f64_of(&pre.activation.params, MS_collision_energy);
+        let spectrum_ref = (!pre.spectrum_id.is_empty()).then(|| pre.spectrum_id.clone());
+        let base = Precursor {
+            selected_mz: None,
+            isolation_target_mz: f64_of(w, MS_isolation_window_target_m_z),
+            isolation_lower_offset: f64_of(w, MS_isolation_window_lower_offset),
+            isolation_upper_offset: f64_of(w, MS_isolation_window_upper_offset),
+            charge: None,
+            intensity: None,
+            ion_mobility: None,
+            activation,
+            collision_energy,
+            collision_energy_is_normalized: false,
+            spectrum_ref,
+        };
+        if pre.selected_ions.is_empty() {
+            precursors.push(base);
+            continue;
+        }
+        for ion in &pre.selected_ions {
+            let ip = &ion.params;
+            precursors.push(Precursor {
+                selected_mz: f64_of(ip, MS_selected_ion_m_z),
+                charge: value(ip.cv_param_ref(MS_charge_state)),
+                intensity: f64_of(ip, MS_peak_intensity),
+                ion_mobility: mobility(ip),
+                ..base.clone()
+            });
+        }
+    }
+    Spectrum {
+        index: s.index(),
+        native_id: s.id().to_string(),
+        ms_level: value::<i32>(p.cv_param_ref(MS_ms_level))
+            .and_then(|l| u8::try_from(l).ok())
+            .unwrap_or(1),
+        rt,
+        polarity,
+        centroided: p.has_cv_param(MS_centroid_spectrum),
+        mz,
+        intensity,
+        ion_mobility,
+        scan_ion_mobility: scan_params.and_then(mobility),
+        faims_cv: from_scan_or_spectrum(MS_FAIMS_compensation_voltage),
+        injection_time_ms: from_scan_or_spectrum(MS_ion_injection_time),
+        tic: f64_of(p, MS_total_ion_current),
+        base_peak_mz: f64_of(p, MS_base_peak_m_z),
+        base_peak_intensity: f64_of(p, MS_base_peak_intensity),
+        scan_window,
+        filter_string,
+        precursors,
+        metadata_only: false,
+    }
+}
+
+/// The unit of an ion mobility array term: from the term itself (1/K0 or drift time arrays), or
+/// from its unit (the generic arrays Waters and Agilent write with milliseconds).
+fn array_mobility_unit(term: &CVParam) -> Option<IonMobilityUnit> {
+    let k0 = [
+        MS_mean_inverse_reduced_ion_mobility_array,
+        MS_raw_inverse_reduced_ion_mobility_array,
+        MS_deconvoluted_inverse_reduced_ion_mobility_array,
+    ];
+    let drift = [
+        MS_mean_ion_mobility_drift_time_array,
+        MS_raw_ion_mobility_drift_time_array,
+        MS_deconvoluted_ion_mobility_drift_time_array,
+    ];
+    if k0.contains(&term.cvid) || term.units == MS_volt_second_per_square_centimeter {
+        Some(IonMobilityUnit::InverseK0VsPerCm2)
+    } else if drift.contains(&term.cvid) || term.units == UO_millisecond {
+        Some(IonMobilityUnit::DriftTimeMs)
+    } else {
+        None
+    }
+}
+
+fn dissociation(c: &ParamContainer) -> Vec<Dissociation> {
+    c.cv_params
+        .iter()
+        .filter(|cp| cv_is_a(cp.cvid, MS_dissociation_method))
+        .map(|cp| match cp.cvid {
+            x if x == MS_collision_induced_dissociation => Dissociation::Cid,
+            x if x == MS_beam_type_collision_induced_dissociation => Dissociation::Hcd,
+            x if x == MS_electron_transfer_dissociation => Dissociation::Etd,
+            x if x == MS_supplemental_collision_induced_dissociation => {
+                Dissociation::SupplementalCid
+            }
+            x if x == MS_supplemental_beam_type_collision_induced_dissociation => {
+                Dissociation::SupplementalHcd
+            }
+            other => {
+                let name = cv_term_info(other).name.to_string();
+                match name.as_str() {
+                    "electron capture dissociation" => Dissociation::Ecd,
+                    "electron activated dissociation" => Dissociation::Ead,
+                    "ultraviolet photodissociation" => Dissociation::Uvpd,
+                    "infrared multiphoton dissociation" => Dissociation::Irmpd,
+                    _ => Dissociation::Other(name),
+                }
+            }
+        })
+        .collect()
+}

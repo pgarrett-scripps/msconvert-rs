@@ -1,0 +1,191 @@
+//! Reader settings: one serde struct per vendor.
+//!
+//! Every field has a default, and `#[serde(default)]` lets a config file name only what it
+//! changes. Thermo and Bruker defaults reproduce sage-plus's behaviour as of sage-plus-raw /
+//! sage-plus-tdf 0.3.0; the others reproduce msconvert's defaults (pwiz `Reader::Config`).
+
+use serde::{Deserialize, Serialize};
+
+/// All reader settings. Only the section of the detected vendor is used;
+/// [`crate::Run::settings_used`] returns the whole struct as it was applied.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    /// Thermo `.raw`.
+    pub thermo: ThermoSettings,
+    /// Bruker `.d` (TDF, TSF, BAF).
+    pub bruker: BrukerSettings,
+    /// Waters `.raw`.
+    pub waters: WatersSettings,
+    /// SCIEX `.wiff`.
+    pub sciex: SciexSettings,
+    /// Agilent `.d`.
+    pub agilent: AgilentSettings,
+    /// Shimadzu `.lcd`.
+    pub shimadzu: ShimadzuSettings,
+}
+
+/// Thermo `.raw`, read directly through rawbridge-thermo.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThermoSettings {
+    /// Return the instrument's centroid peak list for profile scans (the centroids the
+    /// instrument stores beside the profile). Default `true`: sage-plus reads with
+    /// `include_profile = false`; this is also what msconvert's `peakPicking vendor` gives for
+    /// FT scans. `false` returns profile scans as msconvert writes them without peak picking:
+    /// the stored bins plus the zero-intensity bins RawFileReader adds around each chunk.
+    pub centroid: bool,
+    /// Decode the peaks of MS1 scans. Default `true`. sage-plus sets this from
+    /// `requires_ms1`: a search that reads only MS2 skips MS1 peak decoding but keeps the MS1
+    /// scans (metadata only, [`crate::Spectrum::metadata_only`]) so the run is still dated.
+    pub decode_ms1: bool,
+    /// Keep SIM scans as spectra. Default `true`: sage-plus-raw returns every scan. `false`
+    /// leaves them out as msconvert does (it reports SIM scans as chromatograms); the read report
+    /// counts them under `excluded`.
+    pub include_sim: bool,
+    /// Where precursors come from. Default `reader`: the reader's one precursor per scan, as
+    /// sage-plus-raw returns it. `msconvert` (cargo feature `thermo-msconvert`) takes them from
+    /// msconvert-rs's Thermo adapter, which applies pwiz's rules: one precursor per MSX/SPS
+    /// window, a monoisotopic m/z outside the isolation window reset to the isolation m/z,
+    /// precursor intensity from the survey scan, and the precursor scan found by search.
+    pub precursors: ThermoPrecursors,
+}
+
+/// Source of Thermo precursors; see [`ThermoSettings::precursors`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThermoPrecursors {
+    /// rawbridge-thermo's precursor (sage-plus-raw's).
+    #[default]
+    Reader,
+    /// msconvert-rs's Thermo adapter (pwiz's precursor rules).
+    Msconvert,
+}
+
+impl Default for ThermoSettings {
+    fn default() -> Self {
+        ThermoSettings {
+            centroid: true,
+            decode_ms1: true,
+            include_sim: true,
+            precursors: ThermoPrecursors::Reader,
+        }
+    }
+}
+
+/// Bruker `.d`. The frame-level timsTOF API ([`crate::Run::tdf`], [`crate::bruker`]) returns
+/// frames as stored and is not affected by these settings; sage-plus keeps its own
+/// `BrukerProcessingConfig` (MS2 merging per precursor, diaPASEF window splitting, MS1
+/// centroiding, 1/K0 scale, dnoise) on top of the frames. These settings shape only the
+/// spectra view, which comes from msconvert-rs's Bruker adapters.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BrukerSettings {
+    /// One spectrum per frame (MS1) or per PASEF precursor (MS2) with a per-peak 1/K0 array,
+    /// instead of one spectrum per TIMS scan. Default `true` (msconvert's
+    /// `--combineIonMobilitySpectra`); per-scan output is tens of millions of spectra on a real
+    /// run.
+    pub combine_ion_mobility_spectra: bool,
+    /// diaPASEF: pass each whole frame instead of one spectrum per isolation window. Default
+    /// `false` (msconvert's default).
+    pub pass_entire_dia_pasef_frame: bool,
+}
+
+impl Default for BrukerSettings {
+    fn default() -> Self {
+        BrukerSettings {
+            combine_ion_mobility_spectra: true,
+            pass_entire_dia_pasef_frame: false,
+        }
+    }
+}
+
+/// Waters `.raw`. Defaults are msconvert's.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WatersSettings {
+    /// One spectrum per scan with a per-peak drift time array, instead of one per drift bin.
+    /// Default `false` (msconvert's default).
+    pub combine_ion_mobility_spectra: bool,
+    /// Leave out the lock-mass (calibration) function. Default `false`.
+    pub ignore_calibration_scans: bool,
+}
+
+/// SCIEX `.wiff`. Defaults are msconvert's.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SciexSettings {
+    /// Report SIM scans as spectra instead of chromatograms. Default `false`.
+    pub sim_as_spectra: bool,
+    /// Report SRM/MRM transitions as spectra instead of chromatograms. Default `false`.
+    pub srm_as_spectra: bool,
+    /// Drop zero-intensity points. Default `false`.
+    pub ignore_zero_intensity_points: bool,
+}
+
+/// Agilent `.d`. Defaults are msconvert's.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AgilentSettings {
+    /// Report SIM scans as spectra. Default `false`.
+    pub sim_as_spectra: bool,
+    /// Report SRM/MRM transitions as spectra. Default `false`.
+    pub srm_as_spectra: bool,
+    /// Drift-tube IMS: one spectrum per frame with a per-peak drift time array. Default `false`.
+    pub combine_ion_mobility_spectra: bool,
+}
+
+/// Shimadzu `.lcd`. Defaults are msconvert's.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ShimadzuSettings {
+    /// Report SRM/MRM transitions as spectra. Default `false`.
+    pub srm_as_spectra: bool,
+}
+
+#[cfg(feature = "msc")]
+impl Settings {
+    /// The msconvert `ReaderConfig` these settings mean for `format`.
+    #[doc(hidden)]
+    pub fn reader_config(&self, format: crate::Format) -> msc_io::ReaderConfig {
+        use crate::Format;
+        let mut c = msc_io::ReaderConfig::default();
+        match format {
+            Format::BrukerTdf | Format::BrukerTsf | Format::BrukerBaf => {
+                c.combine_ion_mobility_spectra = self.bruker.combine_ion_mobility_spectra;
+                c.pass_entire_dia_pasef_frame = self.bruker.pass_entire_dia_pasef_frame;
+            }
+            Format::Waters => {
+                c.combine_ion_mobility_spectra = self.waters.combine_ion_mobility_spectra;
+                c.ignore_calibration_scans = self.waters.ignore_calibration_scans;
+            }
+            Format::SciexWiff | Format::SciexWiff2 => {
+                c.sim_as_spectra = self.sciex.sim_as_spectra;
+                c.srm_as_spectra = self.sciex.srm_as_spectra;
+                c.ignore_zero_intensity_points = self.sciex.ignore_zero_intensity_points;
+            }
+            Format::Agilent => {
+                c.sim_as_spectra = self.agilent.sim_as_spectra;
+                c.srm_as_spectra = self.agilent.srm_as_spectra;
+                c.combine_ion_mobility_spectra = self.agilent.combine_ion_mobility_spectra;
+            }
+            Format::Shimadzu => c.srm_as_spectra = self.shimadzu.srm_as_spectra,
+            Format::Thermo | Format::MzML | Format::MzMLb | Format::Mgf => {}
+        }
+        c
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_config_keeps_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"thermo": {"decode_ms1": false}}"#).unwrap();
+        assert!(s.thermo.centroid);
+        assert!(!s.thermo.decode_ms1);
+        assert!(s.bruker.combine_ion_mobility_spectra);
+        assert!(serde_json::from_str::<Settings>(r#"{"thermo": {"nope": 1}}"#).is_err());
+    }
+}

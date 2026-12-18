@@ -1,0 +1,16 @@
+# Standalone check, outside the workspace: rawbridge against the readers sage-plus pins today
+# (sage-plus-raw 0.3.0 and sage-plus-tdf 0.3.0 from crates.io), so the switch can be trusted.
+# Run: cargo run --release --manifest-path crates/rawbridge/compare-sage-plus/Cargo.toml -- FILES...
+[package]
+name = "rawbridge-compare-sage-plus"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[workspace]
+
+[dependencies]
+rawbridge = { path = "..", default-features = false, features = ["thermo", "bruker-frames"] }
+sage-plus-raw = "=0.3.0"
+sage-plus-tdf = "=0.3.0"
