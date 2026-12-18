@@ -1,0 +1,31 @@
+{
+  "revision": "699dd48953f81e4b14a02e5ae018a3f13c3b3b54",
+  "files": {
+    "BSA-FT-ETD.raw": "d63a86285709d16115b7cc13453652b72589d6d428adc912df9b0ba6063190b3",
+    "BSA-FT-ETD.mzML": "031805a5e837f407b84162b1576202e01d7855d6375a677a294ae90ea15f829f",
+    "BSA-FT-HCD.raw": "45dbaea253856f3fe02c71ebf4abc747874f3fe6e3214ef0521809062164e381",
+    "BSA-FT-HCD.mzML": "501d3d725d0ef4cfa9017c62d9c9dbf63c99edf7a305a3ae4b07e97d010b47dc",
+    "FT-HCD-MSX.raw": "b3d97b3856dd1e8dd6846d21c58b1b1824c309480908fe4c2dfabe152bd6dd7b",
+    "IsolationMzOffset-ReportedMassOffset.raw": "e211d5c55995b5c3538798dc59d81454d00536561d8be66626c35f69414d80cb",
+    "IT-HCD-SPS.raw": "c18f8d01e3400702c551b7258d2bc15e2fb78452ac98108709b0956c41d4c465",
+    "source_cid_test_3scans.raw": "540856ef9a02b533b499519abb0b3fa7d60a0c75d0c8c5f2c39452ef6d41d19c",
+    "BSA-FT-ETD-centroid.mzML": "a02ed3371f59a27f073c2b7fb5d8e2a28fc39d01e549ae408d654a6d9289793e",
+    "BSA-FT-HCD-centroid.mzML": "b9d01506e6f2a78285e069232e2c72d51b9a9acf1d2641e04fb0c65dbed2ce89",
+    "FT-HCD-MSX.mzML": "c79d0ebaf919d1c4388857ae482bed516c72438b7e53467ef09d32ee48c4fff4",
+    "FT-HCD-MSX-centroid.mzML": "dfd96749ecab47db807a01f1a718603dbf0b512f5dbc28414d57487df5d3576a",
+    "IsolationMzOffset-ReportedMassOffset.mzML": "d80195c22731e1c157756d1f55f233c61580b7566d34cc97825a69cc40cf3cb7",
+    "IsolationMzOffset-ReportedMassOffset-centroid.mzML": "cb95d6779d6226452217fbf8fe755d3d8b899c1d996f02805334e3690ab6a606",
+    "IT-HCD-SPS.mzML": "aac22b4b8351d94a8a4e47d59416e8304b578d64a8f5fcec6edec3c444594d49",
+    "IT-HCD-SPS-centroid.mzML": "1385757d35652421663837ea58f1f86f03081d12583a86c0e09f4ad01af39371"
+  },
+  "archives": {
+    "Reader_Thermo_Test.data.tar.bz2": {
+      "sha256": "167e84a90d6e68009b1c35ce23f542678810241a9e76f7240da9b19de0394836",
+      "members": {
+        "Reader_Thermo_Test.data/090701-LTQVelos-unittest-01.raw": "d457de3466d06bc91d39396afc6589ac87e3be1f909eea2c537b639e8675d2d6",
+        "Reader_Thermo_Test.data/090701-LTQVelos-unittest-01.mzML": "9fba04fd30f031dc21eeda52fe7a3865dd4d3705e419212e42af679dcd950f8e",
+        "Reader_Thermo_Test.data/090701-LTQVelos-unittest-01-centroid.mzML": "561ae24864923e1ed250fe375985d1738d2385c68562874f407fedfef3d946d8"
+      }
+    }
+  }
+}
