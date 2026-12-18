@@ -45,6 +45,19 @@ Writers: mzML (indexed or `--noindex`), mzXML, MGF, MS1/CMS1, MS2/CMS2, pwiz tex
 These go beyond pwiz msconvert 3.0.26121. Defaults and every pwiz flag are unchanged; an extra
 is only active when asked for by name.
 
+### `--threads N`: parallel reading
+
+Worker threads that read, decode and filter spectra ahead of the writer, which
+consumes them strictly in index order, so the output is byte-identical for every `N`
+(pwiz `SpectrumWorkerThreads`, with at most `4 * N` spectra buffered). Default: `$AJS_CPU` if
+set, else the available cores. `--threads 1` or `--singleThreaded` runs on one thread. Runs
+whose filters need neighbouring spectra or shared state (`precursorRecalculation`,
+`mzRefiner`, `lockmassRefiner`, `precursorRefine`, `sortByScanTime`, `scanSumming`,
+`demultiplex`, `turbocharger`, `diaUmpire`) stay on one thread. The option is removed before
+pwiz's option parsing, so it is not recorded in the output's command-line parameters.
+
+### `--mzPeak`: mzPeak output (experimental)
+
 | Extra | What it does | Status |
 | --- | --- | --- |
 | `--mzPeak` | Writes [mzPeak](https://github.com/HUPO-PSI/mzPeak-specification), the HUPO-PSI columnar format (Parquet tables in a ZIP), extension `.mzpeak`. `rawbridge convert x.mzpeak` reads it back. | **Experimental**, mzPeak specification 0.9 Draft 6 (commit `c376de7`) |
@@ -59,35 +72,6 @@ mzML are in [docs/differences/mzpeak.md](docs/differences/mzpeak.md).
 # Thermo RAW to mzPeak (experimental)
 rawbridge convert sample.raw --mzPeak -o out
 ```
-
-- `--threads N`: worker threads that read, decode and filter spectra ahead of the writer, which
-  consumes them strictly in index order, so the output is byte-identical for every `N`
-  (pwiz `SpectrumWorkerThreads`, with at most `4 * N` spectra buffered). Default: `$AJS_CPU` if
-  set, else the available cores. `--threads 1` or `--singleThreaded` runs on one thread. Runs
-  whose filters need neighbouring spectra or shared state (`precursorRecalculation`,
-  `mzRefiner`, `lockmassRefiner`, `precursorRefine`, `sortByScanTime`, `scanSumming`,
-  `demultiplex`, `turbocharger`, `diaUmpire`) stay on one thread. The option is removed before
-  pwiz's option parsing, so it is not recorded in the output's command-line parameters.
-
-## Supported inputs
-
-| Input | Reader |
-| --- | --- |
-| mzML, mzXML, MGF, MS1/MS2, mz5, mzMLb (and gzip) | project readers |
-| mzPeak (extra, experimental: point layout without transforms) | `crates/mzpeak` |
-| Thermo RAW | sage-plus-raw 0.2.0 |
-| Bruker TDF/TSF (timsTOF) | sage-plus-tdf 0.3.0 |
-| Bruker BAF | openreadout-bruker-tims 0.4.0 |
-| Agilent MassHunter `.d` | openreadout-agilent-ms 0.4.0 |
-| Waters MassLynx `.raw` | openreadout-waters 0.4.0 |
-| SCIEX `.wiff` | openreadout-sciex 0.4.0 |
-| Shimadzu `.lcd` | cfb 0.16.0 |
-
-Each vendor reader covers the acquisition modes verified against the oracle and fails with an error naming the mode otherwise. The per-reader lists are in [docs/DIFFERENCES.md](docs/DIFFERENCES.md#known-unsupported-fails-closed).
-
-## Extras (not in pwiz)
-
-These options exist only in this build. Without them, msconvert behaves exactly as pwiz does.
 
 ### `--report <PATH>`: JSON run report
 
@@ -109,6 +93,22 @@ With `--merge` the file entries record how reading each input went, and the merg
 
 The statistics come from the spectra the writer pulls (a pass-through spectrum list installed after the filters), so the data is read once. The MGF and MS2 writers read MS1 spectra and skip them, so those spectra are counted although the output file does not contain them. The report flags are removed from the command line before pwiz's parser sees it, so the output files, including the MS:1001885 command line in mzML, the console text and the exit code are the same as for the command without them; `crates/app/tests/report.rs` checks this on the mini parity cells. `--report` is not a pwiz option (pwiz 3.0.26121 has no option starting with `report`, so boost's prefix matching cannot take it either).
 
+## Supported inputs
+
+| Input | Reader |
+| --- | --- |
+| mzML, mzXML, MGF, MS1/MS2, mz5, mzMLb (and gzip) | project readers |
+| mzPeak (extra, experimental: point layout without transforms) | `crates/mzpeak` |
+| Thermo RAW | sage-plus-raw 0.3.0 |
+| Bruker TDF/TSF (timsTOF) | sage-plus-tdf 0.3.0 |
+| Bruker BAF | openreadout-bruker-tims 0.4.0 |
+| Agilent MassHunter `.d` | openreadout-agilent-ms 0.4.0 |
+| Waters MassLynx `.raw` | openreadout-waters 0.4.0 |
+| SCIEX `.wiff` | openreadout-sciex 0.4.0 |
+| Shimadzu `.lcd` | cfb 0.16.0 |
+
+Each vendor reader covers the acquisition modes verified against the oracle and fails with an error naming the mode otherwise. The per-reader lists are in [docs/DIFFERENCES.md](docs/DIFFERENCES.md#known-unsupported-fails-closed).
+
 ## Tests and parity
 
 ```sh
@@ -119,6 +119,10 @@ cargo test --locked -p rawbridge-cli --test mini_parity
 The mini parity test converts small pwiz inputs and compares them with cached oracle output. The full matrix runs through `parity/parity` against the pwiz docker image; see [parity/README.md](parity/README.md). Fuzz targets for the filter parser and the open-format readers are in `fuzz/` (`cargo fuzz run filters`, `cargo fuzz run open_formats`).
 
 Project layout and work units: [docs/CLONE-PLAN.md](docs/CLONE-PLAN.md) and [docs/clone/WORKBOARD.md](docs/clone/WORKBOARD.md). The earlier `msconvert-rs` prototype CLI was retired on 2026-12-16; see [docs/clone/RETIREMENT.md](docs/clone/RETIREMENT.md) for what it did and which of its features may return.
+
+## Trademarks
+
+Thermo Fisher Scientific, Bruker, SCIEX, Agilent, Waters, Shimadzu and the names of their instruments and file formats are trademarks of their owners. They are used here only to say which files this software reads. msconvert-rs is not affiliated with or endorsed by any of these companies, or by the ProteoWizard project.
 
 ## Licensing
 
