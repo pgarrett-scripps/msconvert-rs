@@ -559,6 +559,17 @@ fn read_block(path: &Path, offset: i64, len: i64) -> msc_model::Result<Vec<u8>> 
     };
     let mut f = std::fs::File::open(path)
         .map_err(|e| runtime(format!("[Reader_Agilent] {}: {e}", path.display())))?;
+    // `ByteCount` comes from the file: check it against what the file holds before allocating
+    let size = f
+        .metadata()
+        .map_err(|e| runtime(format!("[Reader_Agilent] {}: {e}", path.display())))?
+        .len();
+    if off.checked_add(n as u64).is_none_or(|end| end > size) {
+        return Err(runtime(format!(
+            "[Reader_Agilent] {}: block of {n} bytes at offset {off} runs past the end of the file ({size} bytes)",
+            path.display()
+        )));
+    }
     f.seek(SeekFrom::Start(off))
         .map_err(|e| runtime(format!("[Reader_Agilent] {}: {e}", path.display())))?;
     let mut buf = vec![0u8; n];
@@ -645,6 +656,12 @@ fn classify(
     }
     // data-dependent Q-TOF MS/MS scans name their survey scan and the precursor charge (pwiz writes
     // the precursor spectrumRef and charge state; 3T3-L1_LD.d); elsewhere these fields are unverified
+    // survey scans name themselves (3T3-L1_LD.d); an MS/MS scan doing so has no precursor scan
+    if scan_type == MSScanType::ProductIon && r.parent_scan_id == Some(id) {
+        return Err(unsupported(format!(
+            "scan {id}: its survey scan (DDScanID) is the scan itself"
+        )));
+    }
     let dd_ok = device_type == DeviceType::QuadrupoleTimeOfFlight
         && scan_type == MSScanType::ProductIon
         && r.parent_scan_id.is_some_and(|p| p > 0 && p != id)
@@ -1100,6 +1117,66 @@ fn dad_spectra(acq: &Path) -> Result<Option<DadSpectra>> {
 
 #[cfg(test)]
 mod tests {
+    use rawbridge_agilent::layout::{ScanRecord, SpectrumBlock};
+
+    /// A Q-TOF product-ion scan naming itself as its survey scan has no precursor scan to
+    /// reference: refused whatever the charge (a charge of 0 used to let it through).
+    #[test]
+    fn self_referencing_precursor_is_refused() {
+        for charge in [0, 2] {
+            let r = ScanRecord {
+                scan_id: 7,
+                ms_level: 2,
+                scan_type: 512,
+                ion_polarity: Some(0),
+                ion_mode: Some(64),
+                mz_of_interest: Some(500.0),
+                charge_state: Some(charge),
+                parent_scan_id: Some(7),
+                blocks: vec![
+                    SpectrumBlock {
+                        format_id: rawbridge_agilent::layout::FORMAT_PROFILE,
+                        point_count: 10,
+                        ..SpectrumBlock::default()
+                    },
+                    SpectrumBlock {
+                        format_id: rawbridge_agilent::layout::FORMAT_PEAK,
+                        point_count: 5,
+                        ..SpectrumBlock::default()
+                    },
+                ],
+                ..ScanRecord::default()
+            };
+            let err = super::classify(
+                &r,
+                crate::detail::DeviceType::QuadrupoleTimeOfFlight,
+                true,
+                true,
+                &mut Vec::new(),
+            )
+            .err()
+            .unwrap_or_else(|| panic!("charge {charge}: accepted"));
+            assert!(err.to_string().contains("itself"), "charge {charge}: {err}");
+        }
+    }
+
+    /// A block length beyond the end of the file is an error before anything is allocated
+    /// (an untrusted `ByteCount` of i64::MAX used to abort the process).
+    #[test]
+    fn block_longer_than_the_file_is_an_error() {
+        let dir = std::env::temp_dir().join(format!("agilent-block-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("MSProfile.bin");
+        std::fs::write(&path, [0u8; 16]).unwrap();
+        for (offset, len) in [(0, i64::MAX), (8, 9)] {
+            assert!(
+                super::read_block(&path, offset, len).is_err(),
+                "offset {offset} len {len}"
+            );
+        }
+        assert_eq!(super::read_block(&path, 8, 8).unwrap().len(), 8);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use super::*;
 
     #[test]

@@ -1234,3 +1234,34 @@ fn mass_analyzer_terms_are_psi_ms() {
     );
     assert!(M::RadialEjectionLinearIonTrap.is_ion_trap() && !M::Orbitrap.is_ion_trap());
 }
+
+/// Diode-array (DAD) spectra are not mass spectra: they report no mass analyzer, although pwiz
+/// gives them the run's (TOF) instrument configuration. The MS scans of the same file are TOF.
+#[cfg(feature = "agilent")]
+#[test]
+fn dad_spectra_have_no_mass_analyzer() {
+    let Some(path) = fixture(
+        "Agilent",
+        "TOFsulfasMS4GHzDualMode+DADSpectra+UVSignal272-NoProfile.d",
+    ) else {
+        return;
+    };
+    let run = rawbridge::open(&path).unwrap();
+    let (mut dad, mut ms) = (0, 0);
+    for s in run.spectra() {
+        let s = s.unwrap();
+        if s.native_id.contains("row=") {
+            dad += 1;
+            assert_eq!(s.mass_analyzer, None, "{}", s.native_id);
+        } else {
+            ms += 1;
+            assert_eq!(
+                s.mass_analyzer,
+                Some(rawbridge::MassAnalyzer::Tof),
+                "{}",
+                s.native_id
+            );
+        }
+    }
+    assert_eq!((ms, dad), (212, 520));
+}

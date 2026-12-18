@@ -10,9 +10,9 @@ use crate::spectrum::{
 };
 use crate::{Backend, Error, Format, Result};
 use msc_model::{
-    CVID, CVParam, MS_FAIMS_compensation_voltage, MS_base_peak_intensity, MS_base_peak_m_z,
-    MS_beam_type_collision_induced_dissociation, MS_centroid_spectrum, MS_charge_state,
-    MS_collision_energy, MS_collision_induced_dissociation,
+    CVID, CVParam, MS_EMR_spectrum, MS_FAIMS_compensation_voltage, MS_base_peak_intensity,
+    MS_base_peak_m_z, MS_beam_type_collision_induced_dissociation, MS_centroid_spectrum,
+    MS_charge_state, MS_collision_energy, MS_collision_induced_dissociation,
     MS_deconvoluted_inverse_reduced_ion_mobility_array,
     MS_deconvoluted_ion_mobility_drift_time_array, MS_dissociation_method,
     MS_electron_transfer_dissociation, MS_filter_string, MS_intensity_array,
@@ -432,7 +432,15 @@ pub(crate) fn convert(s: &msc_model::Spectrum) -> Spectrum {
         base_peak_intensity: f64_of(p, MS_base_peak_intensity),
         scan_window,
         filter_string,
-        mass_analyzer: scan.and_then(mass_analyzer),
+        // a diode-array (EMR) spectrum shares the MS run's configuration in pwiz but no mass
+        // analyzer recorded it
+        mass_analyzer: if p.cv_param_child_ref(MS_EMR_spectrum).is_some()
+            || p.has_cv_param(MS_EMR_spectrum)
+        {
+            None
+        } else {
+            scan.and_then(mass_analyzer)
+        },
         precursors,
         metadata_only: false,
     }
