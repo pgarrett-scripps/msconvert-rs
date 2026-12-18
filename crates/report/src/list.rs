@@ -5,6 +5,7 @@ use msc_model::{
     DataProcessingPtr, DetailLevel, IndexList, Result, Spectrum, SpectrumIdentity, SpectrumList,
     SpectrumListIonMobility, SpectrumListPtr, SpectrumListWrapper, SpectrumPtr,
 };
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const UNSEEN: u8 = 0;
@@ -15,12 +16,15 @@ const BINARY: u8 = 2;
 /// asks for it) and the running statistics.
 #[derive(Debug, Default)]
 pub struct Collector {
+    /// Per-index state, read without the lock so repeated fetches cost one atomic load.
+    seen: Vec<AtomicU8>,
     inner: Mutex<CollectorState>,
 }
 
 #[derive(Debug, Default)]
 struct CollectorState {
-    seen: Vec<u8>,
+    /// States of indexes past the size given at construction.
+    extra: Vec<u8>,
     stats: RunStats,
 }
 
@@ -28,35 +32,42 @@ impl Collector {
     /// A collector for a list of `size` spectra.
     pub fn new(size: usize) -> Arc<Self> {
         Arc::new(Collector {
-            inner: Mutex::new(CollectorState {
-                seen: vec![UNSEEN; size],
-                stats: RunStats::default(),
-            }),
+            seen: (0..size).map(|_| AtomicU8::new(UNSEEN)).collect(),
+            inner: Mutex::new(CollectorState::default()),
         })
     }
 
     /// Records spectrum `index` (fetched with or without binary data).
     pub fn observe(&self, index: usize, spectrum: &Spectrum, with_binary: bool) {
-        // cheap check first, so repeated fetches skip the summary
+        let skip = |state: u8| state == BINARY || (state == METADATA && !with_binary);
+        if let Some(a) = self.seen.get(index)
+            && skip(a.load(Ordering::Relaxed))
         {
-            let st = self.lock();
-            let state = st.seen.get(index).copied().unwrap_or(UNSEEN);
-            if state == BINARY || (state == METADATA && !with_binary) {
-                return;
-            }
+            return;
         }
         let summary = SpectrumSummary::of(spectrum, with_binary);
-        let mut st = self.lock();
-        if index >= st.seen.len() {
-            st.seen.resize(index + 1, UNSEEN);
-        }
         let new_state = if with_binary { BINARY } else { METADATA };
-        match st.seen[index] {
+        let mut st = self.lock();
+        // the state is re-read under the lock, so concurrent fetches count once
+        let old = match self.seen.get(index) {
+            Some(a) => a.load(Ordering::Relaxed),
+            None => {
+                let k = index - self.seen.len();
+                if k >= st.extra.len() {
+                    st.extra.resize(k + 1, UNSEEN);
+                }
+                st.extra[k]
+            }
+        };
+        match old {
             UNSEEN => st.stats.add_spectrum(&summary),
             METADATA if with_binary => st.stats.add_binary_later(&summary),
             _ => return,
         }
-        st.seen[index] = new_state;
+        match self.seen.get(index) {
+            Some(a) => a.store(new_state, Ordering::Relaxed),
+            None => st.extra[index - self.seen.len()] = new_state,
+        }
     }
 
     /// The statistics so far.

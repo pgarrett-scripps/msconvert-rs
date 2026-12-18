@@ -38,12 +38,12 @@ impl Range {
     }
 
     fn add_slice(&mut self, data: &[f64]) {
+        // plain comparisons (NaN compares false and is skipped) vectorise
         let mut lo = f64::INFINITY;
         let mut hi = f64::NEG_INFINITY;
         for &v in data {
-            // min/max skip NaN
-            lo = lo.min(v);
-            hi = hi.max(v);
+            lo = if v < lo { v } else { lo };
+            hi = if v > hi { v } else { hi };
         }
         if lo <= hi {
             self.add(lo);
@@ -101,7 +101,13 @@ impl SpectrumSummary {
             if let Some(mz) = s.get_mz_array() {
                 out.mz.add_slice(&mz.data);
             }
-            for a in &s.binary_data_array_ptrs {
+            // m/z and intensity only: no ion mobility array to look for
+            let arrays: &[_] = if s.binary_data_array_ptrs.len() > 2 {
+                &s.binary_data_array_ptrs
+            } else {
+                &[]
+            };
+            for a in arrays {
                 if let Some(p) = a
                     .params
                     .cv_params
