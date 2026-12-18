@@ -1,4 +1,6 @@
-use rawbridge_bruker_tdf::{DecodeBuffers, ErrorKind, Limits, LineSpectrum, ProfileSpectrum, TsfReader};
+use rawbridge_bruker_tdf::{
+    DecodeBuffers, ErrorKind, Limits, LineSpectrum, ProfileSpectrum, TsfReader,
+};
 use std::path::{Path, PathBuf};
 
 fn fixture() -> PathBuf {

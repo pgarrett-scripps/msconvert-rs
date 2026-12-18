@@ -12,15 +12,15 @@
 
 use crate::detail::InstrumentModel;
 use msc_io::{Error, Result};
+use rawbridge_core::bytes::{le_u16, le_u32};
+use rawbridge_core::cfb::Cfb;
+use rawbridge_core::reader::Dataset;
 use rawbridge_sciex::SciexDataset;
 use rawbridge_sciex::layout::{
     IndexRecord, MassRange, SAMPLE_BLOCK_HEADER, SAMPLE_BLOCK_MAGIC, SCAN_FILE_HEADER,
     SCAN_TYPE_MRM, STREAM_PREAMBLE, expand_zero_runs, index_trailing, parse_device_channels,
     parse_device_data, parse_experiment_header, parse_index, sample_strings, utf16_runs,
 };
-use rawbridge_core::bytes::{le_u16, le_u32};
-use rawbridge_core::cfb::Cfb;
-use rawbridge_core::reader::Dataset;
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};

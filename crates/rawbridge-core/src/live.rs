@@ -264,10 +264,7 @@ pub fn apply_to_check(report: &mut CheckReport, acq: &Acquisition) {
 
 /// For formats that cannot be read while growing: when opening failed as corrupt and the file
 /// changed within the live window, say so in the error (the exit code stays 4).
-pub fn annotate_error(
-    path: &Path,
-    err: crate::Error,
-) -> crate::Error {
+pub fn annotate_error(path: &Path, err: crate::Error) -> crate::Error {
     let crate::Error::Corrupt {
         format,
         detail,

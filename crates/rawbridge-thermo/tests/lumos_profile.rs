@@ -9,8 +9,8 @@ fn public_lumos_ms1_profile_calibration_matches_scan_trailers() {
     let path = std::env::var("OPENTFRAW_LUMOS_PROFILE_RAW").expect("set public fixture path");
     // The conversion parameters compared here are trailer fields decoding
     // does not read, so this asks for the records.
-    let raw =
-        RawFileReader::open_path_with(&path, rawbridge_thermo::OpenOptions::with_records()).unwrap();
+    let raw = RawFileReader::open_path_with(&path, rawbridge_thermo::OpenOptions::with_records())
+        .unwrap();
     assert_eq!(raw.num_scans, 152328);
     let mut source = BufReader::new(File::open(&path).unwrap());
     let mut primary_count = 0;

@@ -7,8 +7,8 @@ fn local_metadata_regressions() {
     let large = std::env::var("THERMO_LARGE_RAW").unwrap();
     // `faims_voltage_on` below is read off the trailer record, so this asks
     // for the records.
-    let raw =
-        RawFileReader::open_path_with(&large, rawbridge_thermo::OpenOptions::with_records()).unwrap();
+    let raw = RawFileReader::open_path_with(&large, rawbridge_thermo::OpenOptions::with_records())
+        .unwrap();
     assert_eq!(raw.num_scans, 5445);
     let mut source = std::fs::File::open(&large).unwrap();
     let mut scans = 0;
@@ -17,7 +17,10 @@ fn local_metadata_regressions() {
         let spectrum = spectrum.unwrap();
         scans += 1;
         peaks += spectrum.mz.len();
-        assert_eq!(spectrum.scan_mode, Some(rawbridge_thermo::ScanMode::Centroid));
+        assert_eq!(
+            spectrum.scan_mode,
+            Some(rawbridge_thermo::ScanMode::Centroid)
+        );
         assert_eq!(spectrum.faims_cv, None);
         assert_eq!(
             raw.scan_params(spectrum.scan_number)

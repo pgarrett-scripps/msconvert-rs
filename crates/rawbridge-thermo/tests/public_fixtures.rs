@@ -62,12 +62,16 @@ fn strict_paths_propagate_decode_errors_and_label_centroids() {
         false
     )
     .is_err());
-    assert!(
-        rawbridge_thermo::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 1, false)
-            .is_err()
-    );
+    assert!(rawbridge_thermo::try_extract_spectrum(
+        &raw,
+        &mut File::open(&path).unwrap(),
+        1,
+        false
+    )
+    .is_err());
     let results: Vec<_> =
-        rawbridge_thermo::try_iter_spectra(&raw, &mut Cursor::new(Vec::<u8>::new()), false).collect();
+        rawbridge_thermo::try_iter_spectra(&raw, &mut Cursor::new(Vec::<u8>::new()), false)
+            .collect();
     assert_eq!(results.len(), raw.num_scans as usize);
     assert!(results.iter().all(Result::is_err));
 }
@@ -108,10 +112,13 @@ fn profile_requires_calibration_and_strict_metadata_requires_an_event() {
             .is_err()
     );
     raw.scan_events.clear();
-    assert!(
-        rawbridge_thermo::try_extract_spectrum(&raw, &mut File::open(&path).unwrap(), 0, false)
-            .is_err()
-    );
+    assert!(rawbridge_thermo::try_extract_spectrum(
+        &raw,
+        &mut File::open(&path).unwrap(),
+        0,
+        false
+    )
+    .is_err());
 }
 
 #[test]
@@ -306,9 +313,9 @@ fn faims_requires_explicit_enablement_and_preserves_active_zero() {
         // Decoding reads the compact trailer row, taken out of the record
         // while the file was opened, so an edited record reaches it the way
         // the open loop puts it there.
-        raw.scan_trailers[0] = rawbridge_thermo::ScanTrailer::from_params(&rawbridge_thermo::ScanParams(
-            &raw.scan_parameters[0],
-        ));
+        raw.scan_trailers[0] = rawbridge_thermo::ScanTrailer::from_params(
+            &rawbridge_thermo::ScanParams(&raw.scan_parameters[0]),
+        );
         assert_eq!(
             rawbridge_thermo::scan_metadata(&raw, 0).unwrap().faims_cv,
             expected
@@ -444,7 +451,8 @@ fn one_handle_decodes_what_two_handles_do() {
         let raw = RawFileReader::open_path(&path).unwrap();
         for include_profile in [false, true] {
             let mut two_handles = File::open(&path).unwrap();
-            let expected = rawbridge_thermo::try_iter_spectra(&raw, &mut two_handles, include_profile);
+            let expected =
+                rawbridge_thermo::try_iter_spectra(&raw, &mut two_handles, include_profile);
             let found = rawbridge_thermo::iter_spectra_from_path(&path, include_profile).unwrap();
             assert_eq!(found.len(), raw.num_scans as usize, "{name}");
             let mut scans = 0;
@@ -601,8 +609,9 @@ fn dropping_the_per_scan_records_decodes_the_same_spectra() {
         "source_cid_test_3scans.raw",
     ] {
         let path = fixture(name);
-        let kept = RawFileReader::open_path_with(&path, rawbridge_thermo::OpenOptions::with_records())
-            .unwrap();
+        let kept =
+            RawFileReader::open_path_with(&path, rawbridge_thermo::OpenOptions::with_records())
+                .unwrap();
         // The plain open is the dropped one: that is the default.
         let dropped = RawFileReader::open_path(&path).unwrap();
         assert!(!kept.scan_parameters.is_empty(), "{name}");

@@ -6,9 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use rawbridge_core::bytes::{
-    latin1, le_f32, le_i16, le_i32, le_u16, le_u32, le_u64, until_nul,
-};
+use rawbridge_core::bytes::{latin1, le_f32, le_i16, le_i32, le_u16, le_u32, le_u64, until_nul};
 use rawbridge_core::time::month_from_abbrev;
 
 /// Bytes per `_FUNCnnn.IDX` record in acquisitions that store 32-bit DAT offsets.

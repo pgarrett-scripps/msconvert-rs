@@ -22,9 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{FileInfo, ImageInfo};
-use crate::parallel::{
-    IN_FLIGHT_BYTES, PlaneRequest, ReadContext, read_in_order,
-};
+use crate::parallel::{IN_FLIGHT_BYTES, PlaneRequest, ReadContext, read_in_order};
 use crate::reader::{Dataset, PlaneIndex};
 use crate::region::Region;
 use crate::select::Selection;
@@ -371,9 +369,7 @@ pub const SIGNIFICANT_BITS_KEYS: [&str; 3] = [
 /// The saturation level of an image's samples when the file records a bit depth below the
 /// pixel type's (14-bit data in uint16): `(2^bits − 1, "images[].extra.<field>")`. `None`
 /// for float and signed types, and when no depth, or the full type width, is recorded.
-pub fn recorded_saturation(
-    im: &crate::model::ImageInfo,
-) -> Option<(f64, &'static str)> {
+pub fn recorded_saturation(im: &crate::model::ImageInfo) -> Option<(f64, &'static str)> {
     let width = match im.pixel_type {
         PixelType::Uint8 => 8,
         PixelType::Uint16 => 16,
@@ -1025,8 +1021,7 @@ const STRIPS_IN_FLIGHT: u64 = 4;
 fn request_bytes(im: &ImageInfo, r: &PlaneRequest) -> u64 {
     let (w, h) = match r.region {
         Some(g) => (g.width, g.height),
-        None => crate::region::level_size(im, r.level)
-            .unwrap_or((im.size_x, im.size_y)),
+        None => crate::region::level_size(im, r.level).unwrap_or((im.size_x, im.size_y)),
     };
     u64::from(w)
         * u64::from(h)
@@ -1425,8 +1420,7 @@ pub fn compute_stats(
         }
         let (w, h) = match req.region {
             Some(r) => (r.width, r.height),
-            None => crate::region::level_size(im, req.level)
-                .unwrap_or((im.size_x, im.size_y)),
+            None => crate::region::level_size(im, req.level).unwrap_or((im.size_x, im.size_y)),
         };
         plane_bytes = plane_bytes.max(
             u64::from(w)

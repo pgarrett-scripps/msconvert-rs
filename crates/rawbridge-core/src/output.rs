@@ -91,11 +91,7 @@ where
 }
 
 /// Refuse `output` when it is the data set opened from `input` or one of its member files.
-pub fn refuse_dataset(
-    output: &Path,
-    input: &Path,
-    ds: &dyn crate::Dataset,
-) -> Result<()> {
+pub fn refuse_dataset(output: &Path, input: &Path, ds: &dyn crate::Dataset) -> Result<()> {
     let members = ds.member_files();
     refuse_inputs(
         output,

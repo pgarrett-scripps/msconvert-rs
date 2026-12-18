@@ -1958,8 +1958,7 @@ impl Dataset for SciexDataset {
     ) -> Result<bool> {
         let n = self.sample(run)?.spectra.len();
         for i in first..n {
-            let h =
-                rawbridge_core::ScanHeader::from(self.spectrum_or_header(run, i, false)?);
+            let h = rawbridge_core::ScanHeader::from(self.spectrum_or_header(run, i, false)?);
             if !visit(h) {
                 break;
             }

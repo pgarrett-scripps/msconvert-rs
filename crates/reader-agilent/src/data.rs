@@ -14,12 +14,12 @@
 use crate::detail::*;
 use msc_io::{Error, Result};
 use rawbridge_agilent::AgilentDataset;
-use rawbridge_core::reader::{Dataset, SpectrumView};
 use rawbridge_agilent::dataset::{devices, tag_text};
 use rawbridge_agilent::layout::{
     DadRecord, FORMAT_PEAK, FORMAT_PROFILE, FORMAT_QUAD_PEAK, ScanRecord, SignalDef, dad_values,
     decode_quad_profile, parse_dad_index, scan_file_header, signal_block, signal_directory,
 };
+use rawbridge_core::reader::{Dataset, SpectrumView};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

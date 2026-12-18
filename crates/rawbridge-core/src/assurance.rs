@@ -772,10 +772,7 @@ pub const TRACKED_FIELDS: &[&str] = &[
 
 /// The tracked fields `info` (and its experiment) holds, as `Field` features, with the paths
 /// they were taken from.
-fn tracked_fields(
-    info: &FileInfo,
-    experiment: &crate::experiment::Experiment,
-) -> Observations {
+fn tracked_fields(info: &FileInfo, experiment: &crate::experiment::Experiment) -> Observations {
     let mut o = Observations::default();
     // A value read from a field whose meaning a published specification or the vendor's own
     // documentation gives is read from a validated location; any other needs an oracle.
@@ -819,10 +816,7 @@ fn tracked_fields(
 }
 
 /// Where an experiment value came from (its provenance `from` path, with indices as `[]`).
-fn experiment_source(
-    experiment: &crate::experiment::Experiment,
-    key: &str,
-) -> Option<String> {
+fn experiment_source(experiment: &crate::experiment::Experiment, key: &str) -> Option<String> {
     experiment
         .provenance
         .get(key)
@@ -1215,11 +1209,7 @@ pub fn assess_dataset(ds: &dyn crate::Dataset, info: &FileInfo) -> Assurance {
 }
 
 /// `--strict`: fail with exit 6 when the file's assurance refuses `scope`.
-pub fn gate(
-    ds: &dyn crate::Dataset,
-    info: &FileInfo,
-    scope: Scope,
-) -> Result<()> {
+pub fn gate(ds: &dyn crate::Dataset, info: &FileInfo, scope: Scope) -> Result<()> {
     let a = assess_dataset(ds, info);
     match a.strict_error(&info.format.id, scope) {
         Some(e) => Err(e),

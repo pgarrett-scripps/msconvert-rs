@@ -203,11 +203,7 @@ pub trait Dataset: MaybeSend {
         region: crate::region::Region,
     ) -> Result<Plane> {
         let plane = self.read_plane_level(image, index, level)?;
-        crate::region::crop(
-            plane,
-            region,
-            &format!("image {image} level {level}"),
-        )
+        crate::region::crop(plane, region, &format!("image {image} level {level}"))
     }
     /// Which parts of one plane of level `level` (or of `region` of it) hold stored tiles, as
     /// rectangles in the coordinates of the plane [`Dataset::read_region`] returns (the
@@ -341,10 +337,7 @@ pub trait Dataset: MaybeSend {
     /// file records). Returns `Ok(false)` when the format has no lock-mass reference (nothing
     /// changes); an error when the file names no reference m/z and none is given, or no
     /// reference scan holds the lock peak.
-    fn set_lock_mass(
-        &mut self,
-        reference_mz: Option<f64>,
-    ) -> crate::Result<bool> {
+    fn set_lock_mass(&mut self, reference_mz: Option<f64>) -> crate::Result<bool> {
         let _ = reference_mz;
         Ok(false)
     }
@@ -771,10 +764,7 @@ fn extension_only_context(e: Error, det: &Detection) -> Error {
             offset,
         } => Error::Corrupt {
             format,
-            detail: format!(
-                "{detail} ({})",
-                crate::error::EXTENSION_ONLY
-            ),
+            detail: format!("{detail} ({})", crate::error::EXTENSION_ONLY),
             offset,
         },
         Error::Unsupported {
@@ -783,15 +773,9 @@ fn extension_only_context(e: Error, det: &Detection) -> Error {
             hint,
         } => Error::Unsupported {
             format,
-            feature: format!(
-                "{feature} ({})",
-                crate::error::EXTENSION_ONLY
-            ),
+            feature: format!("{feature} ({})", crate::error::EXTENSION_ONLY),
             hint: Some(match hint {
-                Some(h) => format!(
-                    "{} {h}",
-                    crate::error::EXTENSION_ONLY_HINT
-                ),
+                Some(h) => format!("{} {h}", crate::error::EXTENSION_ONLY_HINT),
                 None => crate::error::EXTENSION_ONLY_HINT.into(),
             }),
         },

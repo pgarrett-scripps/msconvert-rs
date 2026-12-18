@@ -370,8 +370,7 @@ fn find(files: &[(String, u64)], name: &str) -> Option<String> {
 
 /// A sidecar's bytes, or `None` when it is unreadable or larger than [`MAX_SIDECAR`].
 fn read_sidecar(fs: &Fs, p: &Path) -> Option<Vec<u8>> {
-    rawbridge_core::bytes::read_file_capped_in(fs, p, MAX_SIDECAR, WATERS_ID, "sidecar")
-        .ok()
+    rawbridge_core::bytes::read_file_capped_in(fs, p, MAX_SIDECAR, WATERS_ID, "sidecar").ok()
 }
 
 fn read_text(fs: &Fs, p: &Path) -> Option<String> {

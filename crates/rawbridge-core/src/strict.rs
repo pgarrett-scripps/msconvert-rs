@@ -12,9 +12,7 @@ use std::path::PathBuf;
 
 use crate::assurance::{Assurance, Observations, Scope};
 use crate::error::{Error, Result};
-use crate::model::{
-    AttachmentInfo, CheckReport, FileInfo, LsEntry, Spectrum, Table, Trace,
-};
+use crate::model::{AttachmentInfo, CheckReport, FileInfo, LsEntry, Spectrum, Table, Trace};
 use crate::pixel::Plane;
 use crate::provenance::ProvenanceMap;
 use crate::reader::{Dataset, PlaneIndex, SpectrumView};
@@ -234,10 +232,7 @@ impl Dataset for StrictDataset {
     fn exclude_flagged_peaks(&mut self, exclude: bool) -> bool {
         self.inner.exclude_flagged_peaks(exclude)
     }
-    fn set_lock_mass(
-        &mut self,
-        reference_mz: Option<f64>,
-    ) -> crate::Result<bool> {
+    fn set_lock_mass(&mut self, reference_mz: Option<f64>) -> crate::Result<bool> {
         self.inner.set_lock_mass(reference_mz)
     }
 }
@@ -289,12 +284,7 @@ mod tests {
                     known_gaps: vec![],
                 },
                 format_version: Some(self.0.into()),
-                images: vec![crate::model::ImageInfo::new(
-                    0,
-                    1,
-                    1,
-                    PixelType::Uint8,
-                )],
+                images: vec![crate::model::ImageInfo::new(0, 1, 1, PixelType::Uint8)],
                 tables: vec![],
                 spectra: vec![],
                 traces: vec![],
