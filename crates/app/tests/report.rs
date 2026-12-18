@@ -426,3 +426,32 @@ fn report_stdout_conflicts_with_data_stdout() {
     assert_valid(&report);
     assert_eq!(report["files"][0]["outputs"][0]["path"], "-");
 }
+
+#[test]
+fn threaded_writer_gives_the_same_stats() {
+    let s = Scratch::new("threads");
+    s.input("BSA-FT-ETD.mzML");
+    let stats = |threads: &str, rep: &str| {
+        let out = msconvert(
+            &s.0,
+            &[
+                "in/BSA-FT-ETD.mzML",
+                "-o",
+                "out",
+                "--threads",
+                threads,
+                "--report",
+                rep,
+            ],
+        );
+        assert_eq!(out.status.code(), Some(0));
+        let r: Value =
+            serde_json::from_str(&std::fs::read_to_string(s.0.join(rep)).unwrap()).unwrap();
+        assert_valid(&r);
+        r["files"][0]["stats"].clone()
+    };
+    let one = stats("1", "r1.json");
+    let many = stats("4", "r4.json");
+    assert_eq!(one, many);
+    assert!(one["spectra"]["total"].as_u64().unwrap() > 0);
+}
